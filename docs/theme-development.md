@@ -1,10 +1,13 @@
 # Theme development
 
 Status: five built-in appearances — Dark, Light, Glass, Wasteland Terminal and Classic Macintosh —
-plus bounded external theme packages through local desktop import (unreleased). See
-[external theme packages](theme-packages.md) for authoring and installation; registry downloads
-remain future work. The source-development guide below covers host-owned presentation behavior,
-not permission for packages to supply CSS. A screenshot is not an installable theme.
+plus bounded external theme packages through local desktop import and native registry review links
+(unreleased). See [external theme packages](theme-packages.md) for authoring and installation.
+The registry's downloadable-package entries offer install-review links and file downloads; publishing
+those changes is separate from implementing them. The source-development guide below covers
+host-owned presentation behavior, not permission for packages to supply CSS. A screenshot is not
+an installable theme. The [theme parity plan](theme-parity.md) describes the remaining work to move
+first-party and third-party appearances onto one expressive, isolated package contract.
 
 ## How an appearance is built today
 
@@ -128,6 +131,6 @@ Tauri webview.
 - These stories and screenshots cover the browser at two sizes. They are not accessibility, performance or native
   parity evidence; check keyboard and screen-reader behaviour, forced colors, reduced motion, long labels, large
   decks and the desktop/phone shells separately.
-- The five built-in ids remain the closed base-theme enum. External packages use separate exact-version references and the bounded [package format](theme-packages.md), imported locally in the desktop app. The registry’s source-preview records still do not provide package downloads. Do not present an exported PNG as an installable theme or infer package support from it.
+- The five built-in ids remain the closed base-theme enum. External packages use separate exact-version references and the bounded [package format](theme-packages.md), imported locally in the desktop app. The registry’s source-preview records still do not provide package downloads; only separately validated downloadable-package entries do. Do not present an exported PNG as an installable theme or infer package support from it.
 - A future appearance format still needs a validated, bounded data parser and the platform evidence described in
   [theme store](theme-store.md); a picture of a theme is not that evidence.
