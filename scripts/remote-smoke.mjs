@@ -1013,6 +1013,158 @@ async function main() {
     JSON.stringify(counts),
   );
 
+  // ------------------------------------------------------------ Terminal archive theme
+  // Real native install through the Rust parent, then a fresh approved device renders it.
+  const theme = await rpc("install_theme");
+  check(
+    "native host installed the exact Terminal archive source",
+    typeof theme.source === "string" &&
+      theme.source.startsWith("zdeck-archive:") &&
+      theme.reference?.id === "terminal" &&
+      /^[0-9a-f]{64}$/.test(theme.reference.digest),
+    JSON.stringify({ id: theme.reference?.id }),
+  );
+
+  const themeInvite = await rpc("create_invitation");
+  const themeContext = await cdp.send("Target.createBrowserContext", {});
+  const themed = await openPage("themed", `${ORIGIN}/`, {
+    browserContextId: themeContext.browserContextId,
+    viewport: { width: 390, height: 844, mobile: true },
+  });
+  livePages.push(themed);
+  await themed.waitFor("!!document.querySelector('.remote-pair input[placeholder]')");
+  await themed.eval(setValue(".remote-pair input[placeholder]", themeInvite.url));
+  await themed.eval(clickText(".remote-pair .button.primary", "Request approval"));
+  await themed.waitFor("document.querySelector('.remote-pair h1')?.textContent.includes('Approve this phone')");
+  const themedPending = await themed.eval(
+    "fetch('/api/v1/state', { credentials: 'same-origin', cache: 'no-store' }).then((r) => r.status)",
+  );
+  check("installing a theme never relaxes pending approval", themedPending === 403, `status ${themedPending}`);
+  const themeDevices = await rpc("list_devices");
+  const themePendingDevice = themeDevices.find((device) => device.status === "pending");
+  await rpc("approve_device", { requestId: themePendingDevice.requestId });
+  check(
+    "approved device receives the themed deck",
+    await themed.waitFor("!!document.querySelector('.remote-app[data-state=\"active\"]')", 15000),
+  );
+
+  check(
+    "themed section renders inside an isolated frame",
+    await themed.waitFor(
+      "(() => { const f = document.querySelector('iframe[title$=\"themed controls\"]'); return !!f && f.title.endsWith('themed controls') && !!f.contentDocument?.querySelector('.phone-grid .tile-primary'); })()",
+      15000,
+    ),
+  );
+  const themedStyle = await themed.eval(
+    `(() => {
+      const iframe = document.querySelector('iframe[title$="themed controls"]');
+      const doc = iframe?.contentDocument;
+      const scope = doc?.querySelector('.phone-section');
+      const css = [...(doc?.querySelectorAll('style[data-isolated-surface-styles]') ?? [])]
+        .map((node) => node.textContent).join('\\n');
+      const hostBody = getComputedStyle(document.body);
+      return {
+        titleEnds: iframe?.title.endsWith('themed controls') === true,
+        color: scope ? getComputedStyle(scope).color : '',
+        font: scope ? getComputedStyle(scope).fontFamily : '',
+        surfaceCss: css.includes('Wasteland Terminal package surface'),
+        hostFont: hostBody.fontFamily,
+        hostColor: hostBody.color,
+        hostBg: hostBody.backgroundColor,
+        escaped: document.documentElement.innerHTML.includes('Wasteland Terminal package surface'),
+      };
+    })()`,
+  );
+  check(
+    "themed frame applies the Terminal palette and mono type",
+    themedStyle.titleEnds &&
+      themedStyle.color === "rgb(220, 243, 200)" &&
+      /mono/i.test(themedStyle.font) &&
+      themedStyle.surfaceCss,
+    JSON.stringify({ color: themedStyle.color, font: themedStyle.font }),
+  );
+  check(
+    "package CSS stays inside the isolated frame and off the host",
+    themedStyle.escaped === false &&
+      /Geist/i.test(themedStyle.hostFont) &&
+      !/mono/i.test(themedStyle.hostFont) &&
+      themedStyle.hostColor === "rgb(241, 242, 243)" &&
+      themedStyle.hostBg !== "rgb(11, 15, 8)",
+    JSON.stringify({
+      hostFont: themedStyle.hostFont,
+      hostColor: themedStyle.hostColor,
+      hostBg: themedStyle.hostBg,
+    }),
+  );
+
+  // A real control press still runs through the existing fake runner and Activity typing.
+  const themedBefore = (await rpc("runner_calls")).calls;
+  const themedCommandsBefore = proxy.commands.length;
+  await rpc("runner_push", { outputs: ["Paused", "", "Playing"] });
+  await themed.eval(
+    "document.querySelector('iframe[title$=\"themed controls\"]').contentDocument.querySelector('[data-action=\"media-play-pause\"] .tile-primary').click()",
+  );
+  await themed.eval(clickText('.phone-page-tab', 'Activity'));
+  check(
+    "themed frame runs one real action and shows the typed outcome",
+    await themed.waitFor("!!document.querySelector('.remote-activity-list li[data-state=\"confirmed\"]')", 12000),
+  );
+  const themedAfter = (await rpc("runner_calls")).calls;
+  check("themed action used the fake runner", themedAfter - themedBefore === 3, `${themedAfter - themedBefore}`);
+  check("themed action posted exactly one command", proxy.commands.length === themedCommandsBefore + 1);
+
+  // Range key commit keeps the existing key-up-only behavior inside the frame.
+  await themed.eval(clickText('.phone-page-tab', 'Media'));
+  await themed.waitFor(
+    "document.querySelector('iframe[title$=\"themed controls\"]')?.title === 'Media themed controls'",
+    12000,
+  );
+  await themed.eval(
+    "document.querySelector('iframe[title$=\"themed controls\"]').contentDocument.querySelector('#vol-phone-ctl_volume').focus()",
+  );
+  const beforeThemedKey = proxy.commands.length;
+  await rpc("runner_push", { outputs: ["", "Volume: 0.51"] });
+  await keyEvent(themed, "keyDown", "ArrowRight", "ArrowRight", 39);
+  await sleep(250);
+  check("themed slider key change waits for key-up", proxy.commands.length === beforeThemedKey);
+  await keyEvent(themed, "keyUp", "ArrowRight", "ArrowRight", 39);
+  const themedKeyArrived = await waitForNewCommands(beforeThemedKey);
+  const themedKeyCommands = proxy.commands.slice(beforeThemedKey);
+  check(
+    "themed slider key-up sends one bounded volume target",
+    themedKeyArrived &&
+      themedKeyCommands.length === 1 &&
+      themedKeyCommands[0].controlId === "ctl_volume" &&
+      themedKeyCommands[0].value === 51,
+    JSON.stringify(themedKeyCommands),
+  );
+
+  // Reload proves the exact whole-archive source and reference survive the round trip.
+  await themed.reload();
+  await themed.waitFor("document.readyState === 'complete'");
+  await themed.waitFor("!!document.querySelector('.remote-app[data-state=\"active\"]')", 15000);
+  const reloadedTheme = await themed.eval(
+    `fetch('/api/v1/state', { credentials: 'same-origin', cache: 'no-store' }).then((r) => r.json()).then((s) => ({
+      source: s.externalThemes?.[0]?.source ?? null,
+      reference: s.deck?.customTheme ?? null,
+      themes: s.externalThemes?.length ?? 0,
+      hasError: Boolean(s.themeError),
+    }))`,
+  );
+  check(
+    "reloaded device keeps the exact whole-archive source and reference",
+    reloadedTheme.themes === 1 &&
+      reloadedTheme.source === theme.source &&
+      reloadedTheme.reference?.id === theme.reference.id &&
+      reloadedTheme.reference?.digest === theme.reference.digest &&
+      reloadedTheme.hasError === false,
+    JSON.stringify({ themes: reloadedTheme.themes, digest: reloadedTheme.reference?.digest }),
+  );
+  check(
+    "reloaded themed surface still renders in the frame",
+    await themed.waitFor("!!document.querySelector('iframe[title$=\"themed controls\"]')", 15000),
+  );
+
   for (const page of livePages) {
     check(`no uncaught runtime errors on ${page.label}`, page.errors.length === 0, JSON.stringify(page.errors));
   }

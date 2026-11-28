@@ -10,6 +10,7 @@ import { useRemotePhone } from "../lib/useRemotePhone";
 import type { RemotePhase } from "../lib/remotePhone";
 import { BrandMark } from "./BrandMark";
 import { ControlTile } from "./ControlTile";
+import { StyledControlSurface } from "./StyledControlSurface";
 import { PhoneSectionNav, usePhoneNavigation } from "./phoneNavigation";
 
 const DEFAULT_NAME = "My phone";
@@ -318,6 +319,7 @@ export function RemotePhoneApp({ initialInvite }: { initialInvite: string | null
           >
             <h2 id={`remote-section-${section.id}`} className="section-heading" data-redundant={section.name === page.name || undefined}>{section.name}</h2>
             {resolved.missing ? <p className="theme-recovery" role="alert">Installed theme unavailable; this section uses its built-in base.</p> : null}
+            <StyledControlSurface theme={resolved} title={`${section.name} themed controls`} accent={section.accent ?? deck.accent}>
             <div className="phone-grid">
               {section.controls.map((control) => (
                 <ControlTile
@@ -327,6 +329,7 @@ export function RemotePhoneApp({ initialInvite }: { initialInvite: string | null
                   onRefresh={control.presentation === "value" ? () => remote.refreshValue(control.id) : undefined}
                   variant="phone"
                   appearance={resolved.appearance}
+                  presentationProfile={resolved.surface?.presentation}
                   semantics="remote"
                   disabled={controlsDisabled && !(active && remote.busyControlId === control.id && ["slider", "dial"].includes(effectivePresentation(control, remote.plugins)))}
                   transientDisabled={transientCommand && remote.busyControlId !== control.id}
@@ -341,6 +344,7 @@ export function RemotePhoneApp({ initialInvite }: { initialInvite: string | null
                 />
               ))}
             </div>
+            </StyledControlSurface>
           </section>
           );
         })}

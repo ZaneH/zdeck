@@ -7,12 +7,16 @@ import {
   validateThemePackage,
 } from "./themePackage";
 import type { CustomThemeReference, ThemePackage } from "./themePackage";
+import { MAX_STYLE_SOURCE_BYTES, parseStyleThemeSource, STYLE_ARCHIVE_PREFIX } from "./styleThemeArchive";
+import type { ThemePresentation } from "./themePresentation";
 
 /** Installed package, its authoritative native digest, and the exact validated source text. */
 export interface InstalledTheme {
   package: ThemePackage;
   reference: CustomThemeReference;
   source: string;
+  /** Derived from the exact native-validated archive; never an independent wire field. */
+  style?: { css: string; presentation: ThemePresentation };
 }
 
 export const THEME_ERROR_KINDS = [
@@ -75,9 +79,21 @@ export function nativeThemeAvailable(): boolean {
   return nativeAvailable();
 }
 
+/** Structural decoding only: native import/restore owns stylesheet-policy validation. */
+export function parseThemeSource(value: unknown): Omit<InstalledTheme, "reference"> | null {
+  if (typeof value !== "string" || value.length > MAX_STYLE_SOURCE_BYTES) return null;
+  if (value.startsWith(STYLE_ARCHIVE_PREFIX)) {
+    const archive = parseStyleThemeSource(value);
+    return archive ? { package: archive.package, source: value,
+      style: { css: archive.css, presentation: archive.presentation } } : null;
+  }
+  if (encoder.encode(value).length > MAX_THEME_PACKAGE_BYTES) return null;
+  const pkg = parseThemePackageBytes(encoder.encode(value));
+  return pkg ? { package: pkg, source: value } : null;
+}
+
 function validSource(value: unknown): string | null {
-  if (typeof value !== "string" || encoder.encode(value).length > MAX_THEME_PACKAGE_BYTES) return null;
-  return parseThemePackageBytes(encoder.encode(value)) ? value : null;
+  return parseThemeSource(value)?.source ?? null;
 }
 
 /** Strict reply validation; the native side computes the authoritative digest. */
@@ -87,12 +103,12 @@ export function parseInstalledTheme(value: unknown): InstalledTheme | null {
   const reference = validateCustomThemeReference(value.reference);
   const source = validSource(value.source);
   if (!packageValue || !reference || source === null) return null;
-  const parsedSource = parseThemePackageBytes(encoder.encode(source));
+  const parsedSource = parseThemeSource(source);
   if (!parsedSource
-    || JSON.stringify(parsedSource) !== JSON.stringify(packageValue)
+    || JSON.stringify(parsedSource.package) !== JSON.stringify(packageValue)
     || packageValue.id !== reference.id
     || packageValue.version !== reference.version) return null;
-  return { package: packageValue, reference, source };
+  return { ...parsedSource, package: packageValue, reference, source };
 }
 
 export function parseInstalledThemes(value: unknown): InstalledTheme[] | null {

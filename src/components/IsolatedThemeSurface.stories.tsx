@@ -1,9 +1,13 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fireEvent, userEvent, waitFor, within } from "storybook/test";
 import appCss from "../styles.css?inline";
+import { deckHistoryShortcut } from "../lib/deckHistory";
+import { pageArrowDelta } from "../lib/sections";
+import { registerThemeSurfaceKeyHandler } from "../lib/themeSurfaceEvents";
 import type { Control } from "../lib/types";
 import { validateThemePresentation } from "../lib/themePresentation";
+import { ActionIcon } from "./ActionIcon";
 import { ControlTile } from "./ControlTile";
 import { Dropdown } from "./Dropdown";
 import { IsolatedThemeSurface } from "./IsolatedThemeSurface";
@@ -325,6 +329,156 @@ export const RerenderAndRemountCleanup: Story = {
     expect(getComputedStyle(remounted.doc.documentElement).getPropertyValue("--isolated-test").trim()).toBe("second");
     await userEvent.type(remounted.doc.querySelector<HTMLButtonElement>(".control-tile .tile-primary")!, "{Enter}");
     await waitFor(() => expect(canvas.getByTestId("events").textContent).toContain("primary"));
+    canvasElement.dataset.isolatedSurfaceReady = "true";
+  },
+};
+
+// Real 8x8 PNG data URLs: host-owned custom icons keep their existing bounded image contract.
+const ICON_A = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGO4oxGFFTEMLQkAUUZXgddmnHIAAAAASUVORK5CYII=";
+const ICON_B = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGPQmHYHK2IYWhIA4BFmgXS/rFQAAAAASUVORK5CYII=";
+const CUSTOM_ICON_CONTROL: Control = { id: "surface-icon", action: "obs-scene", label: "Artwork", scene: "Camera", icon: { type: "image", src: ICON_A } };
+
+export const HostCustomIconInsideFrame: Story = {
+  render: () => <div style={{ maxWidth: 420 }}>
+    <IsolatedThemeSurface title="Custom icon surface" stylesheets={[appCss]}>
+      <ControlTile control={CUSTOM_ICON_CONTROL} variant="editor" volume={0} />
+    </IsolatedThemeSurface>
+    <div data-testid="host-icon"><ActionIcon kind="obs-scene" icon={{ type: "image", src: ICON_A }} /></div>
+  </div>,
+  play: async ({ canvasElement }) => {
+    const { doc } = await surfaceBody(canvasElement, "Custom icon surface");
+    const image = doc.querySelector<HTMLImageElement>(".tile-icon img")!;
+    await waitFor(() => expect(image.naturalWidth).toBeGreaterThan(0));
+    expect(image.getAttribute("src")!.startsWith("blob:")).toBe(true);
+    // Outside the frame the existing data URL behavior is unchanged.
+    const host = within(canvasElement).getByTestId("host-icon").querySelector("img")!;
+    expect(host.getAttribute("src")).toBe(ICON_A);
+    canvasElement.dataset.isolatedSurfaceReady = "true";
+  },
+};
+
+export const HostCustomIconSourceChange: Story = {
+  render: () => {
+    const [source, setSource] = useState(ICON_A);
+    const [mounted, setMounted] = useState(true);
+    return <div style={{ maxWidth: 420 }}>
+      <button type="button" data-testid="swap-icon" onClick={() => setSource(value => value === ICON_A ? ICON_B : ICON_A)}>Swap icon</button>
+      <button type="button" data-testid="toggle-icon-mount" onClick={() => setMounted(value => !value)}>{mounted ? "Unmount" : "Mount"}</button>
+      {mounted ? <IsolatedThemeSurface title="Custom icon lifecycle surface" stylesheets={[appCss]}>
+        <ControlTile control={{ ...CUSTOM_ICON_CONTROL, icon: { type: "image", src: source } }} variant="editor" volume={0} />
+      </IsolatedThemeSurface> : null}
+    </div>;
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const { doc } = await surfaceBody(canvasElement, "Custom icon lifecycle surface");
+    const image = doc.querySelector<HTMLImageElement>(".tile-icon img")!;
+    await waitFor(() => expect(image.naturalWidth).toBeGreaterThan(0));
+    const firstUrl = image.getAttribute("src")!;
+    expect(firstUrl.startsWith("blob:")).toBe(true);
+
+    const revoke = URL.revokeObjectURL.bind(URL);
+    const revoked: string[] = [];
+    URL.revokeObjectURL = (url: string) => { revoked.push(url); revoke(url); };
+    try {
+      await userEvent.click(canvas.getByTestId("swap-icon"));
+      await waitFor(() => expect(revoked).toContain(firstUrl));
+      // A changed source must never keep rendering the old Blob URL.
+      await waitFor(() => {
+        const next = doc.querySelector<HTMLImageElement>(".tile-icon img");
+        expect(next?.getAttribute("src")).not.toBe(firstUrl);
+        expect(next?.naturalWidth).toBeGreaterThan(0);
+      });
+      const secondUrl = doc.querySelector<HTMLImageElement>(".tile-icon img")!.getAttribute("src")!;
+      expect(secondUrl.startsWith("blob:")).toBe(true);
+
+      await userEvent.click(canvas.getByTestId("toggle-icon-mount"));
+      await waitFor(() => expect(revoked).toContain(secondUrl));
+    } finally {
+      URL.revokeObjectURL = revoke;
+    }
+    canvasElement.dataset.isolatedSurfaceReady = "true";
+  },
+};
+
+function KeyboardBridgeFixture() {
+  const [events, setEvents] = useState<string[]>([]);
+  const [output, setOutput] = useState("alpha");
+  useEffect(() => registerThemeSurfaceKeyHandler(event => {
+    const target = event.target as (HTMLElement & { bridgeMarker?: string }) | null;
+    const name = target?.bridgeMarker ?? target?.tagName ?? "none";
+    // The real app handlers read the frame's own target through the same guards.
+    const shortcut = deckHistoryShortcut(event);
+    const delta = pageArrowDelta(event);
+    setEvents(list => [...list, `${event.key}:${name}:${shortcut ?? delta}`]);
+    if (event.key === "F10") event.preventDefault();
+  }), []);
+  return <div style={{ maxWidth: 420 }}>
+    <IsolatedThemeSurface title="Keyboard bridge surface" stylesheets={[appCss]}>
+      <div className="phone-section">
+        <button type="button" data-testid="bridge-button">Focusable</button>
+        <input data-testid="bridge-input" type="text" aria-label="Bridge text" />
+        <ControlTile control={CONTROLS[1]} variant="phone" volume={50} onVolumeChange={() => {}} />
+        <Dropdown label="Bridge output" value={output} options={[
+          { value: "alpha", label: "Alpha" }, { value: "bravo", label: "Bravo" },
+        ]} onChange={setOutput} />
+      </div>
+    </IsolatedThemeSurface>
+    <EventLog events={events} />
+  </div>;
+}
+
+export const KeyboardBridge: Story = {
+  render: () => <KeyboardBridgeFixture />,
+  play: async ({ canvasElement }) => {
+    const { doc } = await surfaceBody(canvasElement, "Keyboard bridge surface");
+    const log = within(canvasElement).getByTestId("events");
+    const mark = (element: Element, marker: string) => { (element as Element & { bridgeMarker?: string }).bridgeMarker = marker; };
+
+    const button = doc.querySelector<HTMLButtonElement>('[data-testid="bridge-button"]')!;
+    mark(button, "button");
+    button.focus();
+    fireEvent.keyDown(button, { key: "z", ctrlKey: true });
+    await waitFor(() => expect(log.textContent).toContain("z:button:undo"));
+
+    // The parent sees the frame's focused node, not a copied event.
+    const input = doc.querySelector<HTMLInputElement>('[data-testid="bridge-input"]')!;
+    mark(input, "input");
+    input.focus();
+    fireEvent.keyDown(input, { key: "z", ctrlKey: true });
+    await waitFor(() => expect(log.textContent).toContain("z:input:0"));
+
+    const slider = doc.querySelector<HTMLInputElement>(".control-tile input[type='range']")!;
+    mark(slider, "range");
+    slider.focus();
+    fireEvent.keyDown(slider, { key: "ArrowRight" });
+    await waitFor(() => expect(log.textContent).toContain("ArrowRight:range:0"));
+
+    // A React control claims ArrowDown on the closed menu trigger: nothing is forwarded.
+    const trigger = doc.querySelector<HTMLButtonElement>(".dropdown-trigger")!;
+    mark(trigger, "trigger");
+    trigger.focus();
+    fireEvent.keyDown(trigger, { key: "ArrowDown" });
+    await waitFor(() => expect(doc.querySelector(".dropdown-menu")).toBeTruthy());
+    expect(log.textContent).not.toContain("ArrowDown:trigger");
+    // An open menu in the frame also blocks forwarding.
+    const beforeMenu = log.textContent;
+    fireEvent.keyDown(doc.body, { key: "x" });
+    expect(log.textContent).toBe(beforeMenu);
+    await userEvent.click(trigger);
+    await waitFor(() => expect(doc.querySelector(".dropdown-menu")).toBeNull());
+
+    // A child-side capture handler can still claim a key before the host sees it.
+    const claim = (event: KeyboardEvent) => { if (event.key === "F9") event.preventDefault(); };
+    doc.addEventListener("keydown", claim, true);
+    button.focus();
+    fireEvent.keyDown(button, { key: "F9" });
+    expect(log.textContent).not.toContain("F9");
+    doc.removeEventListener("keydown", claim, true);
+
+    // The host's preventDefault reaches the frame's original native key event.
+    expect(fireEvent.keyDown(button, { key: "F10" })).toBe(false);
+    await waitFor(() => expect(log.textContent).toContain("F10:button:0"));
     canvasElement.dataset.isolatedSurfaceReady = "true";
   },
 };

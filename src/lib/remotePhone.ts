@@ -6,11 +6,8 @@ import type { PluginSnapshots } from "./plugin";
 import { effectivePresentation, presentationCompatible, validControlValue } from "./presentations";
 import { missingThemeWarning } from "./customThemes";
 import type { InstalledTheme } from "./customThemes";
-import {
-  MAX_THEME_PACKAGE_BYTES,
-  parseThemePackageBytes,
-  validateCustomThemeReference,
-} from "./themePackage";
+import { validateCustomThemeReference } from "./themePackage";
+import { parseThemeSource } from "./nativeTheme";
 
 /**
  * Authenticated phone client for the private desktop service.
@@ -239,16 +236,15 @@ export function parseExternalThemes(value: unknown): InstalledTheme[] | null {
     if (!isRecord(entry)
       || Object.keys(entry).length !== 2
       || !["reference", "source"].every((key) => Object.hasOwn(entry, key))
-      || typeof entry.source !== "string"
-      || new TextEncoder().encode(entry.source).byteLength > MAX_THEME_PACKAGE_BYTES) return null;
+      || typeof entry.source !== "string") return null;
     const reference = validateCustomThemeReference(entry.reference);
     if (!reference) return null;
-    const pkg = parseThemePackageBytes(new TextEncoder().encode(entry.source));
-    if (!pkg || pkg.id !== reference.id || pkg.version !== reference.version) return null;
+    const decoded = parseThemeSource(entry.source);
+    if (!decoded || decoded.package.id !== reference.id || decoded.package.version !== reference.version) return null;
     const key = `${reference.id}@${reference.version}#${reference.digest}`;
     if (seen.has(key)) return null;
     seen.add(key);
-    themes.push({ package: pkg, reference, source: entry.source });
+    themes.push({ ...decoded, reference });
   }
   return themes;
 }

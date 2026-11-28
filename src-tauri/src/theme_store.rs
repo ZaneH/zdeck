@@ -25,6 +25,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tokio::sync::{watch, Mutex};
+use zdeck_plugin_host::theme_archive::{
+    inspect_style_theme_source, MAX_ARCHIVE_SOURCE_BYTES, SOURCE_PREFIX,
+};
 use zdeck_schema::theme_package::{
     parse_theme_package, CustomThemeReference, ThemePackage, MAX_THEME_PACKAGE_BYTES,
 };
@@ -154,22 +157,21 @@ impl ThemeStore {
 
     /// Validate and append a package. Exact duplicates succeed without writing.
     pub async fn install(&self, bytes: &[u8]) -> Result<InstalledTheme, ThemeStoreError> {
-        let package = parse_theme_package(bytes).ok_or_else(|| {
-            ThemeStoreError::invalid_package(
-                "This file is not a valid theme package. Use a bounded schema 1 zdeck-theme JSON file.",
-            )
-        })?;
-        // parse_theme_package already required valid UTF-8.
         let source = std::str::from_utf8(bytes)
-            .map_err(|_| ThemeStoreError::invalid_package("The theme package must be UTF-8 text."))?
-            .to_owned();
-        let digest = digest(bytes);
+            .map_err(|_| ThemeStoreError::invalid_package("The theme package must be UTF-8 text."))?;
+        if !source_within_budget(source) {
+            return Err(ThemeStoreError::invalid_package(
+                "This theme source exceeds its bounded size limit.",
+            ));
+        }
+        let (package, digest) = parse_source(source)
+            .map_err(|message| ThemeStoreError::invalid_package(message))?;
         let reference = CustomThemeReference {
             id: package.id.clone(),
             version: package.version.clone(),
             digest,
         };
-        let incoming = InstalledTheme { package, reference, source: source.clone() };
+        let incoming = InstalledTheme { package, reference, source: source.to_owned() };
 
         let _guard = self.lock.lock().await;
         let mut catalog = self.load_catalog()?;
@@ -177,8 +179,10 @@ impl ThemeStore {
             .themes
             .iter()
             .find(|entry| {
-                let parsed = parse_theme_package(entry.source.as_bytes());
-                parsed.is_some_and(|p| p.id == incoming.package.id && p.version == incoming.package.version)
+                parse_source(&entry.source).is_ok_and(|(package, _)| {
+                    package.id == incoming.package.id
+                        && package.version == incoming.package.version
+                })
             })
         {
             let existing = installed(existing)?;
@@ -194,7 +198,7 @@ impl ThemeStore {
                 "At most {MAX_INSTALLED_THEMES} theme packages can be installed. Remove one first."
             )));
         }
-        catalog.themes.push(StoredTheme { source });
+        catalog.themes.push(StoredTheme { source: source.to_owned() });
         let encoded = serde_json::to_vec(&catalog).map_err(|_| {
             ThemeStoreError::invalid_catalog("The theme catalog could not be encoded.")
         })?;
@@ -226,8 +230,9 @@ impl ThemeStore {
             .themes
             .iter()
             .position(|entry| {
-                parse_theme_package(entry.source.as_bytes())
-                    .is_some_and(|p| p.id == reference.id && p.version == reference.version)
+                parse_source(&entry.source).is_ok_and(|(package, _)| {
+                    package.id == reference.id && package.version == reference.version
+                })
             })
             .ok_or_else(|| ThemeStoreError::not_found("That theme version is not installed."))?;
         let installed = installed(&catalog.themes[index])?;
@@ -380,8 +385,30 @@ fn digest(bytes: &[u8]) -> String {
     hash.finalize().iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
+fn source_within_budget(source: &str) -> bool {
+    let limit = if source.starts_with(SOURCE_PREFIX) {
+        MAX_ARCHIVE_SOURCE_BYTES
+    } else {
+        MAX_THEME_PACKAGE_BYTES
+    };
+    source.len() <= limit
+}
+
+/// The single installed-source parser for installs, catalog reads, conflicts and removal.
+fn parse_source(source: &str) -> Result<(ThemePackage, String), &'static str> {
+    if source.starts_with(SOURCE_PREFIX) {
+        let prepared = inspect_style_theme_source(source)?;
+        Ok((prepared.package, prepared.digest))
+    } else {
+        let package = parse_theme_package(source.as_bytes()).ok_or(
+            "This file is not a valid theme package. Use a bounded schema 1 zdeck-theme JSON file or a supported Terminal theme archive.",
+        )?;
+        Ok((package, digest(source.as_bytes())))
+    }
+}
+
 fn installed(entry: &StoredTheme) -> Result<InstalledTheme, ThemeStoreError> {
-    let package = parse_theme_package(entry.source.as_bytes()).ok_or_else(|| {
+    let (package, digest) = parse_source(&entry.source).map_err(|_| {
         ThemeStoreError::invalid_catalog(
             "The theme catalog contains an invalid package. Repair or remove the catalog file.",
         )
@@ -389,7 +416,7 @@ fn installed(entry: &StoredTheme) -> Result<InstalledTheme, ThemeStoreError> {
     let reference = CustomThemeReference {
         id: package.id.clone(),
         version: package.version.clone(),
-        digest: digest(entry.source.as_bytes()),
+        digest,
     };
     Ok(InstalledTheme { package, reference, source: entry.source.clone() })
 }
@@ -412,7 +439,7 @@ fn decode_catalog(bytes: &[u8]) -> Result<Catalog, ThemeStoreError> {
     }
     let mut seen: HashMap<(String, String), String> = HashMap::new();
     for entry in &catalog.themes {
-        if entry.source.len() > MAX_THEME_PACKAGE_BYTES {
+        if !source_within_budget(&entry.source) {
             return Err(ThemeStoreError::invalid_catalog(
                 "The theme catalog contains an oversized package.",
             ));
@@ -426,6 +453,129 @@ fn decode_catalog(bytes: &[u8]) -> Result<Catalog, ThemeStoreError> {
         }
     }
     Ok(catalog)
+}
+
+#[cfg(test)]
+pub(crate) mod test_support {
+    use serde_json::Value;
+    use zdeck_plugin_host::theme_archive::inspect_style_theme_archive;
+
+    const PACKAGE: &[u8] = include_bytes!("../../tests/fixtures/theme-packages/midnight-maze.json");
+
+    fn crc32(bytes: &[u8]) -> u32 {
+        let mut crc = 0xffff_ffffu32;
+        for byte in bytes {
+            crc ^= *byte as u32;
+            for _ in 0..8 {
+                crc = if crc & 1 != 0 { (crc >> 1) ^ 0xedb8_8320 } else { crc >> 1 };
+            }
+        }
+        !crc
+    }
+
+    fn push_u16(output: &mut Vec<u8>, value: u16) {
+        output.extend_from_slice(&value.to_le_bytes());
+    }
+
+    fn push_u32(output: &mut Vec<u8>, value: u32) {
+        output.extend_from_slice(&value.to_le_bytes());
+    }
+
+    fn manifest() -> Vec<u8> {
+        let fallback: Value = serde_json::from_slice(PACKAGE).unwrap();
+        serde_json::to_vec(&serde_json::json!({
+            "schema": 2,
+            "kind": "zdeck-theme",
+            "fallback": fallback,
+            "presentation": {
+                "sliderAxis": "horizontal",
+                "rules": [{
+                    "match": {},
+                    "defaultColumns": 1,
+                    "defaultRows": 1,
+                    "minColumns": 1,
+                    "minRows": 1,
+                    "maxColumns": 4,
+                    "maxRows": 24,
+                    "shape": "auto"
+                }]
+            },
+            "stylesheet": "surface.css",
+            "license": "LICENSE.txt",
+            "assets": []
+        }))
+        .unwrap()
+    }
+
+    /// Minimal comment-free ZIP32 with stored entries, matching the native test fixture needs.
+    pub(crate) fn stored_zip(entries: &[(&str, &[u8])]) -> Vec<u8> {
+        let mut output = Vec::new();
+        let mut central = Vec::new();
+        for (name, bytes) in entries {
+            let offset = output.len() as u32;
+            let crc = crc32(bytes);
+            push_u32(&mut output, 0x0403_4b50);
+            push_u16(&mut output, 20);
+            push_u16(&mut output, 0);
+            push_u16(&mut output, 0);
+            push_u16(&mut output, 0);
+            push_u16(&mut output, 0);
+            push_u32(&mut output, crc);
+            push_u32(&mut output, bytes.len() as u32);
+            push_u32(&mut output, bytes.len() as u32);
+            push_u16(&mut output, name.len() as u16);
+            push_u16(&mut output, 0);
+            output.extend_from_slice(name.as_bytes());
+            output.extend_from_slice(bytes);
+
+            push_u32(&mut central, 0x0201_4b50);
+            push_u16(&mut central, 20);
+            push_u16(&mut central, 20);
+            push_u16(&mut central, 0);
+            push_u16(&mut central, 0);
+            push_u16(&mut central, 0);
+            push_u16(&mut central, 0);
+            push_u32(&mut central, crc);
+            push_u32(&mut central, bytes.len() as u32);
+            push_u32(&mut central, bytes.len() as u32);
+            push_u16(&mut central, name.len() as u16);
+            push_u16(&mut central, 0);
+            push_u16(&mut central, 0);
+            push_u16(&mut central, 0);
+            push_u16(&mut central, 0);
+            push_u32(&mut central, 0);
+            push_u32(&mut central, offset);
+            central.extend_from_slice(name.as_bytes());
+        }
+        let start = output.len() as u32;
+        output.extend_from_slice(&central);
+        push_u32(&mut output, 0x0605_4b50);
+        push_u16(&mut output, 0);
+        push_u16(&mut output, 0);
+        push_u16(&mut output, entries.len() as u16);
+        push_u16(&mut output, entries.len() as u16);
+        push_u32(&mut output, central.len() as u32);
+        push_u32(&mut output, start);
+        push_u16(&mut output, 0);
+        output
+    }
+
+    pub(crate) fn archive(css: &[u8], license: &[u8]) -> Vec<u8> {
+        let manifest = manifest();
+        stored_zip(&[
+            ("manifest.json", &manifest),
+            ("surface.css", css),
+            ("LICENSE.txt", license),
+        ])
+    }
+
+    pub(crate) fn source(css: &[u8], license: &[u8]) -> String {
+        inspect_style_theme_archive(&archive(css, license)).unwrap().source
+    }
+
+    pub(crate) fn valid_source() -> String {
+        source(b".deck { color: #eef2ff; }\n", b"MIT\n")
+    }
 }
 
 #[cfg(test)]
@@ -768,5 +918,88 @@ mod tests {
         let store = ThemeStore::new(dir.file());
         assert!(store.list().await.unwrap().is_empty());
         assert!(!dir.file().exists());
+    }
+
+    #[tokio::test]
+    async fn archive_install_round_trips_a_source_above_the_legacy_budget() {
+        let dir = TempDir::new();
+        let store = ThemeStore::new(dir.file());
+        let css = format!("/*{}*/\n.deck {{ color: red; }}\n", "x".repeat(20 * 1024));
+        let bytes = test_support::archive(css.as_bytes(), b"MIT\n");
+        let source = test_support::source(css.as_bytes(), b"MIT\n");
+        assert!(source.len() > MAX_THEME_PACKAGE_BYTES);
+
+        let installed = store.install(source.as_bytes()).await.unwrap();
+        assert_eq!(installed.package.id, "midnight-maze");
+        assert_eq!(installed.source, source);
+        assert_eq!(installed.reference.digest, sha256_hex(&bytes));
+        assert_ne!(installed.reference.digest, sha256_hex(source.as_bytes()));
+
+        let restarted = ThemeStore::new(dir.file());
+        assert_eq!(restarted.list().await.unwrap(), vec![installed.clone()]);
+        let raw: serde_json::Value = serde_json::from_slice(&std::fs::read(dir.file()).unwrap()).unwrap();
+        assert_eq!(raw["themes"][0]["source"].as_str(), Some(source.as_str()));
+    }
+
+    #[tokio::test]
+    async fn archive_duplicate_is_idempotent_and_content_change_is_a_conflict() {
+        let dir = TempDir::new();
+        let store = ThemeStore::new(dir.file());
+        let first = test_support::source(b".deck { color: red; }\n", b"MIT\n");
+        let second = test_support::source(b".deck { color: blue; }\n", b"MIT\n");
+        store.install(first.as_bytes()).await.unwrap();
+        let before = std::fs::read(dir.file()).unwrap();
+
+        let again = store.install(first.as_bytes()).await.unwrap();
+        assert_eq!(again.source, first);
+        assert_eq!(std::fs::read(dir.file()).unwrap(), before);
+
+        assert!(matches!(
+            store.install(second.as_bytes()).await,
+            Err(ThemeStoreError::Conflict { .. })
+        ));
+        assert_eq!(std::fs::read(dir.file()).unwrap(), before);
+        assert_eq!(store.list().await.unwrap().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn archive_removal_uses_the_shared_parser_and_archive_digest() {
+        let dir = TempDir::new();
+        let store = ThemeStore::new(dir.file());
+        let installed = store.install(test_support::valid_source().as_bytes()).await.unwrap();
+        let before = std::fs::read(dir.file()).unwrap();
+        assert!(matches!(
+            store.remove(&installed.reference, std::slice::from_ref(&installed.reference)).await,
+            Err(ThemeStoreError::InUse { .. })
+        ));
+        assert_eq!(std::fs::read(dir.file()).unwrap(), before);
+
+        let mut stale = installed.reference.clone();
+        stale.digest = "0".repeat(64);
+        assert!(matches!(
+            store.remove(&stale, &[]).await,
+            Err(ThemeStoreError::Conflict { .. })
+        ));
+
+        store.remove(&installed.reference, &[]).await.unwrap();
+        assert!(ThemeStore::new(dir.file()).list().await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn malformed_archive_source_in_the_catalog_is_rejected_and_preserved() {
+        let dir = TempDir::new();
+        let source = format!("{}=", test_support::valid_source());
+        let bytes = catalog_with(&[&source]);
+        std::fs::write(dir.file(), &bytes).unwrap();
+        let store = ThemeStore::new(dir.file());
+        assert!(matches!(
+            store.list().await,
+            Err(ThemeStoreError::InvalidCatalog { .. })
+        ));
+        assert!(matches!(
+            store.install(test_support::valid_source().as_bytes()).await,
+            Err(ThemeStoreError::InvalidCatalog { .. })
+        ));
+        assert_eq!(std::fs::read(dir.file()).unwrap(), bytes);
     }
 }

@@ -6,6 +6,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use tauri_plugin_dialog::DialogExt;
+use zdeck_plugin_host::theme_archive::{inspect_style_theme_archive, MAX_ARCHIVE_BYTES};
 use zdeck_schema::theme_package::{
     parse_theme_package, CustomThemeReference, MAX_THEME_PACKAGE_BYTES,
 };
@@ -78,6 +79,55 @@ fn read_package(path: &Path) -> Result<String, ThemeStoreError> {
         .to_owned())
 }
 
+/// Read one bounded stored ZIP, validate it before returning its canonical source.
+fn read_archive(path: &Path) -> Result<String, ThemeStoreError> {
+    let meta = std::fs::symlink_metadata(path).map_err(|error| {
+        ThemeStoreError::io(format!("Could not inspect the theme archive ({:?}).", error.kind()))
+    })?;
+    if meta.file_type().is_symlink() {
+        return Err(ThemeStoreError::invalid_package(
+            "Choose a regular local theme archive, not a symbolic link.",
+        ));
+    }
+    if !meta.is_file() {
+        return Err(ThemeStoreError::invalid_package(
+            "Choose a regular local theme archive.",
+        ));
+    }
+    if meta.len() > MAX_ARCHIVE_BYTES as u64 {
+        return Err(ThemeStoreError::invalid_package(format!(
+            "The theme archive is larger than {MAX_ARCHIVE_BYTES} bytes."
+        )));
+    }
+    let file = std::fs::File::open(path).map_err(|error| {
+        ThemeStoreError::io(format!("Could not open the theme archive ({:?}).", error.kind()))
+    })?;
+    let mut bytes = Vec::new();
+    file.take(MAX_ARCHIVE_BYTES as u64 + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|error| {
+            ThemeStoreError::io(format!("Could not read the theme archive ({:?}).", error.kind()))
+        })?;
+    if bytes.len() > MAX_ARCHIVE_BYTES {
+        return Err(ThemeStoreError::invalid_package(format!(
+            "The theme archive is larger than {MAX_ARCHIVE_BYTES} bytes."
+        )));
+    }
+    Ok(inspect_style_theme_archive(&bytes)
+        .map_err(|message| ThemeStoreError::invalid_package(message))?
+        .source)
+}
+
+fn read_theme_file(path: &Path) -> Result<String, ThemeStoreError> {
+    match path.extension().and_then(|extension| extension.to_str()) {
+        Some(extension) if extension.eq_ignore_ascii_case("json") => read_package(path),
+        Some(extension) if extension.eq_ignore_ascii_case("zip") => read_archive(path),
+        _ => Err(ThemeStoreError::invalid_package(
+            "Choose a .json theme package or a .zip Terminal theme archive.",
+        )),
+    }
+}
+
 fn push_reference(references: &mut Vec<CustomThemeReference>, reference: &Option<CustomThemeReference>) {
     if let Some(reference) = reference {
         references.push(reference.clone());
@@ -123,10 +173,10 @@ pub async fn theme_pick(
         .file()
         .set_parent(&window)
         .set_title("Choose a local zDeck theme package")
-        .add_filter("zDeck theme package", &["json"])
+        .add_filter("zDeck theme package", &["json", "zip"])
         .pick_file(move |selected| {
             let result = match selected.map(|path| path.into_path()).transpose() {
-                Ok(Some(path)) => read_package(&path).map(Some),
+                Ok(Some(path)) => read_theme_file(&path).map(Some),
                 Ok(None) => Ok(None),
                 Err(_) => Err(ThemeStoreError::invalid_package(
                     "Choose a local filesystem theme file, not a virtual URL.",
@@ -233,6 +283,34 @@ mod tests {
                 Err(ThemeStoreError::InvalidPackage { .. })
             ));
         }
+    }
+
+    #[test]
+    fn picker_reads_zip_archive_as_canonical_source_and_rejects_bad_archives() {
+        let dir = TempDir::new();
+        let bytes = crate::theme_store::test_support::archive(b".deck { color: red; }\n", b"MIT\n");
+        let path = dir.0.join("theme.ZIP");
+        std::fs::write(&path, &bytes).unwrap();
+        let source = read_theme_file(&path).unwrap();
+        assert!(source.starts_with(zdeck_plugin_host::theme_archive::SOURCE_PREFIX));
+        assert_eq!(
+            zdeck_plugin_host::theme_archive::inspect_style_theme_source(&source).unwrap().source,
+            source
+        );
+
+        let invalid = dir.0.join("invalid.zip");
+        std::fs::write(&invalid, b"not a zip").unwrap();
+        assert!(matches!(
+            read_theme_file(&invalid),
+            Err(ThemeStoreError::InvalidPackage { .. })
+        ));
+
+        let unknown = dir.0.join("theme.txt");
+        std::fs::write(&unknown, &bytes).unwrap();
+        assert!(matches!(
+            read_theme_file(&unknown),
+            Err(ThemeStoreError::InvalidPackage { .. })
+        ));
     }
 
     #[test]

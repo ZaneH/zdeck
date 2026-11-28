@@ -12,6 +12,7 @@ import type { PluginSnapshots } from "../lib/plugin";
 import type { Control, Deck } from "../lib/types";
 import { BrandMark } from "./BrandMark";
 import { ControlTile } from "./ControlTile";
+import { StyledControlSurface } from "./StyledControlSurface";
 import { PhoneSectionNav, usePhoneNavigation } from "./phoneNavigation";
 import { UpdateBanner } from "./UpdateBanner";
 
@@ -160,6 +161,7 @@ export function PhoneDeck({ initialDeck, initialStatus, mode, plugins = {}, inst
           >
             <h2 id={`phone-section-${section.id}`} className="section-heading" data-redundant={section.name === page.name || undefined}>{section.name}</h2>
             {resolved.missing ? <p className="theme-recovery" role="alert">Installed theme unavailable; this section uses its built-in base.</p> : null}
+            <StyledControlSurface theme={resolved} title={`${section.name} themed controls`} accent={section.accent ?? deck.accent}>
             <div className="phone-grid">
               {section.controls.map((control) => (
                 <ControlTile
@@ -168,6 +170,7 @@ export function PhoneDeck({ initialDeck, initialStatus, mode, plugins = {}, inst
                   plugins={plugins}
                   variant="phone"
                   appearance={resolved.appearance}
+                  presentationProfile={resolved.surface?.presentation}
                   volume={previewVolumes[control.id] ?? controlVolume(control)}
                   pressed={pressedId === control.id}
                   onPrimary={() => press(control)}
@@ -175,6 +178,7 @@ export function PhoneDeck({ initialDeck, initialStatus, mode, plugins = {}, inst
                 />
               ))}
             </div>
+            </StyledControlSurface>
           </section>
           );
         })}

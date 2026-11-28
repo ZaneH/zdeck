@@ -1,0 +1,55 @@
+{
+  "schema": 2,
+  "kind": "zdeck-theme",
+  "fallback": {
+    "schema": 1,
+    "kind": "zdeck-theme",
+    "id": "terminal",
+    "version": "0.1.0",
+    "name": "Wasteland Terminal",
+    "author": "Zane Helton",
+    "license": "MIT",
+    "source": "https://github.com/ZaneH/zdeck",
+    "appearance": {
+      "base": "dark",
+      "motif": "none",
+      "colors": {
+        "bg": "#0b0f08",
+        "bgSoft": "#10160d",
+        "surface": "#141b10",
+        "surface2": "#1a2415",
+        "surface3": "#22301b",
+        "border": "#2e3d25",
+        "borderStrong": "#5c7a4b",
+        "text": "#dcf3c8",
+        "textMuted": "#b4cf9f",
+        "textFaint": "#9cb886",
+        "danger": "#ffb59a",
+        "warning": "#f0d48f",
+        "maze": "#8df07a",
+        "pellet": "#dcf3c8",
+        "tileSurface": "#131a0f"
+      },
+      "tileRadius": 2,
+      "sectionRadius": 10
+    }
+  },
+  "presentation": {
+    "sliderAxis": "horizontal",
+    "rules": [
+      {
+        "match": {},
+        "defaultColumns": 1,
+        "defaultRows": 1,
+        "minColumns": 1,
+        "minRows": 1,
+        "maxColumns": 4,
+        "maxRows": 24,
+        "shape": "tile"
+      }
+    ]
+  },
+  "stylesheet": "surface.css",
+  "license": "LICENSE.txt",
+  "assets": []
+}

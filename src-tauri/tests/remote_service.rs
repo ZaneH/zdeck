@@ -2892,6 +2892,7 @@ mod browser_smoke {
         service: &RunningService,
         store: &DeckStore,
         runner: &FakeRunner,
+        themes: &deck_lib::theme_store::ThemeStore,
         request: &RpcRequest,
     ) -> Value {
         let outcome: Result<Value, String> = match request.method.as_str() {
@@ -3003,6 +3004,31 @@ mod browser_smoke {
                 None => Err("outputs is required".to_string()),
             },
             "runner_calls" => Ok(json!({ "calls": runner.calls().len() })),
+            // Real native install of the exact Terminal ZIP, then save its reference as the deck theme.
+            "install_theme" => {
+                use base64::Engine as _;
+                let source = format!(
+                    "zdeck-archive:{}",
+                    base64::engine::general_purpose::STANDARD.encode(TERMINAL_ARCHIVE)
+                );
+                match themes.install(source.as_bytes()).await {
+                    Ok(installed) => match store.load().await {
+                        Ok(snapshot) => {
+                            let mut deck = snapshot.deck;
+                            deck.custom_theme = Some(installed.reference.clone());
+                            match store.save(snapshot.revision, deck, vec![]).await {
+                                Ok(_) => Ok(json!({
+                                    "reference": installed.reference,
+                                    "source": installed.source,
+                                })),
+                                Err(error) => Err(format!("{error:?}")),
+                            }
+                        }
+                        Err(error) => Err(format!("{error:?}")),
+                    },
+                    Err(error) => Err(format!("{error:?}")),
+                }
+            }
             "stop" => {
                 service.stop().await;
                 Ok(json!(true))
@@ -3036,6 +3062,10 @@ mod browser_smoke {
         deck.accent = "#f4b860".to_string();
         store.save(0, deck, vec![]).await.expect("save fixture deck");
         let runner = Arc::new(FakeRunner::new(vec![]));
+        let theme_dir = TempDir::new("browser-themes");
+        let themes = Arc::new(deck_lib::theme_store::ThemeStore::new(
+            theme_dir.path.join(deck_lib::theme_store::THEME_CATALOG_FILE_NAME),
+        ));
         let config = ServiceConfig {
             origin: ORIGIN.to_string(),
             mode: ConnectionMode::default(),
@@ -3044,7 +3074,7 @@ mod browser_smoke {
             actions: Arc::new(deck_lib::actions::ActionDispatcher::new(default_obs(), default_system(runner.clone()), Arc::new(deck_lib::plugin::PluginRegistry::default()))),
             assets: Arc::new(DiskAssets { root: dist }),
             clock: default_clock(),
-            limits: Limits::default(), themes: None,
+            limits: Limits::default(), themes: Some(themes.clone()),
         };
         let service = start(config).await.expect("start browser smoke service");
         let port = service.port();
@@ -3087,7 +3117,7 @@ mod browser_smoke {
                     Ok(request) => request,
                     Err(_) => continue,
                 };
-                let response = browser_rpc(&service, &store, &runner, &request).await;
+                let response = browser_rpc(&service, &store, &runner, &themes, &request).await;
                 let mut payload = serde_json::to_string(&response).expect("serialize RPC response");
                 payload.push('\n');
                 if stdin.write_all(payload.as_bytes()).await.is_err() {
@@ -3114,6 +3144,7 @@ mod browser_smoke {
 }
 
 const THEME_FIXTURE: &[u8] = include_bytes!("../../tests/fixtures/theme-packages/midnight-maze.json");
+const TERMINAL_ARCHIVE: &[u8] = include_bytes!("../../packages/themes/terminal.zdeck-theme.zip");
 
 fn themed_package(id: &str) -> Vec<u8> {
     let mut value: Value = serde_json::from_slice(THEME_FIXTURE).unwrap();
@@ -3230,5 +3261,148 @@ async fn external_theme_sources_are_referenced_exact_and_missing_updates_live() 
     assert_eq!(definitions.len(), 1, "Trash-only and duplicate references are omitted");
     assert_eq!(definitions[0]["reference"], json!(installed.reference));
     assert_eq!(definitions[0]["source"].as_str().unwrap().as_bytes(), THEME_FIXTURE);
+    service.stop().await;
+}
+
+/// Terminal style archive: real native install, both stores restarted, then served
+/// only through the authenticated remote. The archive is never rewritten as JSON.
+#[tokio::test]
+async fn terminal_archive_round_trips_restart_and_serves_authenticated_remote() {
+    use base64::Engine as _;
+    use deck_lib::deck::Theme;
+    use deck_lib::theme_store::{ThemeStore, ThemeStoreError, THEME_CATALOG_FILE_NAME};
+    use sha2::{Digest, Sha256};
+
+    fn sha256_hex(bytes: &[u8]) -> String {
+        Sha256::digest(bytes).iter().map(|byte| format!("{byte:02x}")).collect()
+    }
+
+    let canonical = format!(
+        "zdeck-archive:{}",
+        base64::engine::general_purpose::STANDARD.encode(TERMINAL_ARCHIVE)
+    );
+    let expected_digest = sha256_hex(TERMINAL_ARCHIVE);
+
+    let catalog_dir = TempDir::new("terminal-catalog");
+    let deck_dir = TempDir::new("terminal-deck");
+    let catalog_path = catalog_dir.path.join(THEME_CATALOG_FILE_NAME);
+    let deck_path = deck_dir.path.join(DECK_FILE_NAME);
+
+    let templates = ThemeStore::new(catalog_path.clone());
+    // The interface takes the UTF-8 canonical source, exactly the picker's archive text.
+    let installed = templates.install(canonical.as_bytes()).await.expect("install terminal archive");
+    assert_eq!(installed.package.id, "terminal");
+    assert_eq!(installed.package.version, "0.1.0");
+    assert_eq!(installed.package.appearance.base, Theme::Dark);
+    assert_eq!(installed.reference.digest, expected_digest);
+    assert_eq!(installed.source, canonical);
+
+    // Ordinary JSON sources are still accepted alongside the archive.
+    templates.install(THEME_FIXTURE).await.expect("install json theme");
+    // Stale removal of an unreferenced package is reported, not silently ignored.
+    let stale = templates.install(&themed_package("maze-stale")).await.expect("install stale theme");
+    templates.remove(&stale.reference, &[]).await.expect("remove stale theme");
+    assert!(matches!(
+        templates.remove(&stale.reference, &[]).await,
+        Err(ThemeStoreError::NotFound { .. })
+    ));
+
+    let deck_store = DeckStore::new(deck_path.clone());
+    let mut deck = default_deck();
+    deck.custom_theme = Some(installed.reference.clone());
+    deck_store.save(0, deck, vec![]).await.expect("save terminal deck");
+
+    // Removing a reference the deck still uses is refused.
+    assert!(matches!(
+        templates.remove(&installed.reference, &[installed.reference.clone()]).await,
+        Err(ThemeStoreError::InUse { .. })
+    ));
+
+    // Restart both stores from disk: nothing in memory survives.
+    let themes = Arc::new(ThemeStore::new(catalog_path.clone()));
+    let store = Arc::new(DeckStore::new(deck_path.clone()));
+    let listed = themes.list().await.expect("list after restart");
+    let terminal = listed
+        .iter()
+        .find(|theme| theme.reference == installed.reference)
+        .expect("terminal archive survives restart");
+    assert_eq!(terminal.source, canonical);
+    let saved = store.load().await.expect("load after restart");
+    assert_eq!(saved.deck.custom_theme, Some(installed.reference.clone()));
+
+    let config = ServiceConfig {
+        origin: ORIGIN.to_string(), mode: ConnectionMode::default(), port: 0, deck: store.clone(),
+        actions: default_actions(), assets: default_assets(),
+        clock: default_clock(), limits: Limits::default(), themes: Some(themes.clone()),
+    };
+    let service = start(config).await.expect("start terminal service");
+    let port = service.port();
+
+    // No unauthenticated route gains the theme source or the deck.
+    let unauth = http_request(port, "GET", "/api/v1/state", PUBLIC_HOST, None, None, None).await;
+    assert_eq!(unauth.status, 401);
+    let unauth_theme = http_request(port, "GET", "/api/v1/themes", PUBLIC_HOST, None, None, None).await;
+    assert_ne!(unauth_theme.status, 200);
+    assert_eq!(
+        http_request(port, "GET", "/assets/app.js", PUBLIC_HOST, None, None, None).await.status,
+        200
+    );
+
+    let invitation = service.create_invitation().await.expect("invitation");
+    let response = http_request(
+        port, "POST", "/api/v1/pair", PUBLIC_HOST, Some(ORIGIN), None,
+        Some(&json!({ "invitation": invitation.invitation, "name": "Terminal" }).to_string()),
+    ).await;
+    assert_eq!(response.status, 200);
+    let request_id = response.json()["requestId"].as_str().unwrap().to_string();
+    let token = response.cookie_token().expect("cookie");
+
+    // Pending approval cannot read the exact archive source.
+    let pending = http_request(
+        port, "GET", "/api/v1/state", PUBLIC_HOST, None, Some(&token), None,
+    ).await;
+    assert_eq!(pending.status, 403);
+
+    service.approve_device(&request_id).await.expect("approve");
+    let state = http_request(
+        port, "GET", "/api/v1/state", PUBLIC_HOST, None, Some(&token), None,
+    ).await;
+    assert_eq!(state.status, 200);
+    let body = state.text();
+    assert!(!body.contains(catalog_path.to_str().unwrap()), "no raw catalog path");
+    assert!(!body.contains(deck_path.to_str().unwrap()), "no raw deck path");
+    assert_eq!(state.json()["deck"]["customTheme"], json!(installed.reference));
+    assert_eq!(state.json()["deck"]["theme"], json!("dark"));
+    let definitions = state.json()["externalThemes"].as_array().unwrap().clone();
+    assert_eq!(definitions.len(), 1, "only the referenced archive is delivered");
+    assert_eq!(definitions[0]["reference"], json!(installed.reference));
+    assert_eq!(definitions[0]["source"], json!(canonical));
+    assert_eq!(definitions[0].get("package"), None);
+
+    let host = format!("127.0.0.1:{port}");
+    let mut websocket = ws_connect(port, &host, ORIGIN, Some(&token))
+        .await
+        .expect("websocket");
+    let initial = read_json(&mut websocket).await;
+    assert_eq!(initial["deck"]["customTheme"], json!(installed.reference));
+    assert_eq!(initial["externalThemes"], json!(definitions));
+    assert!(initial.get("themeError").is_none());
+
+    // A forged reference digest keeps the deck but exposes a visible fallback error.
+    let mut forged = store.load().await.expect("load").deck;
+    let revision = store.load().await.expect("load").revision;
+    let mut forged_reference = installed.reference.clone();
+    forged_reference.digest = "0".repeat(64);
+    forged.custom_theme = Some(forged_reference.clone());
+    store.save(revision, forged, vec![]).await.expect("save forged deck");
+    let update = read_json(&mut websocket).await;
+    assert_eq!(update["type"], "snapshot");
+    assert_eq!(update["deck"]["customTheme"], json!(forged_reference));
+    assert_eq!(update["externalThemes"], json!([]));
+    assert!(update["themeError"].as_str().unwrap().contains("Reinstall"));
+    close_websocket(&mut websocket).await;
+
+    // The real archive is still installed and available to the existing deck.
+    assert_eq!(themes.list().await.expect("list").len(), 2);
     service.stop().await;
 }

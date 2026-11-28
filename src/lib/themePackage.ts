@@ -83,7 +83,7 @@ export function validateThemePackage(value: unknown): ThemePackage | null {
 }
 
 // JSON.parse drops duplicate keys; serde rejects them. Scan only keys after JSON syntax validation.
-function hasDuplicateKeys(text: string): boolean {
+export function hasDuplicateKeys(text: string): boolean {
   const stack: ({ keys: Set<string>; expectingKey: boolean } | null)[] = [];
   for (const token of text.matchAll(/"(?:\\.|[^"\\])*"|[{}\[\],:]/g)) {
     const value = token[0];

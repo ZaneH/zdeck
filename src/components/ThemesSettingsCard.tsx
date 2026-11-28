@@ -10,7 +10,9 @@ import {
 import type { InstalledTheme, ThemeAdapter } from "../lib/customThemes";
 import type { ThemeLinkView } from "../lib/nativeThemeLink";
 import { ControlTile } from "./ControlTile";
-import type { Control } from "../lib/types";
+import { StyledControlSurface } from "./StyledControlSurface";
+import { parseThemeSource } from "../lib/nativeTheme";
+import { ACCENTS, type Control } from "../lib/types";
 
 const PREVIEW_CONTROLS: Control[] = [
   { id: "theme-preview-button", action: "media-play-pause", label: "Play / pause" },
@@ -45,6 +47,7 @@ export function ThemesSettingsCard({
   const [preview, setPreview] = useState<{
     source: string;
     package: ThemePackage;
+    style?: InstalledTheme["style"];
     linkId?: string;
     sha256?: string;
   } | null>(null);
@@ -91,13 +94,13 @@ export function ThemesSettingsCard({
     try {
       const source = await adapter.pick();
       if (source === null) return;
-      const pkg = parseThemePackageBytes(new TextEncoder().encode(source));
-      if (!pkg) {
+      const decoded = parseThemeSource(source);
+      if (!decoded) {
         setPreview(null);
         setError("That file is not a valid theme package.");
         return;
       }
-      setPreview({ source, package: pkg });
+      setPreview(decoded);
     } catch (value) {
       setError(themeErrorMessage(value));
     } finally {
@@ -151,7 +154,7 @@ export function ThemesSettingsCard({
     <section className="settings-card" aria-labelledby="themes-heading">
       <h2 id="themes-heading">Installed themes</h2>
       <p className="muted">
-        Data-only packages follow the built-in base for controls. Importing previews locally; nothing is applied until you choose it.
+        Import a JSON theme or a CSS-only archive. Preview, install and apply are separate steps.
       </p>
       {error ? <p className="settings-error" role="alert">{error}</p> : null}
       {loadError ? (
@@ -223,12 +226,16 @@ export function ThemesSettingsCard({
           {preview.linkId && preview.sha256 ? (
             <p className="field-note">Registry link SHA-256 <code>{preview.sha256}</code></p>
           ) : null}
-          <div className="theme-preview-grid">
-            {PREVIEW_CONTROLS.map((control) => (
-              <ControlTile key={control.id} control={control} variant="editor"
-                appearance={preview.package.appearance.base} volume={62} />
-            ))}
-          </div>
+          <StyledControlSurface title={`${preview.package.name} theme preview`} accent={ACCENTS[0].value}
+            theme={{ appearance: preview.package.appearance.base, custom: null, missing: false,
+              style: customThemeStyle(preview.package) ?? {}, motif: preview.package.appearance.motif, surface: preview.style }}>
+            <div className="theme-preview-grid">
+              {PREVIEW_CONTROLS.map((control) => (
+                <ControlTile key={control.id} control={control} variant="editor"
+                  appearance={preview.package.appearance.base} presentationProfile={preview.style?.presentation} volume={62} />
+              ))}
+            </div>
+          </StyledControlSurface>
           <div className="theme-preview-actions">
             <button type="button" className="button primary" disabled={!!busy} onClick={() => void install()}>
               Install theme

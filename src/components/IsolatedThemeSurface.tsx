@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { IsolatedThemeSurfaceProvider } from "../lib/themeSurfaceContext";
+import { forwardThemeSurfaceKey } from "../lib/themeSurfaceEvents";
 
 // Oversized surfaces scroll inside the frame instead of growing the host layout without bound.
 const MAX_HEIGHT = 16_384;
@@ -44,6 +46,13 @@ export function IsolatedThemeSurface({ title, stylesheets, children, className, 
     });
     return () => nodes.forEach(node => node.remove());
   }, [doc, stableSheets]);
+
+  // Bubble phase: React controls inside the portal claim keys first; the host sees only the rest.
+  useEffect(() => {
+    if (!doc) return;
+    doc.addEventListener("keydown", forwardThemeSurfaceKey);
+    return () => doc.removeEventListener("keydown", forwardThemeSurfaceKey);
+  }, [doc]);
 
   // Follow intrinsic content, but stop repeated two-size viewport feedback and cap growth.
   // A frozen surface still scrolls; trusted content/font/width changes resume measurement.
@@ -114,7 +123,9 @@ export function IsolatedThemeSurface({ title, stylesheets, children, className, 
       onLoad={event => setDoc(event.currentTarget.contentDocument ?? null)}
     />
     {doc ? createPortal(
-      <div ref={setWrapper} data-isolated-surface-root="" style={{ display: "flow-root" }}>{children}</div>,
+      <IsolatedThemeSurfaceProvider value={true}>
+        <div ref={setWrapper} data-isolated-surface-root="" style={{ display: "flow-root" }}>{children}</div>
+      </IsolatedThemeSurfaceProvider>,
       doc.body,
     ) : null}
   </>;

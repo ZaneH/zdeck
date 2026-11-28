@@ -76,6 +76,7 @@ import { ActionLibrary } from "./components/ActionLibrary";
 import { BrandMark } from "./components/BrandMark";
 import { effectivePresentation } from "./lib/presentations";
 import { ControlTile } from "./components/ControlTile";
+import { registerThemeSurfaceKeyHandler } from "./lib/themeSurfaceEvents";
 import { Inspector } from "./components/Inspector";
 import { ObsSettingsCard } from "./components/ObsSettingsCard";
 import { PageList } from "./components/PageList";
@@ -678,7 +679,8 @@ export default function App() {
       handleSelectPage(target.id);
     };
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    const unregisterSurfaceKeys = registerThemeSurfaceKeyHandler(onKeyDown);
+    return () => { window.removeEventListener("keydown", onKeyDown); unregisterSurfaceKeys(); };
   }, [route, setupOpen, nativeLoading, nativeBlocked, deck, undo, redo]);
 
   if (nativeMode && nativeLoading) return <NativeGate error={null} onRetry={reloadNativeDeck} />;
@@ -996,6 +998,7 @@ export default function App() {
                         onRefresh={control.action === "plugin" && control.presentation === "value" && plugin.native ? () => plugin.readState(control.pluginId) : undefined}
                         variant="editor"
                         appearance={resolveSectionTheme(deck, section, themeCatalog.themes).appearance}
+                        presentationProfile={resolveSectionTheme(deck, section, themeCatalog.themes).surface?.presentation}
                         order={!desktop.live ? { index, total: section.controls.length, move: handleMoveControl } : undefined}
                         semantics={desktop.live ? "live" : "preview"}
                         disabled={!!desktop.pending || (desktop.inflight && !["slider", "dial"].includes(effectivePresentation(control, plugin.snapshots)))}

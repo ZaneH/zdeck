@@ -62,7 +62,7 @@ export function LandingPage({
               GitHub
             </a>
             <a href={LINKS.docs}>Docs</a>
-            <a href={LINKS.discord}>Discord</a>
+            <a href={LINKS.harmony}>Harmony</a>
           </nav>
         </header>
 
@@ -137,7 +137,7 @@ export function LandingPage({
             </a>
             <a href={LINKS.download}>Download (soon)</a>
             <a href={LINKS.docs}>Docs (soon)</a>
-            <a href={LINKS.discord}>Discord (soon)</a>
+            <a href={LINKS.harmony}>Harmony</a>
           </div>
         </footer>
       </div>

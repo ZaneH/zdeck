@@ -7,6 +7,7 @@ import type { InstalledTheme } from "./nativeTheme";
 export type { InstalledTheme } from "./nativeTheme";
 import type { Deck, Section, Theme } from "./types";
 import { sectionAppearance } from "./sections";
+import { terminalStyleTheme } from "./builtinStyleThemes";
 import {
   THEME_COLOR_KEYS,
   validateCustomThemeReference,
@@ -134,9 +135,18 @@ export interface ResolvedTheme {
   missing: boolean;
   style: CSSProperties;
   motif: ThemeMotif | null;
+  /** Full CSS stays inside an isolated document; never apply it to the host. */
+  surface?: NonNullable<InstalledTheme["style"]>;
 }
 
 const BUILTIN_STYLE = {} as CSSProperties;
+
+function resolvedBuiltin(appearance: Theme): ResolvedTheme {
+  if (appearance === "terminal" && terminalStyleTheme?.style) {
+    return { ...resolvedCustom(terminalStyleTheme), custom: null };
+  }
+  return { appearance, custom: null, missing: appearance === "terminal", style: BUILTIN_STYLE, motif: null };
+}
 
 function resolvedCustom(custom: InstalledTheme): ResolvedTheme {
   return {
@@ -145,12 +155,13 @@ function resolvedCustom(custom: InstalledTheme): ResolvedTheme {
     missing: false,
     style: customThemeStyle(custom.package) ?? BUILTIN_STYLE,
     motif: custom.package.appearance.motif,
+    ...(custom.style ? { surface: custom.style } : {}),
   };
 }
 
 export function resolveDeckTheme(deck: Deck, themes: readonly InstalledTheme[]): ResolvedTheme {
   if (!deck.customTheme) {
-    return { appearance: deck.theme, custom: null, missing: false, style: BUILTIN_STYLE, motif: null };
+    return resolvedBuiltin(deck.theme);
   }
   const custom = findInstalledTheme(themes, deck.customTheme);
   return custom
@@ -165,7 +176,7 @@ export function resolveSectionTheme(
 ): ResolvedTheme {
   const surface = sectionAppearance(deck, section);
   if (!surface.customTheme) {
-    return { appearance: surface.theme, custom: null, missing: false, style: BUILTIN_STYLE, motif: null };
+    return resolvedBuiltin(surface.theme);
   }
   const custom = findInstalledTheme(themes, surface.customTheme);
   return custom

@@ -9,6 +9,7 @@ import type { CustomThemeReference } from "../lib/themePackage";
 import { customBackdropStyle, resolveDeckTheme, type InstalledTheme, type ResolvedTheme } from "../lib/customThemes";
 import { useDialogBackdrop } from "../lib/useDialogBackdrop";
 import { SectionSettingsMenu } from "./SectionSettingsMenu";
+import { StyledControlSurface } from "./StyledControlSurface";
 
 interface SectionListProps {
   deck: Deck;
@@ -255,7 +256,11 @@ export function SectionList({
                   </button>
                 </p>
               ) : null}
-              <div className="section-body">{renderControls(section)}</div>
+              <div className="section-body">
+                <StyledControlSurface theme={resolved} title={`${section.name} themed controls`} accent={section.accent ?? deck.accent}>
+                  {renderControls(section)}
+                </StyledControlSurface>
+              </div>
               <span className="sr-only">Section {index + 1} of {page.sections.length}</span>
             </section>
           );
