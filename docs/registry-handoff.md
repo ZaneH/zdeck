@@ -13,7 +13,14 @@ launches forward links to the first instance. Subscribe before reading startup l
 session deduplication covers overlap. There is no JS link-submission/event-emission permission,
 automatic runtime scheme registration or website origin privilege.
 
-Only `zdeck://plugins/install?id=<id>&version=<exact-version>` is accepted. Input is ≤512 ASCII
+`zdeck://themes/install?id=<id>&version=<exact-version>&sha256=<64 lowercase hex>` is handled
+separately from plugin links. Its native review inbox fetches only from the configured registry
+website's `/theme-packages/<id>/<version>/<sha256>.zdeck-theme.json`, verifies exact bytes and the
+ID/version contract, and hands the source to the existing local theme preview. It never installs or
+applies automatically. Invalid theme links are not reported as invalid plugin links. See
+[theme-packages.md](theme-packages.md#registry-theme-install-links).
+
+Only `zdeck://plugins/install?id=<id>&version=<exact-version>` is accepted for plugins. Input is ≤512 ASCII
 bytes, ID `[a-z][a-z0-9-]{0,63}`, version three 1–4-digit numeric parts. Query order and encoded
 values are allowed; unknown/duplicate/encoded field names, paths, credentials, ports, fragments,
 URLs, executable fields, ranges/prereleases and malformed encoding fail. At most 16 URLs from one

@@ -1,6 +1,6 @@
 # Theme directory and installation proposal
 
-Status: directory/source-preview foundation implemented; local desktop theme-package import, preview, explicit install, apply/remove, persistent storage and authenticated phone delivery are implemented (unreleased). Registry downloads and authenticated one-click installation remain proposals. The registry has separate Plugins/Themes categories, built-in Glass and Wasteland Terminal entries, local standard-fixture screenshots and a theme source-preview submission tool. The app provides the shared Storybook fixture and screenshot exporter; see [theme development](theme-development.md). Glass and Wasteland Terminal remain built-in appearances, not downloadable plugins.
+Status: directory/source-preview foundation implemented; local desktop theme-package import, preview, explicit install, apply/remove, persistent storage, authenticated phone delivery and desktop registry install links are implemented (unreleased). Registry-signed theme releases and website one-click installation remain proposals. The registry has separate Plugins/Themes categories, built-in Glass and Wasteland Terminal entries, local standard-fixture screenshots and a theme source-preview submission tool. The app provides the shared Storybook fixture and screenshot exporter; see [theme development](theme-development.md). Glass and Wasteland Terminal remain built-in appearances, not downloadable plugins.
 
 ## Recommendation
 

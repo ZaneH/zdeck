@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Upload } from "lucide-react";
 import { parseThemePackageBytes } from "../lib/themePackage";
 import type { ThemePackage } from "../lib/themePackage";
@@ -8,6 +8,7 @@ import {
   themeErrorMessage,
 } from "../lib/customThemes";
 import type { InstalledTheme, ThemeAdapter } from "../lib/customThemes";
+import type { ThemeLinkView } from "../lib/nativeThemeLink";
 import { ControlTile } from "./ControlTile";
 import type { Control } from "../lib/types";
 
@@ -24,6 +25,9 @@ export function ThemesSettingsCard({
   onRefresh,
   onUseTheme,
   isInUse,
+  link,
+  onLinkDismiss,
+  onLinkRetry,
 }: {
   adapter: ThemeAdapter;
   themes: InstalledTheme[];
@@ -33,11 +37,52 @@ export function ThemesSettingsCard({
   /** Explicit "Use for deck"; installing never applies by itself. */
   onUseTheme?: (theme: InstalledTheme) => void;
   isInUse?: (theme: InstalledTheme) => boolean;
+  /** A native registry link preview. Installing and applying stay explicit. */
+  link?: ThemeLinkView | null;
+  onLinkDismiss?: (reviewId: string | null) => void;
+  onLinkRetry?: (reviewId: string) => void;
 }) {
-  const [preview, setPreview] = useState<{ source: string; package: ThemePackage } | null>(null);
+  const [preview, setPreview] = useState<{
+    source: string;
+    package: ThemePackage;
+    linkId?: string;
+    sha256?: string;
+  } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [showLinkProgress, setShowLinkProgress] = useState(false);
+  const closedLink = useRef<string | null>(null);
   const available = adapter.available();
+  const linkReview = link?.review ?? null;
+  const linkSource = link?.source ?? null;
+  const linkBusy = link?.busy ?? false;
+  const linkWaiting = !!linkReview && !!linkSource && !!preview && preview.linkId !== linkReview.reviewId;
+
+  // Short downloads resolve before the text can be read; only a real wait gets progress text.
+  useEffect(() => {
+    if (!linkBusy) {
+      setShowLinkProgress(false);
+      return;
+    }
+    const timer = setTimeout(() => setShowLinkProgress(true), 700);
+    return () => clearTimeout(timer);
+  }, [linkBusy]);
+
+  // A native link only fills the same local preview; it never installs or applies.
+  useEffect(() => {
+    if (!linkReview || !linkSource || preview || busy || linkReview.reviewId === closedLink.current) return;
+    const pkg = parseThemePackageBytes(new TextEncoder().encode(linkSource));
+    if (!pkg || pkg.id !== linkReview.id || pkg.version !== linkReview.version) {
+      setError("The native theme link response was invalid. Nothing was installed.");
+      return;
+    }
+    setError(null);
+    setPreview({ source: linkSource, package: pkg, linkId: linkReview.reviewId, sha256: linkReview.sha256 });
+  }, [linkReview, linkSource, preview, busy]);
+
+  useEffect(() => {
+    if (preview?.linkId && linkReview?.reviewId !== preview.linkId) setPreview(null);
+  }, [linkReview, preview?.linkId]);
 
   const choose = async () => {
     if (busy || !available) return;
@@ -64,8 +109,13 @@ export function ThemesSettingsCard({
     if (!preview || busy) return;
     setError(null);
     setBusy("install");
+    const linkId = preview.linkId;
     try {
       await adapter.install(preview.source);
+      if (linkId) {
+        closedLink.current = linkId;
+        onLinkDismiss?.(linkId);
+      }
       setPreview(null);
       await onRefresh();
     } catch (value) {
@@ -73,6 +123,14 @@ export function ThemesSettingsCard({
     } finally {
       setBusy(null);
     }
+  };
+
+  const cancelPreview = () => {
+    if (preview?.linkId) {
+      closedLink.current = preview.linkId;
+      onLinkDismiss?.(preview.linkId);
+    }
+    setPreview(null);
   };
 
   const remove = async (theme: InstalledTheme) => {
@@ -108,6 +166,42 @@ export function ThemesSettingsCard({
         <p className="field-note" role="status">Importing themes requires the desktop app.</p>
       ) : null}
 
+      {link?.error ? (
+        <div className="settings-error" role="alert">
+          <p>{link.error}</p>
+          <div className="settings-actions">
+            {linkReview && onLinkRetry ? (
+              <button type="button" className="button secondary small" disabled={linkBusy}
+                onClick={() => onLinkRetry(linkReview.reviewId)}>
+                Retry
+              </button>
+            ) : null}
+            <button type="button" className="button secondary small"
+              onClick={() => onLinkDismiss?.(linkReview?.reviewId ?? null)}>
+              Dismiss
+            </button>
+          </div>
+        </div>
+      ) : null}
+      {linkBusy && showLinkProgress ? (
+        <p className="field-note" role="status">
+          Downloading and validating the linked theme…{" "}
+          <button type="button" className="button secondary small"
+            onClick={() => onLinkDismiss?.(linkReview?.reviewId ?? null)}>
+            Dismiss
+          </button>
+        </p>
+      ) : null}
+      {linkWaiting ? (
+        <p className="field-note" role="status">
+          A registry theme link is ready. Cancel this preview to review it.{" "}
+          <button type="button" className="button secondary small"
+            onClick={() => onLinkDismiss?.(linkReview?.reviewId ?? null)}>
+            Dismiss link
+          </button>
+        </p>
+      ) : null}
+
       {preview ? (
         <div className="theme-preview" data-theme={preview.package.appearance.base}
           data-appearance={preview.package.appearance.base} data-custom-theme="true"
@@ -121,7 +215,14 @@ export function ThemesSettingsCard({
               </p>
             </div>
           </div>
-          <p className="field-note">Preview only. No appearance has been saved.</p>
+          <p className="field-note">
+            {preview.linkId
+              ? "Preview only. Nothing has been installed or applied; installing and applying remain explicit."
+              : "Preview only. No appearance has been saved."}
+          </p>
+          {preview.linkId && preview.sha256 ? (
+            <p className="field-note">Registry link SHA-256 <code>{preview.sha256}</code></p>
+          ) : null}
           <div className="theme-preview-grid">
             {PREVIEW_CONTROLS.map((control) => (
               <ControlTile key={control.id} control={control} variant="editor"
@@ -132,7 +233,7 @@ export function ThemesSettingsCard({
             <button type="button" className="button primary" disabled={!!busy} onClick={() => void install()}>
               Install theme
             </button>
-            <button type="button" className="button secondary" disabled={!!busy} onClick={() => setPreview(null)}>
+            <button type="button" className="button secondary" disabled={!!busy} onClick={cancelPreview}>
               Cancel
             </button>
           </div>

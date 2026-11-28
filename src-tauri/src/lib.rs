@@ -15,6 +15,7 @@ pub mod remote;
 pub use zdeck_system as system;
 pub mod theme_store;
 mod theme_commands;
+mod theme_link;
 mod tray;
 
 use std::sync::Arc;
@@ -485,6 +486,7 @@ pub fn run() {
     assert_eq!(context.config().identifier, "com.zdeck.native-smoke", "Build smoke with --config src-tauri/tauri.smoke.conf.json; never use normal app storage.");
     tauri::Builder::default()
         .manage(plugin_archive::ArchiveInbox::default())
+        .manage(theme_link::ThemeLinkInbox::default())
         // Must be first: subsequent Windows/Linux launches forward URLs to the first process.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| { let _ = tray::open(app, false); }))
         .plugin(tauri_plugin_deep_link::init())
@@ -595,6 +597,9 @@ pub fn run() {
             theme_commands::theme_pick,
             theme_commands::theme_install,
             theme_commands::theme_remove,
+            theme_link::theme_link_view,
+            theme_link::theme_link_dismiss,
+            theme_link::theme_link_retry,
             desktop_run_control,
             plugin_catalog,
             plugin_registry::plugin_registry_website_status,

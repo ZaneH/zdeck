@@ -39,7 +39,7 @@ fn website_url(value: Option<&str>, development: bool) -> Result<Url, &'static s
     }
     Ok(url)
 }
-fn configured_website() -> Result<Url, &'static str> {
+pub(crate) fn configured_website() -> Result<Url, &'static str> {
     website_url(option_env!("ZDECK_REGISTRY_WEBSITE_URL").or(Some(DEFAULT_REGISTRY_URL)), cfg!(debug_assertions))
 }
 #[derive(Serialize)]
@@ -134,16 +134,22 @@ impl InstallRequests {
     pub(crate) fn awaiting(&self, link: &str) -> bool { parse_request(link).is_some_and(|request| self.seen.contains(&request)) }
 }
 
+fn request_link(app: &tauri::AppHandle, link: &str) {
+    // Theme links get a separate review inbox and never become invalid plugin links.
+    if crate::theme_link::handles(link) { crate::theme_link::request_link(app, link); }
+    else { crate::plugin_archive::request_link(app, link); }
+}
+
 pub fn setup_links(app: &tauri::AppHandle) {
     let handle = app.clone();
     app.deep_link().on_open_url(move |event| {
-        for url in event.urls().iter().take(16) { crate::plugin_archive::request_link(&handle, url.as_str()); }
+        for url in event.urls().iter().take(16) { request_link(&handle, url.as_str()); }
     });
     // Subscribe first, then read startup state; native deduplication covers overlapping delivery.
     match app.deep_link().get_current() {
-        Ok(Some(urls)) => { for url in urls.iter().take(16) { crate::plugin_archive::request_link(app, url.as_str()); } }
+        Ok(Some(urls)) => { for url in urls.iter().take(16) { request_link(app, url.as_str()); } }
         Ok(None) => (),
-        Err(_) => crate::plugin_archive::request_notice(app, "Native plugin links are unavailable. Use Install from… → Local .zdx. Nothing was downloaded or installed."),
+        Err(_) => crate::plugin_archive::request_notice(app, "Native install links are unavailable. Install plugins from a local .zdx, or import a theme JSON file in Settings → General → Installed themes. Nothing was downloaded or installed."),
     }
 }
 

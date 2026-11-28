@@ -1,8 +1,9 @@
 # External theme packages
 
 Status: local desktop import, preview, explicit install, apply/remove, persistent catalog, deck v4
-references and authenticated phone delivery are implemented (unreleased). Registry downloads and
-one-click installation are not implemented. Manual native verification on all three operating
+references, authenticated phone delivery and desktop registry install links are implemented
+(unreleased). Registry-signed theme releases and one-click installation from the website are not
+implemented. Manual native verification on all three operating
 systems remains a release gate. This document describes the bounded data contract implemented
 in `src/lib/themePackage.ts` and `crates/zdeck-schema/src/theme_package.rs`, the host-owned catalog
 primitive in `src-tauri/src/theme_store.rs`, and the renderer flow in
@@ -74,6 +75,42 @@ licence come from this repository (`Zane Helton`, MIT).
 
 The example supplies colors, radii and a sparse host-rendered maze motif. Pixel icons remain a
 separate prototype asset set, not part of this package or an installed icon pack.
+
+## Registry theme install links
+
+The desktop handles one native-only link shape:
+
+```text
+zdeck://themes/install?id=<id>&version=<exact version>&sha256=<64 lowercase hex>
+```
+
+Only Tauri deep-link delivery reaches this handler; the renderer cannot submit a URL. The link is
+parsed strictly: at most 512 ASCII bytes, exactly `id`, `version` and `sha256`, no fragment, and no
+unknown, duplicate or encoded field names. Values may be percent-encoded. The ID, version and
+digest use the same rules as a package reference.
+
+The native host fetches the package from the build-owned configured registry website at:
+
+```text
+/theme-packages/<id>/<version>/<sha256>.zdeck-theme.json
+```
+
+No URL, filesystem path or registry host crosses IPC. The fetch reuses the existing release HTTPS
+transport: no redirects, JSON content type, a bounded response of at most 16 KiB and a 30-second
+deadline. Loopback HTTP preview websites are not fetched by that transport; use a local file there.
+The exact response bytes must match the link SHA-256, and the package ID and version must match
+before the package parser accepts them. Only then is the exact source handed to the local editor.
+
+An arriving link resolves to the same **Preview → Install theme** card as a local import. It never
+installs or applies a theme by itself, and the active appearance is unchanged until an explicit
+**Use for deck**. The renderer listens for `theme-link-changed` and also reads the initial native
+view, so a cold-start link is picked up once. One review is active and one identity may wait;
+deduplication is capped at 128 retained identities without evicting an active or waiting identity.
+Terminal dismissal releases that identity, allowing the same link to open a fresh review.
+Duplicate links raise the window without a
+second prompt. **Cancel**, **Dismiss** and **Retry** clear or retry only the exact opaque review
+token. A linked preview does not replace an import preview already in progress; it waits until that
+preview is cancelled. Theme links and plugin archive links have separate review inboxes.
 
 ## Custom theme references
 

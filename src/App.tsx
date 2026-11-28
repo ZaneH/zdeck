@@ -119,6 +119,7 @@ import {
   resolveSectionTheme,
   useInstalledThemes,
 } from "./lib/customThemes";
+import { useThemeLink } from "./lib/useThemeLink";
 import type { InstalledTheme } from "./lib/customThemes";
 import type { CustomThemeReference } from "./lib/themePackage";
 import { ThemesSettingsCard } from "./components/ThemesSettingsCard";
@@ -188,9 +189,15 @@ export default function App() {
   const nativeMode = nativeAvailable();
   const themeAdapter = useMemo(() => nativeThemeAdapter(), []);
   const themeCatalog = useInstalledThemes(themeAdapter, nativeMode);
+  const themeLink = useThemeLink(nativeMode);
   const serviceRestore = useRestoreRemoteService();
   const [initial] = useState(() => loadDeck(getStorage()));
   const [route, setRoute] = useState<Route>(() => parseRoute());
+  const themeLinkTarget = `${themeLink.view.review?.reviewId ?? ""}|${themeLink.view.error ?? ""}`;
+  useEffect(() => {
+    if (themeLinkTarget === "|") return;
+    if (window.location.hash !== "#/settings/general") window.location.hash = "#/settings/general";
+  }, [themeLinkTarget]);
   const [sidebar, setSidebar] = useState(() => loadSidebar(getStorage()));
   const [footer, setFooter] = useState(() => loadFooter(getStorage()));
   const service = useServiceStatus(nativeMode && route !== "phone");
@@ -866,6 +873,9 @@ export default function App() {
             onRefresh={themeCatalog.refresh}
             onUseTheme={handleUseDeckTheme}
             isInUse={(theme) => isThemeInUse(deck, theme.reference)}
+            link={themeLink.view}
+            onLinkDismiss={themeLink.dismiss}
+            onLinkRetry={themeLink.retry}
           />
 
           <section className="settings-card">
