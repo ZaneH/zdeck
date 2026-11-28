@@ -41,10 +41,15 @@ built-ins too. Screenshots cannot prove accessibility or native support.
 - Schema-1 packages are capped at 16 KiB, the native catalog at 256 KiB, and phone theme delivery at
   128 KiB. Fonts/images require a separate bounded asset pipeline, not base64 stuffed into snapshots.
 
-## Proposed boundary
+## Boundary decision — still experimental
 
-Use a shadow tree per themed surface, with host-owned containment and an immutable shared control
-stylesheet. Keep settings, dialogs, editor actions and other trusted UI outside that tree. Package
+The initial proposal below is not a settled renderer choice. A sandboxed iframe without
+`allow-scripts` is also being tested with the actual React controls: it could contain global CSS
+and painting without a home-grown selector security policy, but must first preserve focus, menus,
+pointer capture, sizing and drag/drop. Neither approach is enabled for imported styles today.
+
+The shadow-tree alternative uses a tree per themed surface, host-owned containment and an
+immutable shared control stylesheet. Keep settings, dialogs, editor actions and other trusted UI outside that tree. Package
 styles may address documented presentation slots inside it, never the shadow host or document.
 Root/shell background and section surfaces need explicit separate boundaries so deck styling does
 not inherit into a section with another theme.
@@ -77,8 +82,13 @@ the validator and renderer boundary have been demonstrated. The archive contains
 stylesheet and declared local assets, never executable files or HTML. Do not finalize an extension
 or advertise a schema-2 authoring API before round-trip tests exist.
 
-Reuse native atomic staging and exact-byte SHA-256 identities. Bound compressed bytes, expanded
-bytes, entry count, paths, stylesheet AST complexity, image dimensions/pixel counts and font bytes.
+Reuse native atomic staging and exact-byte SHA-256 identities. A new archive reference must hash
+the **entire exact archive**, not just its inner JSON: changing a font, image or stylesheet must
+change the reference digest. Existing schema-1 JSON references keep their current byte identity.
+Do not bolt mutable assets onto an unchanged palette digest.
+
+Bound compressed bytes, expanded bytes, entry count, paths, stylesheet complexity, image
+dimensions/pixel counts and font bytes.
 Reject traversal, duplicate/case-colliding paths, links, undeclared files and nested archives.
 Validate formats by parsing, not extensions. Preserve font and asset licenses.
 
@@ -86,6 +96,54 @@ Serve assets through a bounded, read-only host resolver. Phone access must be au
 must not expose filesystem paths. Validate declarations and content identities on restore and
 receipt. CSP changes should name only necessary host sources; never add broad `https:` or `*`.
 Expose failures without blocking launch or silently substituting another package digest.
+
+## Reproducible boundary experiment
+
+```bash
+CHROME_BIN="/Applications/Brave Browser.app/Contents/MacOS/Brave Browser" \
+  npm run theme:boundary-check
+```
+
+This browser-only check serves a test document with the current desktop production CSP as an
+actual response header, then exercises a same-origin iframe with `sandbox="allow-same-origin"`
+(and **no** `allow-scripts`) plus a stricter child CSP. Styles are inserted with `textContent`.
+It checks that hostile selectors/fixed painting do not reach the parent, frame scripts remain
+blocked, parent-owned button handlers work, and resource requests fail CSP before reaching
+network interception. The child meta policy is the resource barrier: the test includes same-origin
+image/stylesheet requests the parent header alone would permit. The header comparison tests
+inherited restrictions on blob fonts, not a claim that the header alone isolates package CSS.
+Test traffic is intercepted if policy enforcement fails. Frame paint/style checks are regressions
+for the browser's document boundary, not a proof against every possible CSS/browser attack.
+
+Current local Brave evidence: containment and parent handlers work, but the existing production
+CSP blocks a packaged blob font. A candidate policy adding only `font-src 'self' blob:` loads the
+bundled ChicagoFLF fixture while still blocking external requests and scripts. The script tests
+that candidate without changing app CSP or enabling imports.
+
+With local Storybook running, add the real-control checks:
+
+```bash
+npm run storybook
+# In another terminal (also works against a locally served storybook:build output):
+npm run theme:boundary-check -- --storybook-url http://127.0.0.1:6006/
+```
+
+`ThemeSurfaceExperiment.stories.tsx` renders the actual `ControlTile` and `Dropdown` components
+through host-owned React portals in script-disabled frames. The additional Playwright checks use
+real keyboard/pointer input: five built-ins and local fonts, button callbacks, range keys, Glass
+vertical dragging, dropdown Arrow/Home/End navigation, Enter/Space selection, Escape from a menu
+row, outside-click and tile pointer reordering. They also verify hostile CSS cannot style or paint over the parent sample, and that
+blocked resource requests never reach network interception. These checks pass against both dev
+Storybook and its static build in local Brave.
+
+The experiment required intrinsic control operations to use their owning document/window:
+dropdown focus, hit testing, viewport sizing and outside-click listeners cannot assume the parent
+document. Storybook tests alone do not run the real-input Playwright checks; run the separate command above.
+Cross-frame section reordering, editor-level shortcuts, automatic frame sizing, touch-pointer input
+and phone integration still need explicit tests. Package styling may intentionally replace fonts
+inside its own frame; it must not replace parent or neighboring-frame fonts. These results are not
+native WebView, real-phone,
+full CSS security or rendering-performance verification; no imported stylesheet is enabled.
 
 ## Implementation gates
 

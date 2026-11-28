@@ -55,11 +55,13 @@ export function Dropdown({ label, value, options, onChange, disabled = false, ac
 
   useLayoutEffect(() => {
     if (!open || !root.current || !menu.current) return;
+    const viewport = root.current.ownerDocument.defaultView;
+    if (!viewport) return;
     const place = () => {
       const rect = (contextTarget?.current ?? trigger.current!).getBoundingClientRect();
-      let top = 4, bottom = window.innerHeight - 4;
+      let top = 4, bottom = viewport.innerHeight - 4;
       for (let parent = root.current!.parentElement; parent; parent = parent.parentElement) {
-        if (!/(auto|scroll|hidden|clip)/.test(getComputedStyle(parent).overflowY)) continue;
+        if (!/(auto|scroll|hidden|clip)/.test(viewport.getComputedStyle(parent).overflowY)) continue;
         const bounds = parent.getBoundingClientRect();
         top = Math.max(top, bounds.top + 4); bottom = Math.min(bottom, bounds.bottom - 4);
       }
@@ -68,19 +70,20 @@ export function Dropdown({ label, value, options, onChange, disabled = false, ac
       setPlacement({ above: flip, maxHeight: Math.max(48, Math.min(280, flip ? above : below)) });
     };
     place();
-    window.addEventListener("resize", place);
-    window.addEventListener("scroll", place, true);
-    return () => { window.removeEventListener("resize", place); window.removeEventListener("scroll", place, true); };
+    viewport.addEventListener("resize", place);
+    viewport.addEventListener("scroll", place, true);
+    return () => { viewport.removeEventListener("resize", place); viewport.removeEventListener("scroll", place, true); };
   }, [open, contextTarget]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || !root.current) return;
+    const owner = root.current.ownerDocument;
     menu.current?.querySelector<HTMLElement>('[role^="menuitem"]:not(:disabled)')?.focus();
     const outside = (event: PointerEvent) => {
       if (!root.current?.contains(event.target as Node)) setOpen(false);
     };
-    document.addEventListener("pointerdown", outside);
-    return () => document.removeEventListener("pointerdown", outside);
+    owner.addEventListener("pointerdown", outside);
+    return () => owner.removeEventListener("pointerdown", outside);
   }, [open]);
 
   return (
@@ -119,7 +122,7 @@ export function Dropdown({ label, value, options, onChange, disabled = false, ac
             if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
             event.preventDefault();
             const rows = Array.from(menu.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]:not(:disabled)') ?? []);
-            const index = rows.indexOf(document.activeElement as HTMLElement);
+            const index = rows.indexOf(event.currentTarget.ownerDocument.activeElement as HTMLElement);
             const next = event.key === "Home" ? 0 : event.key === "End" ? rows.length - 1
               : (index + (event.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length;
             rows[next]?.focus();

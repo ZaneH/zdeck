@@ -157,7 +157,7 @@ export function ControlTile({
           setDragging(true);
         }
         const source = event.currentTarget;
-        const hit = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>(".control-tile");
+        const hit = event.currentTarget.ownerDocument.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>(".control-tile");
         const target = hit && hit !== source && hit.parentElement === source.parentElement && hit.dataset.orderIndex !== undefined && !hit.classList.contains("is-disabled") ? hit : null;
         dropTarget.current?.classList.remove("is-drop-target");
         dropTarget.current = target;
