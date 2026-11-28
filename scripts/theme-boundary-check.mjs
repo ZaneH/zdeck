@@ -181,7 +181,30 @@ async function checkControls(base) {
     assert.equal(await page.getByTestId("theme-frame-dark").getAttribute("sandbox"), "allow-same-origin");
     assert((await page.getByTestId("theme-frame-dark").getAttribute("data-csp-blocked")).includes("example.invalid"));
     assert.equal(routeHits, 0, "Hostile resource requests must fail CSP before network interception");
-    return { appearances: 5, realKeyboardAndPointer: true, dropdownNavigation: true, tilePointerReordering: true, hostileCssContained: true, externalNetworkAttempts: routeHits };
+    const suppliedUrl = new URL("iframe.html", base);
+    suppliedUrl.searchParams.set("id", "themes-isolated-surface--supplied-vertical-profile");
+    suppliedUrl.searchParams.set("viewMode", "story");
+    await page.goto(suppliedUrl.href);
+    await page.waitForSelector('[data-isolated-surface-ready="true"]');
+    frame = page.frameLocator('iframe[title="Supplied profile surface"]');
+    const suppliedRange = frame.locator('input[type="range"]');
+    assert.equal(await suppliedRange.getAttribute("aria-orientation"), "vertical");
+    assert.equal(await frame.locator(".control-tile").getAttribute("data-shape"), "external-slider");
+    const suppliedBox = await suppliedRange.boundingBox();
+    assert(suppliedBox && suppliedBox.height > suppliedBox.width * 2);
+    await page.mouse.move(suppliedBox.x + suppliedBox.width / 2, suppliedBox.y + suppliedBox.height - 6);
+    await page.mouse.down();
+    await page.mouse.move(suppliedBox.x + suppliedBox.width / 2, suppliedBox.y + 6, { steps: 8 });
+    await page.mouse.up();
+    const suppliedValue = Number(await suppliedRange.inputValue());
+    assert(suppliedValue > 80, "A supplied profile, not the built-in appearance name, must drive vertical dragging");
+    await eventsContain(`committed:${suppliedValue}`);
+    await suppliedRange.press("ArrowDown");
+    const keyboardValue = Number(await suppliedRange.inputValue());
+    assert(keyboardValue < suppliedValue, "Real keyboard input must still work with the supplied axis");
+    await eventsContain(`committed:${keyboardValue}`);
+    assert.equal(routeHits, 0);
+    return { appearances: 5, realKeyboardAndPointer: true, dropdownNavigation: true, tilePointerReordering: true, hostileCssContained: true, suppliedProfileAxis: true, externalNetworkAttempts: routeHits };
   } finally {
     await page.close();
   }

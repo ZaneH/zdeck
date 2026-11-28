@@ -33,15 +33,31 @@ built-ins too. Screenshots cannot prove accessibility or native support.
   on section/phone/preview surfaces, and the editor backdrop is limited to `.deck-sections`, not
   transparent trusted chrome. Unit and browser regressions cover this foundation; it is **not**
   the stylesheet isolation boundary required for expressive packages.
-- `controlGeometry` and Glass slider orientation are currently keyed to the built-in name. Replace
-  that branching with validated package presentation data shared by all appearances. CSS must not
-  rotate a slider while input/ARIA still assumes a different axis.
+- `src/lib/themePresentation.ts` now validates ordered presentation profiles: slider axis, action/
+  presentation matches, bounded default/min/max spans and shape hooks. All five built-in profiles
+  use that validator and the same resolver; `ControlTile` accepts only the validated profile type.
+  Geometry and input semantics no longer branch on a theme name. Glass vertical paint now keys
+  on the resolved `data-slider-axis`, so a supplied horizontal profile does not retain vertical
+  input styling. Appearance-specific CSS still needs migration into packages.
 - Editor, local phone and authenticated remote phone resolve themes separately through the shared
   `ResolvedTheme` contract. Mixed sections must remain independent in all three.
 - Schema-1 packages are capped at 16 KiB, the native catalog at 256 KiB, and phone theme delivery at
   128 KiB. Fonts/images require a separate bounded asset pipeline, not base64 stuffed into snapshots.
 
 ## Boundary decision — still experimental
+
+`IsolatedThemeSurface` is now a reusable, theme-name-independent frame component. It accepts
+prepared stylesheet text and trusted React children, keeps fixed script-disabled HTML/CSP,
+retains identical stylesheet nodes across callback rerenders, and measures intrinsic content in
+both directions. Oversized content scrolls at a 16,384 px host-height ceiling. Repeated two-size
+viewport feedback freezes autosizing until content/font/width changes; this is not a complete
+rendering-DoS solution (other cycles, costly filters and animation still need evaluation).
+Stories exercise cleanup/remount, growth/shrink, the height cap, feedback recovery and a supplied
+vertical profile on a Dark appearance; the boundary script verifies real pointer/keyboard commits.
+The component is not yet wired into editor/phone sections, and no package CSS reaches it at runtime.
+Its blob-only image policy also requires a host-owned resolver for existing custom-icon data URLs;
+do not weaken the package resource boundary to make those icons work. Archive font/image parsing,
+resource storage/delivery, section/editor event integration and native verification remain open.
 
 The initial proposal below is not a settled renderer choice. A sandboxed iframe without
 `allow-scripts` is also being tested with the actual React controls: it could contain global CSS
@@ -65,8 +81,13 @@ unknown constructs rather than relying on browser error recovery. Host-controlle
 namespaced font families/keyframes prevent external requests and collisions. Built-in packages
 must pass the same policy; any missing legitimate capability is a shared-contract gap to fix.
 
-Use a maintained Rust CSS AST implementation (evaluate `lightningcss` or `cssparser`/`selectors`),
-not a bespoke security parser. Parser adoption still requires the policy and adversarial tests.
+The native `theme_css` module now uses `cssparser` and a pinned `lightningcss` AST, not a bespoke
+security parser. It bounds raw input, lexical nesting/tokens, rules, output and asset references;
+rejects imports/unknown at-rules; and prepares declared portable static asset URLs as dependency
+placeholders. It does not prefix selectors, validate asset contents or enable package imports.
+Runtime-composed URL values remain subject to the frame's enforced CSP, not a claim of complete
+static URL analysis. The parser is a pinned prerelease: reassess adoption when a stable upstream
+release is available, and keep the hostile fixtures when upgrading.
 Avoid two independently implemented native/browser sanitizers; evaluate sharing the validator via
 WASM or an equivalently verifiable normalized representation for phone validation.
 

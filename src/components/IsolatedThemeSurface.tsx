@@ -1,0 +1,121 @@
+import { useEffect, useRef, useState } from "react";
+import type { CSSProperties, ReactNode } from "react";
+import { createPortal } from "react-dom";
+
+// Oversized surfaces scroll inside the frame instead of growing the host layout without bound.
+const MAX_HEIGHT = 16_384;
+const FRAME_CSP =
+  "default-src 'none'; style-src 'unsafe-inline'; img-src blob:; font-src blob:; " +
+  "connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
+// Static document: no caller, theme or package text is concatenated into this HTML.
+const FRAME_DOCUMENT = `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="${FRAME_CSP}"><style>html,body{margin:0;padding:0}body{display:flow-root}</style></head><body></body></html>`;
+
+/**
+ * Renders trusted host children into a script-disabled, same-origin sandboxed frame.
+ * Stylesheets are prepared by the caller (validated CSS text, already-resolved blob URLs);
+ * the component only inserts them as text and owns the frame's height.
+ */
+export function IsolatedThemeSurface({ title, stylesheets, children, className, style }: {
+  title: string;
+  stylesheets: readonly string[];
+  children?: ReactNode;
+  className?: string;
+  style?: CSSProperties;
+}) {
+  const [doc, setDoc] = useState<Document | null>(null);
+  const [wrapper, setWrapper] = useState<HTMLDivElement | null>(null);
+  const [height, setHeight] = useState(0);
+  const [sizeLimited, setSizeLimited] = useState(false);
+  // Slider callbacks often recreate the array, but must not reload identical styles/fonts.
+  const sheets = useRef<readonly string[]>([...stylesheets]);
+  if (sheets.current.length !== stylesheets.length || stylesheets.some((css, index) => css !== sheets.current[index])) {
+    sheets.current = [...stylesheets];
+  }
+  const stableSheets = sheets.current;
+
+  useEffect(() => {
+    if (!doc) return;
+    const nodes = stableSheets.map(css => {
+      const node = doc.createElement("style");
+      node.dataset.isolatedSurfaceStyles = "";
+      node.textContent = css;
+      doc.head.append(node);
+      return node;
+    });
+    return () => nodes.forEach(node => node.remove());
+  }, [doc, stableSheets]);
+
+  // Follow intrinsic content, but stop repeated two-size viewport feedback and cap growth.
+  // A frozen surface still scrolls; trusted content/font/width changes resume measurement.
+  useEffect(() => {
+    const win = doc?.defaultView;
+    const frame = win?.frameElement;
+    if (!win || !wrapper || !frame) return;
+    let cancelled = false;
+    let frozen = false;
+    let last = -1;
+    let beforeLast = -1;
+    let cycles = 0;
+    let width = frame.getBoundingClientRect().width;
+    const measure = () => {
+      if (cancelled || frozen) return;
+      const intrinsic = Math.ceil(wrapper.getBoundingClientRect().height);
+      const next = Math.min(MAX_HEIGHT, intrinsic);
+      if (next === last) return;
+      cycles = next === beforeLast ? cycles + 1 : 0;
+      if (cycles >= 3) {
+        frozen = true;
+        setSizeLimited(true);
+        return;
+      }
+      beforeLast = last;
+      last = next;
+      setSizeLimited(intrinsic > MAX_HEIGHT);
+      setHeight(previous => (previous === next ? previous : next));
+    };
+    const reset = () => {
+      frozen = false;
+      last = beforeLast = -1;
+      cycles = 0;
+      measure();
+    };
+    const resized = () => {
+      // Only host-owned frame width can resume sizing, not a child scrollbar's width.
+      const nextWidth = frame.getBoundingClientRect().width;
+      if (nextWidth !== width) { width = nextWidth; reset(); }
+      else measure();
+    };
+    const observer = new win.ResizeObserver(measure);
+    const mutations = new win.MutationObserver(() => { if (frozen) reset(); });
+    observer.observe(wrapper);
+    mutations.observe(wrapper, { subtree: true, childList: true, characterData: true, attributes: true });
+    measure();
+    const fonts = doc.fonts;
+    fonts?.ready.then(reset, () => {});
+    fonts?.addEventListener("loadingdone", reset);
+    win.addEventListener("resize", resized);
+    return () => {
+      cancelled = true;
+      observer.disconnect();
+      mutations.disconnect();
+      fonts?.removeEventListener("loadingdone", reset);
+      win.removeEventListener("resize", resized);
+    };
+  }, [doc, wrapper, stableSheets]);
+
+  return <>
+    <iframe
+      title={title}
+      className={className}
+      sandbox="allow-same-origin"
+      data-auto-size-limited={sizeLimited || undefined}
+      srcDoc={FRAME_DOCUMENT}
+      style={{ display: "block", width: "100%", border: 0, ...style, height }}
+      onLoad={event => setDoc(event.currentTarget.contentDocument ?? null)}
+    />
+    {doc ? createPortal(
+      <div ref={setWrapper} data-isolated-surface-root="" style={{ display: "flow-root" }}>{children}</div>,
+      doc.body,
+    ) : null}
+  </>;
+}
