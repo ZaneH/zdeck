@@ -3,3 +3,4 @@ mod archive_container;
 pub mod plugin;
 pub mod plugin_install;
 pub mod registry_release;
+pub mod theme_css;
