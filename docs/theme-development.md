@@ -55,8 +55,12 @@ Community implementations inspected for ideas only:
 
 Classic Macintosh (`macintosh`) takes its visual cues from early monochrome Macintosh windows and
 [system.css](https://github.com/sakofchit/system.css): white panels, black outlines and hard offset shadows,
-a two-pixel desktop checker, and striped title bars. ChicagoFLF is bundled locally from that MIT-licensed
-project; its upstream notice is in `src/assets/system-css-LICENSE.txt`. The component CSS is original and
+a two-pixel desktop checker, and striped title bars. ChicagoFLF is bundled locally from that project;
+its repository MIT notice is recorded in `src/assets/system-css-LICENSE.txt`. Asset-specific font rights
+remain unresolved: the embedded font copyright names Richard A. Ware (1990–92), with “All Rights
+Reserved.” The surrounding repository's MIT notice alone does not establish redistribution permission
+for the font. Resolve its provenance or choose a clearly licensed replacement before distributing a
+new Macintosh theme package; conversion does not resolve licensing. The component CSS is original and
 scoped to the existing appearance boundaries; system.css is not installed or globally imported.
 
 Sliders retain native range behavior under dithered tracks and striped rectangular grips. Dials use ticked

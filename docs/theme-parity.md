@@ -124,6 +124,47 @@ must not expose filesystem paths. Validate declarations and content identities o
 receipt. CSP changes should name only necessary host sources; never add broad `https:` or `*`.
 Expose failures without blocking launch or silently substituting another package digest.
 
+## Asset preparation decision — research, not import support
+
+The focused asset probes established a feasible normalization path on Darwin arm64 with Rust
+1.100.0. No asset dependencies or runtime behavior have been changed. These are implementation
+candidates, not a completed validator or proof of native/three-OS support:
+
+- **Static rasters:** `image 0.25.10`, with only PNG/JPEG/WebP enabled. Apply encoded-byte,
+  dimension, checked pixel-product, decoded/output and aggregate budgets, reject animation,
+  fully decode and re-encode to metadata-free PNG. Never deliver the original rejected or
+  partially decoded source to a WebView. Choose explicit orientation/color handling with fixtures.
+- **Fonts:** initially standalone TTF/OTF rewritten by current OpenType Sanitizer **9.3.0**.
+  `ttf-parser 0.25.1` can inspect metadata but is **not** a sanitizer: optional/lazy tables mean
+  successful parsing or default-glyph traversal does not clear all renderer inputs.
+  Released `fontsan 0.7.0` bundles OTS 9.2.0; a maintained/current integration is still a gate.
+  A scratch integration with 9.3.0 compiled and sanitized both current bundled fonts.
+- **Compressed fonts:** defer runtime WOFF/WOFF2/collections. `wuff 0.2.10` successfully converted
+  the fixed Chicago WOFF2 offline (11,008 → 27,252 bytes); OTS rewrote it to 27,448 bytes.
+  Two local conversions matched, but cross-platform reproducibility and visual fidelity remain
+  unverified. Do not create a trusted-built-in runtime bypass for compressed fonts.
+- **Memory/CPU:** decoder allocation limits and bounded output writers are not hard whole-process
+  caps. Probes confirmed direct JPEG/WebP supplied-buffer decoding can succeed with `max_alloc=0`.
+  WOFF2 reconstruction and OTS have intermediate allocations outside an output cap. Crash/timeout
+  isolation and any claimed hard resource enforcement need separate three-OS verification;
+  `spawn_blocking` or merely spawning a process supplies neither a sandbox nor such a cap.
+- **Macintosh font rights:** the parsed Chicago copyright says “4.1 (c)1990-92 by Richard A. Ware.
+  All Rights Reserved.” The system.css MIT notice does not alone establish asset-specific rights.
+  Resolve provenance/permission or select a clearly licensed replacement before distributing a
+  new package. Preserve existing notices; do not infer that conversion clears the font.
+
+Serve only prepared PNG/SFNT bytes with authoritative MIME and an output digest/validator-version
+identity. Retain the **original whole-archive digest** as package identity; normalization must not
+silently substitute another package reference. The same pipeline must serve built-ins and imports.
+
+Sources: [image limits](https://docs.rs/image/0.25.10/image/struct.Limits.html),
+[ttf-parser](https://docs.rs/ttf-parser/0.25.1/ttf_parser/struct.Face.html#method.parse),
+[wuff](https://docs.rs/wuff/0.2.10/wuff/),
+[fontsan 0.7.0](https://github.com/servo/fontsan/releases/tag/v0.7.0),
+[OTS 9.3.0](https://github.com/khaledhosny/ots/releases/tag/v9.3.0), and the existing local font notices.
+Rust 1.89, Windows/Linux builds, native WebViews, real-phone delivery, adversarial/fuzz coverage,
+resource enforcement and font redistribution clearance remain unverified.
+
 ## Reproducible boundary experiment
 
 ```bash
