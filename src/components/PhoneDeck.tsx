@@ -38,7 +38,7 @@ export function PhoneDeck({ initialDeck, initialStatus, mode, plugins = {}, inst
 
   const deckTheme = resolveDeckTheme(deck, installedThemes);
   useEffect(() => {
-    applyTheme(deckTheme.appearance, deck.accent, deckTheme.custom?.package.appearance ?? null);
+    applyTheme(deckTheme.appearance, deck.accent);
   }, [deckTheme.appearance, deck.accent, installedThemes, deck.customTheme?.digest]);
 
   // Native mode renders the live deck owned by App, never browser storage.

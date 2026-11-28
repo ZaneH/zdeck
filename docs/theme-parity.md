@@ -14,7 +14,10 @@ built-in identifiers remain migration/fallback aliases, not permission to bypass
 Parity means type, local fonts and raster assets, gradients/textures, borders/shadows/materials,
 control-specific slots and states, responsive layouts, and accessibility media queries. It does
 not mean scripts, new actions, replacement control handlers, remote resources, or permission to
-style installation confirmations. Independent icon packs remain separate from themes.
+style installation confirmations. Trusted chrome is outside the package boundary for **both**
+first-party and third-party themes; built-ins must not retain a privileged chrome stylesheet.
+An application-chrome appearance preference is host-owned and separate from a deck's package.
+Independent icon packs remain separate from themes.
 
 The host owns accessible names, keyboard behavior, action delivery, execution gating, visible
 failure/unknown states, focus and minimum hit areas. A theme can radically change presentation,
@@ -26,8 +29,10 @@ built-ins too. Screenshots cannot prove accessibility or native support.
 - `src/styles.css` contains both trusted application chrome and appearance-specific tokens/rules.
   Glass uses container queries and vertical ranges; Terminal uses segmented tracks and scanlines;
   Macintosh uses a bundled font and stipple. Those capabilities are absent from schema 1.
-- `src/lib/theme.ts` applies package tokens to the document root. That inheritance must stop before
-  admitting package styles: Settings, install reviews, setup and recovery UI need trusted styling.
+- `src/lib/theme.ts` now keeps schema-1 package tokens off the document root. Package palettes stay
+  on section/phone/preview surfaces, and the editor backdrop is limited to `.deck-sections`, not
+  transparent trusted chrome. Unit and browser regressions cover this foundation; it is **not**
+  the stylesheet isolation boundary required for expressive packages.
 - `controlGeometry` and Glass slider orientation are currently keyed to the built-in name. Replace
   that branching with validated package presentation data shared by all appearances. CSS must not
   rotate a slider while input/ARIA still assumes a different axis.

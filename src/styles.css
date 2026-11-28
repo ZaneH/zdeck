@@ -1388,7 +1388,7 @@ body:has(.control-tile.is-dragging), body:has(.control-tile.is-dragging) * { cur
 .control-tile.is-drop-target::after { content: ""; position: absolute; inset: 0; z-index: 3; pointer-events: none; border: 3px solid var(--accent); border-radius: inherit; background: color-mix(in srgb, var(--accent) 25%, transparent); }
 
 /* External theme package motif: host-owned, sparse, only on a resolved custom target. */
-:is(.app-shell, .deck-section, .phone-section, .phone-shell, .remote-app)[data-custom-motif="maze"] {
+:is(.deck-sections, .deck-section, .phone-section, .phone-shell, .remote-app)[data-custom-motif="maze"] {
   background-image: var(--custom-motif-image), var(--app-bg-image);
   background-size: 320px 320px, auto;
   background-repeat: repeat, repeat;
@@ -1443,5 +1443,5 @@ body:has(.control-tile.is-dragging), body:has(.control-tile.is-dragging) * { cur
 .theme-preview-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 @media (forced-colors: active) {
   .theme-preview, .theme-row, .theme-recovery { border-color: CanvasText; }
-  :is([data-custom-theme], .app-shell[data-custom-motif]) { background-image: none !important; }
+  :is([data-custom-theme], .deck-sections[data-custom-motif]) { background-image: none !important; }
 }

@@ -74,7 +74,7 @@ type Viewport = "desktop" | "phone";
 
 export function StandardFixture({ theme, viewport, customAppearance }: { theme: Theme; viewport: Viewport; customAppearance?: ThemePackageAppearance }) {
   // The Storybook toolbar decorator applies its own theme after this story mounts; the args win.
-  useEffect(() => { applyTheme(theme, ACCENTS[0].value, customAppearance ?? null); }, [theme, customAppearance]);
+  useEffect(() => { applyTheme(theme, ACCENTS[0].value); }, [theme]);
   const customStyle = customAppearance ? appearanceTokens(customAppearance) as CSSProperties : undefined;
   const customAttributes = customAppearance ? { "data-custom-theme": "true", "data-custom-motif": customAppearance.motif } : {};
   // Inherited sections stay opaque, as in the editor and phone renderers.

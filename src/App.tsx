@@ -410,7 +410,7 @@ export default function App() {
   }, [nativeMode, resetHistory]);
 
   useEffect(() => {
-    applyTheme(deckTheme.appearance, deck.accent, deckTheme.custom?.package.appearance ?? null);
+    applyTheme(deckTheme.appearance, deck.accent);
   }, [deckTheme.appearance, deck.accent, themeCatalog.themes, deck.customTheme?.digest]);
 
   useEffect(
@@ -736,7 +736,6 @@ export default function App() {
   return (
     <div
       className="app-shell"
-      data-custom-motif={deckTheme.motif ?? undefined}
       data-build={import.meta.env.VITE_BUILD_MARKER || undefined}
       onClick={(event) => {
         if (route === "editor" && event.target instanceof Element &&

@@ -7,6 +7,7 @@ import { parseThemePackageBytes, validateThemePackage } from "../src/lib/themePa
 import type { CustomThemeReference, ThemePackage } from "../src/lib/themePackage";
 import {
   appearanceTokens,
+  customBackdropStyle,
   customThemeStyle,
   deckThemeReferences,
   findInstalledTheme,
@@ -99,30 +100,32 @@ describe("external theme resolution and safe host tokens", () => {
     expect(referenceKey(reference)).toBe(`${reference.id}@${reference.version}#${reference.digest}`);
   });
 
-  it("clears inline custom properties when a built-in appearance is chosen", () => {
-    const properties = new Map<string, string>();
+  it("keeps package tokens off the document root and clears legacy root values", () => {
+    const properties = new Map<string, string>([["--bg", "#05060c"], ["--custom-motif-image", "url(legacy)"]]);
     const root = {
-      dataset: {} as Record<string, string>,
+      dataset: { customTheme: "true", customMotif: "maze" } as Record<string, string>,
       style: {
         setProperty: (key: string, value: string) => { properties.set(key, value); },
         removeProperty: (key: string) => { properties.delete(key); },
       },
     };
     vi.stubGlobal("document", { documentElement: root, querySelector: () => null });
-    applyTheme("dark", "#4cc9f0", pkg.appearance);
-    expect(root.dataset.customTheme).toBe("true");
-    expect(properties.get("--bg")).toBe("#05060c");
-    expect(properties.get("--custom-motif-image")).toContain("data:image/svg+xml");
-    const plain = { ...pkg.appearance, motif: "none" as const };
-    expect(appearanceTokens(plain)["--custom-motif-image"]).toBe("none");
-    applyTheme("dark", "#4cc9f0", plain);
-    expect(properties.get("--custom-motif-image")).toBe("none");
     applyTheme("light", "#6ee7b7");
     expect(root.dataset).toEqual({ theme: "light" });
     expect(properties.has("--bg")).toBe(false);
     expect(properties.has("--tile-radius")).toBe(false);
+    expect(properties.has("--custom-motif-image")).toBe(false);
     expect(properties.get("--accent")).toBe("#6ee7b7");
     vi.unstubAllGlobals();
+  });
+
+  it("exposes only package background and motif for the editor backdrop", () => {
+    const backdrop = customBackdropStyle(installed) as Record<string, string>;
+    expect(Object.keys(backdrop).sort()).toEqual(["--custom-motif-image", "backgroundColor"]);
+    expect(backdrop.backgroundColor).toBe("#05060c");
+    expect(backdrop["--custom-motif-image"]).toContain("data:image/svg+xml");
+    expect(customBackdropStyle(null)).toBeNull();
+    expect(appearanceTokens({ ...pkg.appearance, motif: "none" })["--custom-motif-image"]).toBe("none");
   });
 
   afterEach(() => vi.unstubAllGlobals());

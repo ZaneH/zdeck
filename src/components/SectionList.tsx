@@ -6,7 +6,7 @@ import type { Accent, Deck, Page, Section, Theme } from "../lib/types";
 import { sectionAppearance, sectionNameError, sectionStyle } from "../lib/sections";
 import { MAX_CONTROLS_PER_PAGE, pageControls } from "../lib/deck";
 import type { CustomThemeReference } from "../lib/themePackage";
-import type { InstalledTheme, ResolvedTheme } from "../lib/customThemes";
+import { customBackdropStyle, resolveDeckTheme, type InstalledTheme, type ResolvedTheme } from "../lib/customThemes";
 import { useDialogBackdrop } from "../lib/useDialogBackdrop";
 import { SectionSettingsMenu } from "./SectionSettingsMenu";
 
@@ -56,6 +56,7 @@ export function SectionList({
     : null;
   const accentName = ACCENTS.find((accent) => accent.value === deck.accent)?.name ?? deck.accent;
   const pageControlCount = pageControls(page).length;
+  const deckSurface = resolveDeckTheme(deck, themes);
 
   useEffect(() => {
     setEditingId(null);
@@ -130,7 +131,8 @@ export function SectionList({
         </button>
       </div>
 
-      <div className="deck-sections">
+      <div className="deck-sections" data-custom-motif={deckSurface.motif ?? undefined}
+        style={customBackdropStyle(deckSurface.custom) ?? undefined}>
         {page.sections.map((section, index) => {
           const editing = editingId === section.id;
           const error = editing ? renameError : null;

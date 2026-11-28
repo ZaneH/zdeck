@@ -187,7 +187,7 @@ export function RemotePhoneApp({ initialInvite }: { initialInvite: string | null
   const theme = deckTheme?.appearance;
   // Unconditional: this component returns early for pairing, so keep the hook above those paths.
   useEffect(() => {
-    if (theme && accent) applyTheme(theme, accent, deckTheme?.custom?.package.appearance ?? null);
+    if (theme && accent) applyTheme(theme, accent);
   }, [theme, accent, remote.externalThemes, deck?.customTheme?.digest]);
   const navigation = usePhoneNavigation({
     pageId: showActivity ? ACTIVITY_PAGE_ID : page?.id ?? "",

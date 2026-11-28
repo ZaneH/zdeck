@@ -182,8 +182,15 @@ Resolution is shared by the editor, local phone preview and remote phone. A pack
 the 15 documented hex colors and two integer radii to host tokens; it cannot supply CSS, selectors,
 URLs or assets. The package `base` still owns geometry, focus and interaction behavior. The sparse
 maze/pellet motif is host-owned SVG generated from validated `maze` and `pellet` colors, drawn at
-320px with `.12`/`.25` opacity only on a resolved custom deck/section/phone surface. Switching back
-to a built-in appearance removes every inline custom property from the root.
+320px with `.12`/`.25` opacity only on a resolved custom deck/section/phone surface.
+
+Package tokens are never written to `document.documentElement`. `applyTheme` applies only the
+trusted built-in base and saved accent, and clears any legacy package inline tokens and
+`data-custom-*` attributes from the root on every call. The editor keeps the package background
+and motif only behind `.deck-sections`, not behind transparent topbars, inspector text or recovery
+instructions. Settings, setup and install-review chrome keep the built-in root values. Local and remote phone surfaces scope the full palette to `.phone-shell`
+and `.remote-app`, and the install preview scopes it to `.theme-preview`. Switching to a built-in
+appearance removes every scoped inline custom property.
 
 ## Phone delivery client
 

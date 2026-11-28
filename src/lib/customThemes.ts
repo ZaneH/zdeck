@@ -116,6 +116,16 @@ export function customThemeStyle(pkg: ThemePackage): CSSProperties | null {
   return appearanceTokens(valid.appearance) as CSSProperties;
 }
 
+/** Deck-area backdrop only: never paint behind trusted editor chrome or expose its palette. */
+export function customBackdropStyle(custom: InstalledTheme | null): CSSProperties | null {
+  if (!custom) return null;
+  const tokens = appearanceTokens(custom.package.appearance);
+  return {
+    backgroundColor: tokens["--bg"],
+    "--custom-motif-image": tokens["--custom-motif-image"],
+  } as CSSProperties;
+}
+
 export interface ResolvedTheme {
   /** Built-in base that keeps control geometry and focus behavior. */
   appearance: Theme;
