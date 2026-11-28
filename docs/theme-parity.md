@@ -92,6 +92,12 @@ dimensions/pixel counts and font bytes.
 Reject traversal, duplicate/case-colliding paths, links, undeclared files and nested archives.
 Validate formats by parsing, not extensions. Preserve font and asset licenses.
 
+The existing plugin ZIP metadata checks are now shared internally through
+`crates/zdeck-plugin-host/src/archive_container.rs`. Archive bytes and entry count bound index
+allocation; file/total size caps are checked before decompression. This is container preflight,
+**not** CRC/content, CSS, font or image validation, and no theme archive caller exists yet.
+Plugin extraction still performs its mandatory bounded EOF/CRC read before accepting files.
+
 Serve assets through a bounded, read-only host resolver. Phone access must be authenticated and
 must not expose filesystem paths. Validate declarations and content identities on restore and
 receipt. CSP changes should name only necessary host sources; never add broad `https:` or `*`.

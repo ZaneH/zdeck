@@ -1,15 +1,11 @@
 //! Local ZIP inspection only: no package code, hooks, dependency managers or describe calls.
 use super::*;
-use std::io::Cursor;
+use crate::archive_container::{portable_path, preflight, Limits};
 use tempfile::TempDir;
-use zip::{read::{ArchiveOffset, Config}, CompressionMethod, ZipArchive};
 
-const ARCHIVE_BYTES: u64 = 16 * 1024 * 1024;
-const FILE_BYTES: u64 = 8 * 1024 * 1024;
-const ENTRIES: usize = 4096;
-const PATH_BYTES: usize = 200;
-const DEPTH: usize = 16;
-const RATIO: u64 = 200;
+// Archive bytes/count bound index allocation; file/total caps are metadata checks before
+// decompression. The later EOF/CRC read enforces actual decompressed sizes.
+const LIMITS: Limits = Limits { archive_bytes: 16 * 1024 * 1024, file_bytes: 8 * 1024 * 1024, total_bytes: MAX_FINGERPRINT_BYTES, entries: 4096 };
 const INVALID: &str = "This is not a supported .zdx ZIP. Use the documented root layout with a complete prebuilt plugin, ordinary files, and no ZIP extras or links.";
 const COLLISION: &str = "This plugin ID is already installed. Disable and explicitly uninstall the existing package first, then select this archive again. Saved controls and credentials are preserved.";
 const IO_ERROR: &str = "The local archive or staging directory could not be read or written. Check local permissions and select the archive again.";
@@ -41,110 +37,27 @@ fn invalid() -> PluginError { failure(INVALID) }
 fn io_error() -> PluginError { failure(IO_ERROR) }
 fn hex(bytes: impl AsRef<[u8]>) -> String { bytes.as_ref().iter().map(|b| format!("{b:02x}")).collect() }
 
-/// A deliberately portable ASCII subset avoids Unicode normalization, Windows device names,
-/// ADS, case aliases and trailing-dot/space ambiguities on all three supported filesystems.
-fn portable_path(name: &str, directory: bool) -> Result<&str, PluginError> {
-    let path = if directory { name.strip_suffix('/').ok_or_else(invalid)? } else { name };
-    if path.is_empty() || path.len() > PATH_BYTES || path.split('/').count() > DEPTH { return Err(invalid()); }
-    for part in path.split('/') {
-        if part.is_empty() || part.len() > 64 || part == "." || part == ".." || part.ends_with('.')
-            || !part.bytes().all(|b| b.is_ascii_alphanumeric() || b"._@+-".contains(&b)) { return Err(invalid()); }
-        let stem = part.split('.').next().unwrap_or("").to_ascii_uppercase();
-        if ["CON", "PRN", "AUX", "NUL"].contains(&stem.as_str())
-            || (stem.len() == 4 && (stem.starts_with("COM") || stem.starts_with("LPT")) && b"123456789".contains(&stem.as_bytes()[3])) { return Err(invalid()); }
-    }
-    Ok(path)
-}
-
-fn u16_at(bytes: &[u8], offset: u64) -> Result<u16, PluginError> {
-    let offset = usize::try_from(offset).map_err(|_| invalid())?;
-    let slice = bytes.get(offset..offset.checked_add(2).ok_or_else(invalid)?).ok_or_else(invalid)?;
-    Ok(u16::from_le_bytes([slice[0], slice[1]]))
-}
-
-// This slice supports only ordinary, comment-free ZIP32. Bound and walk the central directory
-// before the library allocates its index; do not trust a forged EOCD count or a ZIP64 extension.
-fn bounded_zip(bytes: &[u8]) -> Result<ZipArchive<Cursor<&[u8]>>, PluginError> {
-    let end = bytes.len().checked_sub(22).ok_or_else(invalid)?;
-    if bytes.get(end..end + 4) != Some(b"PK\x05\x06") || bytes[end + 4..end + 8] != [0; 4]
-        || u16_at(bytes, (end + 20) as u64)? != 0 { return Err(invalid()); }
-    let count = u16_at(bytes, (end + 10) as u64)? as usize;
-    if count == 0 || count > ENTRIES || u16_at(bytes, (end + 8) as u64)? as usize != count { return Err(invalid()); }
-    let size = u32::from_le_bytes(bytes[end + 12..end + 16].try_into().unwrap()) as usize;
-    let start = u32::from_le_bytes(bytes[end + 16..end + 20].try_into().unwrap()) as usize;
-    if start.checked_add(size) != Some(end) { return Err(invalid()); }
-    let mut cursor = start;
-    for _ in 0..count {
-        if bytes.get(cursor..cursor.checked_add(46).ok_or_else(invalid)?).is_none()
-            || bytes.get(cursor..cursor + 4) != Some(b"PK\x01\x02") { return Err(invalid()); }
-        let name = u16_at(bytes, (cursor + 28) as u64)? as usize;
-        let extra = u16_at(bytes, (cursor + 30) as u64)?;
-        let comment = u16_at(bytes, (cursor + 32) as u64)?;
-        if name > PATH_BYTES + 1 || extra != 0 || comment != 0 || u16_at(bytes, (cursor + 34) as u64)? != 0 { return Err(invalid()); }
-        cursor = cursor.checked_add(46 + name).ok_or_else(invalid)?;
-        if cursor > end { return Err(invalid()); }
-    }
-    if cursor != end { return Err(invalid()); }
-    let archive = ZipArchive::with_config(Config { archive_offset: ArchiveOffset::Known(0) }, Cursor::new(bytes)).map_err(|_| invalid())?;
-    if archive.len() != count { return Err(invalid()); }
-    Ok(archive)
-}
-
 fn prepare(path: &Path) -> Result<PreparedArchive, PluginError> {
     if !path.is_absolute() || !path.extension().is_some_and(|s| s.eq_ignore_ascii_case("zdx")) { return Err(invalid()); }
     let meta = fs::symlink_metadata(path).map_err(|_| io_error())?;
-    if !meta.is_file() || meta.file_type().is_symlink() || meta.len() > ARCHIVE_BYTES { return Err(invalid()); }
+    if !meta.is_file() || meta.file_type().is_symlink() || meta.len() > LIMITS.archive_bytes { return Err(invalid()); }
     // Snapshot a bounded regular file before parsing; changes to the user's archive after review
     // cannot swap the package that Install publishes.
     let mut input = fs::File::open(path).map_err(|_| io_error())?;
     if !input.metadata().map_err(|_| io_error())?.is_file() { return Err(invalid()); }
     let mut bytes = Vec::new();
-    (&mut input).take(ARCHIVE_BYTES + 1).read_to_end(&mut bytes).map_err(|_| io_error())?;
-    if bytes.len() as u64 > ARCHIVE_BYTES { return Err(invalid()); }
+    (&mut input).take(LIMITS.archive_bytes + 1).read_to_end(&mut bytes).map_err(|_| io_error())?;
+    if bytes.len() as u64 > LIMITS.archive_bytes { return Err(invalid()); }
     prepare_bytes(bytes)
 }
 
 fn prepare_bytes(bytes: Vec<u8>) -> Result<PreparedArchive, PluginError> {
-    if bytes.len() as u64 > ARCHIVE_BYTES { return Err(invalid()); }
+    // Shared preflight is metadata only; the EOF/CRC read below stays mandatory for this package.
+    let checked = preflight(&bytes, LIMITS).map_err(|_| invalid())?;
     let digest = hex(Sha256::digest(&bytes));
-    let mut zip = bounded_zip(&bytes)?;
-    // This also rejects exact duplicate names, overlapping entries, hidden local headers and
-    // disagreement between local headers and the central directory (ZIP cloaking).
-    zip.validate_header_consistency().map_err(|_| invalid())?;
-    let mut seen = HashSet::new();
-    let mut paths: BTreeMap<String, (String, bool)> = BTreeMap::new();
-    let mut total = 0u64;
-    let mut files = 0usize;
-    for index in 0..zip.len() {
-        let entry = zip.by_index(index).map_err(|_| invalid())?;
-        let name = std::str::from_utf8(entry.name_raw()).map_err(|_| invalid())?;
-        if entry.name().map_err(|_| invalid())?.as_ref() != name { return Err(invalid()); }
-        let directory = entry.is_dir();
-        let path = portable_path(name, directory)?;
-        if !seen.insert(path.to_ascii_lowercase()) { return Err(invalid()); }
-        let mode = entry.unix_mode().unwrap_or(0) & 0o170000;
-        if entry.encrypted() || ![CompressionMethod::Stored, CompressionMethod::Deflated].contains(&entry.compression())
-            || (mode != 0 && mode != if directory { 0o040000 } else { 0o100000 })
-            || entry.is_symlink() || entry.size() > FILE_BYTES
-            || entry.size() > entry.compressed_size().saturating_mul(RATIO)
-            || (directory && entry.size() != 0)
-            // No extra fields means no hard-link extensions, alternate names, reparse data or
-            // vendor-specific extraction behavior. We never restore archive permissions either.
-            || u16_at(&bytes, entry.header_start().checked_add(28).ok_or_else(invalid)?)? != 0
-            || u16_at(&bytes, entry.central_header_start().checked_add(30).ok_or_else(invalid)?)? != 0 { return Err(invalid()); }
-        total = total.checked_add(entry.size()).ok_or_else(invalid)?;
-        if total > MAX_FINGERPRINT_BYTES { return Err(invalid()); }
-        if !directory { files += 1; }
-        let parts: Vec<_> = path.split('/').collect();
-        for index in 1..=parts.len() {
-            let prefix = parts[..index].join("/");
-            let is_dir = index < parts.len() || directory;
-            let key = prefix.to_ascii_lowercase();
-            if let Some((prior, prior_dir)) = paths.get(&key) {
-                if prior != &prefix || *prior_dir != is_dir { return Err(invalid()); }
-            } else { paths.insert(key, (prefix, is_dir)); }
-        }
-    }
+    let files = checked.files;
+    let paths = checked.paths;
+    let mut zip = checked.zip;
     // Loader-reserved names must have their exact portable spelling even when the current
     // filesystem would resolve a differently-cased name. Never accept only on macOS/Windows.
     for name in ["manifest.json", "main.js", "main.py", "package.json", "node_modules", "node_modules/@zdeck", "node_modules/@zdeck/plugin-sdk",
@@ -269,8 +182,8 @@ fn copy_tree(source: &Path, target: &Path) -> Result<(), PluginError> {
         else if meta.is_file() && !meta.file_type().is_symlink() {
             let mut input = fs::File::open(entry.path()).map_err(|_| io_error())?;
             let mut file = fs::OpenOptions::new().write(true).create_new(true).open(output).map_err(|_| io_error())?;
-            let count = std::io::copy(&mut (&mut input).take(FILE_BYTES + 1), &mut file).map_err(|_| io_error())?;
-            if count > FILE_BYTES { return Err(invalid()); }
+            let count = std::io::copy(&mut (&mut input).take(LIMITS.file_bytes + 1), &mut file).map_err(|_| io_error())?;
+            if count > LIMITS.file_bytes { return Err(invalid()); }
         } else { return Err(invalid()); }
     }
     Ok(())
@@ -279,6 +192,8 @@ fn copy_tree(source: &Path, target: &Path) -> Result<(), PluginError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::Cursor;
+    use zip::CompressionMethod;
     #[test]
     fn publication_refuses_even_an_empty_existing_directory() {
         let temp = tempfile::tempdir().unwrap();
