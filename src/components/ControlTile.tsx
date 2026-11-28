@@ -9,7 +9,8 @@ import type { Control, Theme } from "../lib/types";
 import { ActionIcon } from "./ActionIcon";
 import { Dropdown } from "./Dropdown";
 import { verticalReorderIndex } from "../lib/tileNavigation";
-import { controlGeometry } from "../lib/theme";
+import { presentationProfiles, resolveGeometry } from "../lib/themePresentation";
+import type { ThemePresentation } from "../lib/themePresentation";
 
 const VOLUME_COMMIT_KEYS = new Set([
   "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown",
@@ -21,8 +22,10 @@ interface ControlTileProps {
   plugins?: PluginSnapshots;
   order?: { index: number; total: number; move: (sourceId: string, targetIndex: number) => void };
   variant: "editor" | "phone";
-  /** Resolved section appearance; drives Glass-only vertical slider semantics. */
+  /** Resolved section appearance; selects the built-in presentation profile. */
   appearance?: Theme;
+  /** Overrides the appearance's built-in geometry and slider axis. */
+  presentationProfile?: ThemePresentation;
   volume: number;
   selected?: boolean;
   pressed?: boolean;
@@ -46,7 +49,7 @@ interface ControlTileProps {
 }
 
 export function ControlTile({
-  control, variant, appearance = "dark", volume, selected = false, pressed = false, disabled = false,
+  control, variant, appearance = "dark", presentationProfile, volume, selected = false, pressed = false, disabled = false,
   transientDisabled = false, busy = false, semantics = "preview", onPrimary, onVolumeChange, onVolumeCommit, order, plugins = {}, onRefresh, onRename, onDuplicate, duplicateReason, onDelete,
 }: ControlTileProps) {
   const tileRef = useRef<HTMLElement>(null);
@@ -68,7 +71,10 @@ export function ControlTile({
   useEffect(() => () => { dropTarget.current?.classList.remove("is-drop-target"); }, []);
   const contract = controlContract(control, plugins);
   const presentation = effectivePresentation(control, plugins);
-  const geometry = controlGeometry(control, presentation, appearance);
+  const profile = presentationProfile ?? presentationProfiles[appearance];
+  const geometry = resolveGeometry(profile, control, presentation);
+  // CSS already defaults to 1×1, so only write the variables when the profile or a saved span resizes the tile.
+  const layoutForced = control.columnSpan !== undefined || control.rowSpan !== undefined || geometry.columns > 1 || geometry.rows > 1;
   const numeric = contract?.kind === "numeric" && (presentation === "slider" || presentation === "dial") ? contract : null;
   const toggle = contract?.kind === "boolean" && (presentation === "toggle-switch" || presentation === "toggle-button") ? contract : null;
   const [localValue, setLocalValue] = useState<number | null>(null);
@@ -94,7 +100,7 @@ export function ControlTile({
   const remote = semantics === "remote";
   const live = semantics === "live";
   const volumeGesture = useRef<string | null>(null);
-  const verticalSlider = appearance === "glass" && presentation === "slider";
+  const verticalSlider = profile.sliderAxis === "vertical" && presentation === "slider";
   function dragVerticalSlider(input: HTMLInputElement, clientY: number) {
     if (!numeric) return;
     const bounds = input.getBoundingClientRect();
@@ -104,7 +110,7 @@ export function ControlTile({
     const value = numeric.minimum + targetStep * numeric.step;
     if (value !== valueRef.current) changeValue(value);
   }
-  useEffect(() => { volumeGesture.current = null; dialPointer.current = null; }, [disabled, control.id, semantics, appearance, presentation]);
+  useEffect(() => { volumeGesture.current = null; dialPointer.current = null; }, [disabled, control.id, semantics, appearance, presentation, profile.sliderAxis]);
   const content = (
     <>
       <span className="tile-icon"><ActionIcon kind={control.action} icon={control.icon} size={22} /></span>
@@ -125,10 +131,11 @@ export function ControlTile({
     <article ref={tileRef}
       onContextMenu={event => { if (variant === "editor") event.preventDefault(); }}
       className={`control-tile${selected ? " is-selected" : ""}${pressed ? " is-pressed" : ""}${disabled ? " is-disabled" : ""}${transientDisabled ? " is-transient-disabled" : ""}${busy ? " is-busy" : ""}${dragging ? " is-dragging" : ""}${order ? " is-reorderable" : ""}`}
-      style={{ ...(appearance === "glass" || control.columnSpan ? { "--column-span": geometry.columns } : {}), ...(appearance === "glass" || control.rowSpan ? { "--row-span": geometry.rows } : {}),
+      style={{ ...(layoutForced ? { "--column-span": geometry.columns, "--row-span": geometry.rows } : {}),
         ...(numeric ? { "--control-fill": `${100 * (currentValue - numeric.minimum) / (numeric.maximum - numeric.minimum)}%` } : {}),
       } as CSSProperties}
-      data-presentation={presentation} data-action={control.action} data-variant={variant} aria-busy={busy || undefined}
+      data-presentation={presentation} data-slider-axis={presentation === "slider" ? profile.sliderAxis : undefined}
+      data-action={control.action} data-variant={variant} aria-busy={busy || undefined}
       data-column-span={control.columnSpan} data-row-span={control.rowSpan} data-shape={geometry.shape}
       data-order-index={order?.index}
       onPointerDownCapture={(event) => {
@@ -227,13 +234,13 @@ export function ControlTile({
           </label>
           <input
             id={`vol-${variant}-${control.id}`} type="range" min={numeric.minimum} max={numeric.maximum} step={numeric.step} value={currentValue}
-            disabled={disabled} hidden={presentation === "dial"} aria-orientation={appearance === "glass" && presentation === "slider" ? "vertical" : undefined}
+            disabled={disabled} hidden={presentation === "dial"} aria-orientation={verticalSlider ? "vertical" : undefined}
             onChange={(event) => changeValue(Number(event.target.value))}
             onPointerDown={(event) => {
               if (disabled || event.button !== 0 || !event.isPrimary || volumeGesture.current?.startsWith("pointer:")) return;
               volumeGesture.current = `pointer:${event.pointerId}`;
               sentValue.current = null;
-              // The thumb is invisible in Glass; capture the whole pill so touch can drag anywhere.
+              // Map the whole vertical track to the value, including touch gestures.
               if (verticalSlider) {
                 event.preventDefault();
                 event.currentTarget.focus();

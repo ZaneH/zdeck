@@ -4,6 +4,7 @@ import { expect, waitFor } from "storybook/test";
 import { ControlTile } from "./ControlTile";
 import type { Control, Presentation } from "../lib/types";
 import type { PluginSnapshots } from "../lib/plugin";
+import { presentationProfiles } from "../lib/themePresentation";
 
 const controls: Control[] = [
   { id: "story-scene", action: "obs-scene", label: "Camera", scene: "Camera" },
@@ -138,3 +139,41 @@ export const BriefCommandGating: Story = {
   },
 };
 export const NarrowVolume: Story = { render: () => <div style={{ width: 240, maxWidth: "100%" }}><TileExample control={controls[3]} /></div> };
+
+// Glass CSS must follow the profile's axis, not the theme: a supplied horizontal profile keeps the shared slider.
+export const GlassSliderAxis: Story = {
+  render: () => {
+    const [volume, setVolume] = useState(50);
+    const grid = { gridTemplateColumns: "minmax(0, 1fr)", gridAutoRows: "96px" };
+    return <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 16, maxWidth: 420 }}>
+      {([["glass-horizontal", presentationProfiles.dark], ["glass-vertical", undefined]] as const).map(([id, profile]) =>
+        <section key={id} className="phone-section" data-appearance="glass">
+          <div className="phone-grid" style={grid}>
+            <ControlTile control={{ ...controls[3], id, presentation: "slider" }} appearance="glass" presentationProfile={profile}
+              variant="phone" volume={volume} onVolumeChange={setVolume} />
+          </div>
+        </section>)}
+    </div>;
+  },
+  play: async ({ canvasElement }) => {
+    await document.fonts.ready;
+    const [horizontal, vertical] = canvasElement.querySelectorAll<HTMLElement>(".control-tile");
+    const horizontalInput = horizontal.querySelector<HTMLInputElement>('input[type="range"]')!;
+    const verticalInput = vertical.querySelector<HTMLInputElement>('input[type="range"]')!;
+    expect(horizontal.dataset.sliderAxis).toBe("horizontal");
+    expect(vertical.dataset.sliderAxis).toBe("vertical");
+    expect(horizontalInput.getAttribute("aria-orientation")).toBeNull();
+    expect(verticalInput.getAttribute("aria-orientation")).toBe("vertical");
+    // Shared horizontal layout, not the Glass vertical pill track.
+    expect(getComputedStyle(horizontalInput).writingMode).toBe("horizontal-tb");
+    expect(getComputedStyle(verticalInput).writingMode).toBe("vertical-lr");
+    expect(getComputedStyle(horizontal.querySelector(".tile-volume")!).position).toBe("static");
+    expect(getComputedStyle(vertical.querySelector(".tile-volume")!).position).toBe("absolute");
+    expect(getComputedStyle(horizontal).borderTopLeftRadius).not.toBe("999px");
+    expect(getComputedStyle(vertical).borderTopLeftRadius).toBe("999px");
+    const horizontalBox = horizontalInput.getBoundingClientRect();
+    const verticalBox = verticalInput.getBoundingClientRect();
+    expect(horizontalBox.width).toBeGreaterThan(horizontalBox.height);
+    expect(verticalBox.height).toBeGreaterThan(verticalBox.width);
+  },
+};

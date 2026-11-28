@@ -1,0 +1,196 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import { ControlTile } from "../src/components/ControlTile";
+import {
+  presentationProfiles, resolveGeometry, validateThemePresentation,
+} from "../src/lib/themePresentation";
+import { controlGeometry } from "../src/lib/theme";
+import { MAX_COLUMN_SPAN, MAX_ROW_SPAN } from "../src/lib/deck";
+import { THEMES } from "../src/lib/types";
+import type { Control, Presentation, Theme } from "../src/lib/types";
+
+const rule = (overrides: Record<string, unknown> = {}) => ({
+  match: {}, defaultColumns: 1, defaultRows: 1, minColumns: 1, minRows: 1,
+  maxColumns: 4, maxRows: 24, shape: "tile", ...overrides,
+});
+const profile = (rules: unknown[], sliderAxis: unknown = "horizontal") => ({ sliderAxis, rules });
+
+// Independent pre-profile behavior, not another call to the new resolver.
+function legacyGeometry(control: Control, presentation: Presentation, theme: Theme) {
+  const glass = theme === "glass";
+  const module = glass && (control.action === "obs-scene" || presentation === "value");
+  const wide = glass && (control.action === "media-play-pause" || presentation.startsWith("toggle-"));
+  const verticalSlider = glass && presentation === "slider";
+  const dial = glass && presentation === "dial";
+  const columns = verticalSlider ? 1 : dial ? Math.max(2, control.columnSpan ?? 2)
+    : control.columnSpan ?? (module || wide ? 2 : 1);
+  const rows = verticalSlider || dial ? Math.max(2, control.rowSpan ?? 2) : control.rowSpan ?? (module ? 2 : 1);
+  const shape = !glass ? "tile" : verticalSlider ? "slider" : dial ? "module"
+    : columns === 1 && rows === 1 && presentation === "button" ? "circle"
+    : columns > rows ? "capsule" : "module";
+  return { columns, rows, shape };
+}
+
+describe("theme presentation validation", () => {
+  it("accepts every built-in profile as a fresh validated value", () => {
+    for (const theme of THEMES) {
+      const valid = validateThemePresentation(presentationProfiles[theme]);
+      expect(valid, theme).not.toBeNull();
+      expect(valid).not.toBe(presentationProfiles[theme]);
+      expect(valid!.rules).not.toBe(presentationProfiles[theme].rules);
+    }
+    expect(presentationProfiles.glass.sliderAxis).toBe("vertical");
+    for (const theme of ["dark", "light", "terminal", "macintosh"] as const) {
+      expect(presentationProfiles[theme].sliderAxis).toBe("horizontal");
+    }
+  });
+
+  it("requires ordered rules with a mandatory empty fallback", () => {
+    expect(validateThemePresentation(profile([rule()]))).not.toBeNull();
+    expect(validateThemePresentation(profile([]))).toBeNull();
+    expect(validateThemePresentation(profile(Array.from({ length: 17 }, () => rule())))).toBeNull();
+    expect(validateThemePresentation(profile([rule(), rule({ match: { action: "obs-scene" } })]))).toBeNull();
+    expect(validateThemePresentation(profile([rule({ match: {} }), rule()]))).toBeNull();
+    expect(validateThemePresentation(profile([rule({ match: { action: "obs-scene" } })]))).toBeNull();
+  });
+
+  it("rejects unknown, extra, malformed and out-of-range geometry", () => {
+    for (const bad of [
+      profile([rule()], "diagonal"),
+      profile([rule()], null),
+      { sliderAxis: "horizontal" },
+      { sliderAxis: "horizontal", rules: [rule()], extra: true },
+      profile([{ ...rule(), extra: true }]),
+      profile([{ ...rule(), defaultRows: undefined }]),
+      profile([rule({ match: { action: "Obs" } })]),
+      profile([rule({ match: { action: "a".repeat(65) } })]),
+      profile([rule({ match: { presentation: "knob" } })]),
+      profile([rule({ match: { action: "obs-scene", scene: "x" } })]),
+      profile([rule({ defaultColumns: 1.5 })]),
+      profile([rule({ defaultColumns: 5 })]),
+      profile([rule({ defaultRows: 25 })]),
+      profile([rule({ maxColumns: 0 })]),
+      profile([rule({ minRows: 0 })]),
+      profile([rule({ minColumns: 3, defaultColumns: 2 })]),
+      profile([rule({ defaultRows: 5, maxRows: 4 })]),
+      profile([rule({ shape: "Auto" })]),
+      profile([rule({ shape: "a".repeat(33) })]),
+      profile([rule({ shape: 7 })]),
+      profile([rule({ defaultColumns: Number.NaN })]),
+      profile([rule({ defaultRows: Number.POSITIVE_INFINITY })]),
+      profile([rule({ defaultRows: 2 ** 53 })]),
+      null, [], "profile",
+    ]) expect(validateThemePresentation(bad)).toBeNull();
+  });
+
+  it("reads only own keys, so inherited and prototype fields never count", () => {
+    const inheritedMatch = Object.create({ action: "obs-scene" }) as Record<string, unknown>;
+    expect(validateThemePresentation(profile([rule({ match: inheritedMatch }), rule()]))).toBeNull();
+    const inheritedProfile = Object.assign(Object.create({ sliderAxis: "horizontal" }), { rules: [rule()] });
+    expect(validateThemePresentation(inheritedProfile)).toBeNull();
+    const polluted = JSON.parse('{"sliderAxis":"horizontal","rules":[{"match":{},"defaultColumns":1,"defaultRows":1,"minColumns":1,"minRows":1,"maxColumns":4,"maxRows":24,"shape":"tile"}],"__proto__":{"sliderAxis":"vertical"}}');
+    expect(validateThemePresentation(polluted)).toBeNull();
+  });
+
+  it("clones rather than retaining caller objects", () => {
+    const input = profile([rule({ shape: "auto" })]) as { rules: { defaultColumns: number }[] };
+    const valid = validateThemePresentation(input)!;
+    input.rules[0].defaultColumns = 4;
+    expect(valid.rules[0].defaultColumns).toBe(1);
+  });
+});
+
+describe("profile geometry resolution", () => {
+  const play: Control = { id: "play", action: "media-play-pause", label: "Play" };
+
+  it("lets the first matching rule win, including action and presentation together", () => {
+    const custom = validateThemePresentation(profile([
+      rule({ match: { action: "media-play-pause", presentation: "button" }, defaultColumns: 3, shape: "custom" }),
+      rule({ match: { action: "media-play-pause" }, defaultColumns: 2, shape: "capsule" }),
+      rule({ match: { presentation: "button" }, defaultColumns: 4, shape: "tile" }),
+      rule(),
+    ]))!;
+    expect(resolveGeometry(custom, play, "button")).toEqual({ columns: 3, rows: 1, shape: "custom" });
+    expect(resolveGeometry(custom, play, "slider")).toEqual({ columns: 2, rows: 1, shape: "capsule" });
+    const other: Control = { id: "other", action: "mic-mute", label: "Mic" };
+    expect(resolveGeometry(custom, other, "button"))
+      .toEqual({ columns: 4, rows: 1, shape: "tile" });
+    expect(resolveGeometry(custom, other, "dial"))
+      .toEqual({ columns: 1, rows: 1, shape: "tile" });
+  });
+
+  it("prefers saved spans, then defaults, clamped to the rule bounds", () => {
+    const custom = validateThemePresentation(profile([
+      rule({ match: { presentation: "slider" }, defaultColumns: 2, defaultRows: 3, minColumns: 2, minRows: 2, maxColumns: 3, maxRows: 4, shape: "slider" }),
+      rule(),
+    ]))!;
+    expect(resolveGeometry(custom, play, "slider")).toEqual({ columns: 2, rows: 3, shape: "slider" });
+    expect(resolveGeometry(custom, { ...play, columnSpan: 1, rowSpan: 1 }, "slider"))
+      .toEqual({ columns: 2, rows: 2, shape: "slider" });
+    expect(resolveGeometry(custom, { ...play, columnSpan: 4, rowSpan: 9 }, "slider"))
+      .toEqual({ columns: 3, rows: 4, shape: "slider" });
+  });
+
+  it("derives auto shapes generically and never mutates the control", () => {
+    const custom = validateThemePresentation(profile([
+      rule({ defaultColumns: 2, defaultRows: 2, maxColumns: 4, shape: "auto" }),
+    ]))!;
+    expect(resolveGeometry(custom, { ...play, columnSpan: 1, rowSpan: 1 }, "button").shape).toBe("circle");
+    expect(resolveGeometry(custom, { ...play, columnSpan: 1, rowSpan: 1 }, "dial").shape).toBe("module");
+    expect(resolveGeometry(custom, play, "button").shape).toBe("module");
+    const wide = { ...play, columnSpan: 3, rowSpan: 1 };
+    const saved = structuredClone(wide);
+    expect(resolveGeometry(custom, wide, "button").shape).toBe("capsule");
+    expect(wide).toEqual(saved);
+  });
+
+  it("keeps every current controlGeometry case unchanged through the profiles", () => {
+    const controls: Control[] = [play,
+      { id: "scene", action: "obs-scene", label: "Scene", scene: "Main" },
+      { id: "mute", action: "mic-mute", label: "Mute" },
+      { id: "volume", action: "volume", label: "Volume", volume: 50 },
+      { id: "plugin", action: "plugin", label: "Plugin", pluginId: "test", pluginAction: "level", pluginArgs: {} },
+    ];
+    for (const theme of THEMES) for (const original of controls) {
+      for (const presentation of ["button", "slider", "dial", "toggle-switch", "toggle-button", "value"] as const) {
+        for (const columnSpan of [undefined, 1, 2, MAX_COLUMN_SPAN]) {
+          for (const rowSpan of [undefined, 1, 2, MAX_ROW_SPAN]) {
+            const control = { ...original, columnSpan, rowSpan } as Control;
+            const saved = structuredClone(control);
+            expect(controlGeometry(control, presentation, theme)).toEqual(legacyGeometry(control, presentation, theme));
+            expect(control).toEqual(saved);
+          }
+        }
+      }
+    }
+    expect(controlGeometry({ ...play, columnSpan: 3, rowSpan: 2 }, "button", "light"))
+      .toEqual({ columns: 3, rows: 2, shape: "tile" });
+  });
+});
+
+describe("ControlTile presentation profile", () => {
+  const control: Control = { id: "level", action: "volume", label: "Level", volume: 50, presentation: "slider" };
+
+  it("honours a supplied vertical profile on a non-Glass appearance", () => {
+    const vertical = validateThemePresentation(profile([
+      rule({ match: { presentation: "slider" }, defaultColumns: 1, defaultRows: 2, minRows: 2, maxColumns: 1, shape: "slider" }),
+      rule(),
+    ], "vertical"))!;
+    const html = renderToStaticMarkup(createElement(ControlTile, {
+      control, variant: "phone", appearance: "dark", presentationProfile: vertical, volume: 50,
+    }));
+    expect(html).toContain('aria-orientation="vertical"');
+    expect(html).toContain('--column-span:1;--row-span:2');
+    expect(html).toContain('data-shape="slider"');
+  });
+
+  it("keeps the Dark appearance horizontal and 1×1 without saved spans", () => {
+    const html = renderToStaticMarkup(createElement(ControlTile, {
+      control, variant: "phone", appearance: "dark", volume: 50,
+    }));
+    expect(html).not.toContain('aria-orientation="vertical"');
+    expect(html).not.toContain("--column-span");
+    expect(html).toContain('data-shape="tile"');
+  });
+});

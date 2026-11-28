@@ -948,7 +948,7 @@ details[open] > .disclosure::before { transform: rotate(45deg); }
 /* Shape follows actual saved dimensions, not the action's name: a one-cell Play is icon-only. */
 :is(.deck-section, .phone-section)[data-appearance="glass"] .control-tile[data-shape="circle"] { border-radius: 50%; }
 :is(.deck-section, .phone-section)[data-appearance="glass"] .control-tile[data-shape="capsule"] { border-radius: 999px; }
-:is(.deck-section, .phone-section)[data-appearance="glass"] .control-tile[data-presentation="slider"] { border-radius: 999px; }
+:is(.deck-section, .phone-section)[data-appearance="glass"] .control-tile[data-slider-axis="vertical"] { border-radius: 999px; }
 :is(.deck-section, .phone-section)[data-appearance="glass"] .control-tile .tile-icon { color: var(--text); }
 :is(.deck-section, .phone-section)[data-appearance="glass"] .control-tile .tile-label { text-shadow: none; }
 
@@ -1018,7 +1018,7 @@ details[open] > .disclosure::before { transform: rotate(45deg); }
 @property --control-fill { syntax: "<percentage>"; inherits: true; initial-value: 0%; }
 
 /* Keep native range semantics; pointer capture makes the entire Glass pill draggable. */
-:is(.deck-section, .phone-section)[data-appearance="glass"] .control-tile[data-presentation="slider"] .tile-primary {
+:is(.deck-section, .phone-section)[data-appearance="glass"] .control-tile[data-slider-axis="vertical"] .tile-primary {
   position: absolute;
   right: 0;
   bottom: 8px;
@@ -1030,7 +1030,7 @@ details[open] > .disclosure::before { transform: rotate(45deg); }
   padding: 0;
   pointer-events: none;
 }
-:is(.deck-section, .phone-section)[data-appearance="glass"] .control-tile[data-presentation="slider"] .tile-icon {
+:is(.deck-section, .phone-section)[data-appearance="glass"] .control-tile[data-slider-axis="vertical"] .tile-icon {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1040,16 +1040,16 @@ details[open] > .disclosure::before { transform: rotate(45deg); }
   background: #25282e;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22);
 }
-:is(.deck-section, .phone-section)[data-appearance="glass"] .control-tile[data-presentation="slider"] .tile-icon :is(svg, img) { width: 16px; height: 16px; }
-:is(.deck-section, .phone-section)[data-appearance="glass"] .control-tile[data-presentation="slider"] .tile-label { display: none; }
-:is(.deck-section, .phone-section)[data-appearance="glass"] .control-tile[data-presentation="slider"] .tile-volume {
+:is(.deck-section, .phone-section)[data-appearance="glass"] .control-tile[data-slider-axis="vertical"] .tile-icon :is(svg, img) { width: 16px; height: 16px; }
+:is(.deck-section, .phone-section)[data-appearance="glass"] .control-tile[data-slider-axis="vertical"] .tile-label { display: none; }
+:is(.deck-section, .phone-section)[data-appearance="glass"] .control-tile[data-slider-axis="vertical"] .tile-volume {
   position: absolute;
   inset: 0;
   z-index: 2;
   display: block;
   padding: 0;
 }
-:is(.deck-section, .phone-section)[data-appearance="glass"] .control-tile[data-presentation="slider"] .tile-volume input {
+:is(.deck-section, .phone-section)[data-appearance="glass"] .control-tile[data-slider-axis="vertical"] .tile-volume input {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -1065,17 +1065,17 @@ details[open] > .disclosure::before { transform: rotate(45deg); }
   cursor: pointer;
   transition: none;
 }
-:is(.deck-section, .phone-section)[data-appearance="glass"] .control-tile[data-presentation="slider"] .tile-volume input:focus-visible { outline: none; }
-:is(.deck-section, .phone-section)[data-appearance="glass"] .control-tile[data-presentation="slider"] .tile-primary:focus-visible { outline: none; }
-:is(.deck-section, .phone-section)[data-appearance="glass"] .control-tile[data-presentation="slider"]:has(input:focus-visible),
-:is(.deck-section, .phone-section)[data-appearance="glass"] .control-tile[data-presentation="slider"]:has(.tile-primary:focus-visible) { outline: 2px solid var(--focus); outline-offset: 3px; }
-:is(.deck-section, .phone-section)[data-appearance="glass"] .control-tile[data-presentation="slider"] .tile-volume input:disabled { cursor: not-allowed; }
-:is(.deck-section, .phone-section)[data-appearance="glass"] .control-tile[data-presentation="slider"] .tile-volume input::-webkit-slider-runnable-track { height: 100%; background: transparent; box-shadow: none; }
-:is(.deck-section, .phone-section)[data-appearance="glass"] .control-tile[data-presentation="slider"] .tile-volume input::-moz-range-track { height: 100%; background: transparent; box-shadow: none; }
+:is(.deck-section, .phone-section)[data-appearance="glass"] .control-tile[data-slider-axis="vertical"] .tile-volume input:focus-visible { outline: none; }
+:is(.deck-section, .phone-section)[data-appearance="glass"] .control-tile[data-slider-axis="vertical"] .tile-primary:focus-visible { outline: none; }
+:is(.deck-section, .phone-section)[data-appearance="glass"] .control-tile[data-slider-axis="vertical"]:has(input:focus-visible),
+:is(.deck-section, .phone-section)[data-appearance="glass"] .control-tile[data-slider-axis="vertical"]:has(.tile-primary:focus-visible) { outline: 2px solid var(--focus); outline-offset: 3px; }
+:is(.deck-section, .phone-section)[data-appearance="glass"] .control-tile[data-slider-axis="vertical"] .tile-volume input:disabled { cursor: not-allowed; }
+:is(.deck-section, .phone-section)[data-appearance="glass"] .control-tile[data-slider-axis="vertical"] .tile-volume input::-webkit-slider-runnable-track { height: 100%; background: transparent; box-shadow: none; }
+:is(.deck-section, .phone-section)[data-appearance="glass"] .control-tile[data-slider-axis="vertical"] .tile-volume input::-moz-range-track { height: 100%; background: transparent; box-shadow: none; }
 /* No conventional thumb: the whole pill is the hit target and the fill is the value. */
-:is(.deck-section, .phone-section)[data-appearance="glass"] .control-tile[data-presentation="slider"] .tile-volume input::-webkit-slider-thumb { width: 1px; height: 1px; margin: 0; border: 0; background: transparent; box-shadow: none; opacity: 0; }
-:is(.deck-section, .phone-section)[data-appearance="glass"] .control-tile[data-presentation="slider"] .tile-volume input::-moz-range-thumb { width: 1px; height: 1px; border: 0; background: transparent; box-shadow: none; opacity: 0; }
-:is(.deck-section, .phone-section)[data-appearance="glass"] .control-tile[data-presentation="slider"] .volume-readout { display: none; }
+:is(.deck-section, .phone-section)[data-appearance="glass"] .control-tile[data-slider-axis="vertical"] .tile-volume input::-webkit-slider-thumb { width: 1px; height: 1px; margin: 0; border: 0; background: transparent; box-shadow: none; opacity: 0; }
+:is(.deck-section, .phone-section)[data-appearance="glass"] .control-tile[data-slider-axis="vertical"] .tile-volume input::-moz-range-thumb { width: 1px; height: 1px; border: 0; background: transparent; box-shadow: none; opacity: 0; }
+:is(.deck-section, .phone-section)[data-appearance="glass"] .control-tile[data-slider-axis="vertical"] .volume-readout { display: none; }
 
 /* On is luminous silver with dark ink; off/unknown retain the darker material. */
 :is(.deck-section, .phone-section)[data-appearance="glass"] .control-tile:has(.toggle-button[aria-pressed="true"], .toggle-switch[aria-checked="true"]) {
@@ -1233,8 +1233,8 @@ details[open] > .disclosure::before { transform: rotate(45deg); }
     border: 1px solid CanvasText;
   }
   /* Preserve the pill's value fill, not its decorative colors, in high-contrast palettes. */
-  :is(.deck-section, .phone-section)[data-appearance="glass"] .control-tile[data-presentation="slider"] .tile-volume input { forced-color-adjust: none; box-shadow: none; }
-  :is(.deck-section, .phone-section)[data-appearance="glass"] .control-tile[data-presentation="slider"] .tile-icon { color: CanvasText; background: Canvas; box-shadow: none; }
+  :is(.deck-section, .phone-section)[data-appearance="glass"] .control-tile[data-slider-axis="vertical"] .tile-volume input { forced-color-adjust: none; box-shadow: none; }
+  :is(.deck-section, .phone-section)[data-appearance="glass"] .control-tile[data-slider-axis="vertical"] .tile-icon { color: CanvasText; background: Canvas; box-shadow: none; }
   :is(.deck-section, .phone-section)[data-appearance="glass"] .control-tile.is-selected { outline-color: Highlight; }
   [data-theme="terminal"], [data-appearance="terminal"] {
     --section-bg: Canvas;
