@@ -751,8 +751,9 @@ export default function App() {
       data-trusted-theme={editorPalette ? deckTheme.appearance : undefined}
       style={editorPalette ?? undefined}
       onClick={(event) => {
-        if (route === "editor" && event.target instanceof Element &&
-          !event.target.closest(".control-tile, .inspector-dock, .sidebar-toggle, .status-footer, .history-actions, dialog")) setSelectedControlId(null);
+        const target = event.target as Node;
+        if (route === "editor" && target.nodeType === 1 &&
+          !(target as Element).closest(".control-tile, .inspector-dock, .sidebar-toggle, .status-footer, .history-actions, dialog")) setSelectedControlId(null);
       }}
     >
       <PluginArchiveInstaller onInstalled={() => { window.location.hash = "#/settings/integrations"; void plugin.refreshCatalog(); }} />
@@ -1022,6 +1023,7 @@ export default function App() {
                         onPrimary={() => {
                           setSelectedSectionId(section.id);
                           setSelectedControlId(control.id);
+                          if (!desktop.live && sidebar.collapsed) toggleSidebar();
                           if (desktop.live && effectivePresentation(control, plugin.snapshots) === "button") {
                             void desktop.press(control.id).then(() => { if (control.action === "plugin") void plugin.refreshSnapshots(); });
                           }
