@@ -178,6 +178,17 @@ boundary. Same-user filesystem races are not eliminated by metadata checks; Wind
 execution and power-loss durability remain unverified. Catalog quotas, orphan cleanup, leases,
 migration and retry/repair remain outstanding.
 
+`theme_asset_catalog.rs` adds an isolated, strict schema-3 catalog transaction layer: objects are
+published and verified before its bounded index is committed. Entries preserve exact references,
+apply count/byte quotas, and become visibly unavailable when resources are missing/corrupt or
+the validator version is stale. Explicit preparation of the same original digest can update its
+prepared generation without an id/version conflict. Twelve focused tests cover index/restart,
+quotas, failure preservation, stale upgrade and missing-resource behavior. Existing damaged
+prepared generations are not automatically repaired; corruption remains visible and unchanged.
+The separate index is **not activated**: the app must first unify its namespace, quotas and
+transactions with the legacy catalog. Reads have call-scoped access, not a guarantee against
+concurrent removal; authenticated routes must check approval/reference status on every request.
+
 Next integration keeps original ZIPs in native storage and serves separate normalized resources;
 it must not enlarge base64 catalog entries or send fonts/images in deck/socket snapshots.
 Original whole-ZIP identity remains distinct from normalized resource hashes. Resource serving
