@@ -7,6 +7,20 @@ const browser = process.env.EDITOR_BROWSER === "webkit"
   ? await webkit.launch({ headless: true })
   : await chromium.launch({ executablePath: process.env.CHROME_BIN ?? "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser", headless: true });
 try {
+  const assertPointerSelection = async (primary, label) => {
+    await primary.page().waitForTimeout(500);
+    const result = await primary.evaluate(el => {
+      const tile = el.closest('.control-tile'), style = getComputedStyle(tile), focus = document.createElement('span');
+      focus.style.borderColor = 'var(--focus)'; tile.append(focus);
+      const focusColor = getComputedStyle(focus).borderColor; focus.remove();
+      return { selection: el.ownerDocument.getSelection()?.toString(), primaryOutline: getComputedStyle(el).outlineStyle, tileOutline: style.outlineStyle, borderColor: style.borderColor, focusColor, borderWidth: style.borderTopWidth };
+    });
+    assert.equal(result.selection, '', `${label}: no text selection`);
+    assert.equal(result.primaryOutline, 'none', `${label}: no inset ring`);
+    assert.equal(result.tileOutline, 'none', `${label}: no outer ring`);
+    assert.equal(result.borderColor, result.focusColor, `${label}: border uses focus color`);
+    assert.notEqual(result.borderWidth, '0px', `${label}: border is visible`);
+  };
   const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
   await page.addInitScript(() => localStorage.setItem("deck.setup.v1", "dismissed"));
   await page.goto(base.href);
@@ -17,6 +31,8 @@ try {
   await ordinary.nth(1).click();
   assert.equal(await ordinary.nth(1).getAttribute("aria-pressed"), "true");
   assert.equal(await dock.isVisible(), true, "Selecting an ordinary tile opens the inspector");
+  await assertPointerSelection(ordinary.nth(1), 'Ordinary tile');
+  await ordinary.nth(1).screenshot({ path: `/tmp/selection-ordinary-${process.env.EDITOR_BROWSER ?? 'brave'}.png` });
 
   await page.locator(".topbar").getByRole("link", { name: "Open settings" }).click();
   await page.getByRole("button", { name: /^Theme:/ }).click();
@@ -75,16 +91,18 @@ try {
   const primary = volume.locator('.tile-primary');
   await volume.locator('.tile-label').click({ clickCount: 2 });
   assert.equal(await primary.getAttribute('aria-pressed'), 'true');
-  assert.deepEqual(await primary.evaluate(el => ({ selection: el.ownerDocument.getSelection()?.toString(), outline: getComputedStyle(el).outlineStyle })), { selection: '', outline: 'none' }, 'Pointer label selection has no text selection or inset ring');
-  assert.notEqual(await volume.evaluate(el => getComputedStyle(el).outlineStyle), 'none', 'Selected tile has an outer ring');
+  await assertPointerSelection(primary, 'Terminal slider');
+  await volume.screenshot({ path: `/tmp/selection-terminal-${process.env.EDITOR_BROWSER ?? 'brave'}.png` });
+  await primary.press('Tab');
+  await primary.press('Shift+Tab');
   await primary.press('Enter');
   assert.equal(await primary.getAttribute('aria-pressed'), 'true', 'Keyboard selection remains available');
-  assert.notEqual(await volume.evaluate(el => getComputedStyle(el).outlineStyle), 'none', 'Keyboard selection remains visible');
+  assert.notEqual(await primary.evaluate(el => getComputedStyle(el).outlineStyle), 'none', 'Keyboard focus on selected tile remains visible');
   await dock.locator('.presentation-picker summary').click();
   await dock.getByRole('button', { name: 'Dial', exact: true }).click();
   await volume.locator('.tile-label').click({ clickCount: 2 });
   assert.equal(await volume.getAttribute('data-presentation'), 'dial');
-  assert.deepEqual(await primary.evaluate(el => ({ selection: el.ownerDocument.getSelection()?.toString(), outline: getComputedStyle(el).outlineStyle })), { selection: '', outline: 'none' }, 'Dial label has no text selection or inset ring');
+  await assertPointerSelection(primary, 'Terminal dial');
   await tiles.nth(1).click();
   await primary.focus();
   await primary.press('Shift');
