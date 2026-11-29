@@ -1,9 +1,9 @@
 import { useRef, useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, waitFor } from "storybook/test";
-import { PhoneSectionNav, usePhoneNavigation } from "./phoneNavigation";
+import { PhonePageDots, PhoneSectionNav, usePhoneNavigation } from "./phoneNavigation";
 
-function NavigationFixture({ tall = false }: { tall?: boolean }) {
+function NavigationFixture({ tall = false, landscape = false }: { tall?: boolean; landscape?: boolean }) {
   const scrollerRef = useRef<HTMLElement>(null);
   const [pageId, setPageId] = useState("a");
   const navigation = usePhoneNavigation({
@@ -12,7 +12,7 @@ function NavigationFixture({ tall = false }: { tall?: boolean }) {
   });
   return <div data-page={pageId} data-section-index={navigation.sectionIndex}>
     <main ref={scrollerRef} {...navigation.pagerProps} aria-label="Swipe sections" style={{
-      width: 360, height: 400, boxSizing: "border-box", overflowY: "auto",
+      width: landscape ? 640 : 360, height: landscape ? 220 : 400, boxSizing: "border-box", overflowY: "auto",
       display: "flex", flexDirection: "column", touchAction: "pan-y", overscrollBehavior: "contain",
       // Like both phone callers, section appearance changes the scroller's layout.
       padding: navigation.sectionIndex === 1 ? 28 : 16,
@@ -29,6 +29,7 @@ function NavigationFixture({ tall = false }: { tall?: boolean }) {
       </section>)}
       <div aria-hidden="true" style={{ height: 400, flexShrink: 0 }} />
     </main>
+    <PhonePageDots pages={[{ id: "a", name: "First" }, { id: "b", name: "Second" }]} pageId={pageId} onSelect={setPageId} />
     <PhoneSectionNav count={3} index={navigation.sectionIndex} onSelect={navigation.goToSection}
       announcement={navigation.announcement} />
   </div>;
@@ -143,6 +144,8 @@ export const CancelledAndControlGestures: Story = {
       expect(shell.dataset.page).toBe("a");
     }
     touch(main, "touchstart", 100, 200);
+    // Cancel even the first tiny move before the browser commits to native scrolling.
+    expect(touch(main, "touchmove", 100, 199).defaultPrevented).toBe(true);
     touch(main, "touchmove", 100, 180);
     touch(main, "touchend", 100, 180);
     await atSection(0);
@@ -160,6 +163,22 @@ export const CancelledAndControlGestures: Story = {
   },
 };
 
+export const PageDots: Story = {
+  play: async ({ canvasElement }) => {
+    const { main, shell } = elements(canvasElement);
+    const first = canvasElement.querySelector<HTMLButtonElement>('[aria-label="First, page 1 of 2"]')!;
+    const second = canvasElement.querySelector<HTMLButtonElement>('[aria-label="Second, page 2 of 2"]')!;
+    expect(first).toHaveAttribute("aria-current", "page");
+    second.click();
+    await waitFor(() => expect(second).toHaveAttribute("aria-current", "page"));
+    expect(first).not.toHaveAttribute("aria-current");
+    pointer(main, "pointerdown", 60, 200);
+    pointer(main, "pointerup", 200, 200);
+    await waitFor(() => expect(shell.dataset.page).toBe("a"));
+    expect(first).toHaveAttribute("aria-current", "page");
+  },
+};
+
 export const TallSection: Story = {
   args: { tall: true },
   play: async ({ canvasElement }) => {
@@ -167,35 +186,30 @@ export const TallSection: Story = {
     canvasElement.querySelector<HTMLButtonElement>('[aria-label="Next section"]')!.click();
     await atSection(1);
     touch(main, "touchstart", 100, 200);
-    expect(touch(main, "touchmove", 100, 80).defaultPrevented).toBe(false);
-    // Synthetic touches have no native default action; model the browser's scroll explicitly.
-    main.scrollTop += 180;
+    const before = main.scrollTop;
+    expect(touch(main, "touchmove", 100, 80).defaultPrevented).toBe(true);
+    expect(main.scrollTop).toBe(before + 120);
     await frame();
     touch(main, "touchend", 100, 80);
     await frame();
     expect(shell.dataset.sectionIndex).toBe("1");
     for (const dy of [-120, 120]) {
       touch(main, "touchstart", 100, 200);
-      expect(touch(main, "touchmove", 100, 200 + dy).defaultPrevented).toBe(false);
+      expect(touch(main, "touchmove", 100, 200 + dy).defaultPrevented).toBe(true);
       touch(main, "touchend", 100, 200 + dy);
       await frame();
       expect(shell.dataset.sectionIndex).toBe("1");
     }
     touch(main, "touchstart", 100, 200);
-    expect(touch(main, "touchmove", 100, 80).defaultPrevented).toBe(false);
-    main.scrollTop += sections[2].getBoundingClientRect().top
-      - main.getBoundingClientRect().top - parseFloat(getComputedStyle(main).paddingTop);
+    expect(touch(main, "touchmove", 100, -2000).defaultPrevented).toBe(true);
+    await frame();
+    expect(shell.dataset.sectionIndex).toBe("1");
+    const bottom = main.getBoundingClientRect().bottom - parseFloat(getComputedStyle(main).paddingBottom);
+    expect(Math.abs(sections[1].getBoundingClientRect().bottom - bottom)).toBeLessThanOrEqual(1);
+    touch(main, "touchend", 100, -2000);
     await frame();
     await frame();
     expect(shell.dataset.sectionIndex).toBe("1");
-    touch(main, "touchcancel", 100, 80);
-    await waitFor(() => expect(shell.dataset.sectionIndex).toBe("2"));
-    canvasElement.querySelector<HTMLButtonElement>('[aria-label="Previous section"]')!.click();
-    await atSection(1);
-
-    main.scrollTop += sections[1].getBoundingClientRect().bottom
-      - (main.getBoundingClientRect().bottom - parseFloat(getComputedStyle(main).paddingBottom));
-    await frame();
     touch(main, "touchstart", 100, 200);
     expect(touch(main, "touchmove", 100, 80).defaultPrevented).toBe(true);
     touch(main, "touchend", 100, 80);
@@ -209,4 +223,9 @@ export const TallSection: Story = {
     touch(main, "touchend", 100, 320);
     await atSection(0);
   },
+};
+
+export const LandscapeTallSection: Story = {
+  ...TallSection,
+  args: { tall: true, landscape: true },
 };

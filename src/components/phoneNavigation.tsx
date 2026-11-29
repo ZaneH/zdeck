@@ -102,6 +102,7 @@ export function usePhoneNavigation({
     index: number;
     count: number;
     edges: PhoneSectionEdges;
+    scrollTop: number;
   } | null>(null);
   const onPageChangeRef = useRef(onPageChange);
   onPageChangeRef.current = onPageChange;
@@ -210,7 +211,7 @@ export function usePhoneNavigation({
     start.current = null;
   };
 
-  // Own boundary swipes before native momentum starts; tall-section middles keep native scrolling.
+  // Own vertical gestures so native momentum cannot carry tall sections across a boundary.
   useEffect(() => {
     const scroller = scrollerRef.current;
     if (!scroller) return;
@@ -223,10 +224,18 @@ export function usePhoneNavigation({
       if (!from) return;
       const dx = event.touches[0].clientX - from.x;
       const dy = event.touches[0].clientY - from.y;
-      if (Math.abs(dy) < 6 || Math.abs(dy) <= Math.abs(dx) * SWIPE_RATIO) return;
-      if ((dy < 0 && from.edges.atEnd) || (dy > 0 && from.edges.atStart)) {
-        if (event.cancelable) event.preventDefault();
-      }
+      if (Math.abs(dy) <= Math.abs(dx) * SWIPE_RATIO) return;
+      if (!event.cancelable) return;
+      event.preventDefault();
+      if ((dy < 0 && from.edges.atEnd) || (dy > 0 && from.edges.atStart)) return;
+      const section = scroller.querySelectorAll<HTMLElement>("[data-phone-section]")[from.index];
+      if (!section) return;
+      const rect = section.getBoundingClientRect();
+      const viewport = scroller.getBoundingClientRect();
+      const style = getComputedStyle(scroller);
+      const min = scroller.scrollTop + rect.top - viewport.top - parseFloat(style.paddingTop);
+      const max = Math.max(min, scroller.scrollTop + rect.bottom - viewport.bottom + parseFloat(style.paddingBottom));
+      scroller.scrollTo({ top: Math.max(min, Math.min(max, from.scrollTop - dy)), behavior: "instant" });
     };
     scroller.addEventListener("touchmove", onTouchMove, { passive: false });
     return () => scroller.removeEventListener("touchmove", onTouchMove);
@@ -264,6 +273,7 @@ export function usePhoneNavigation({
       index,
       count: sections.length,
       edges: phoneSectionEdges(sections[index].getBoundingClientRect(), viewport),
+      scrollTop: scroller.scrollTop,
     };
   };
 
@@ -296,6 +306,30 @@ export function usePhoneNavigation({
       onTouchCancel,
     },
   };
+}
+
+export function PhonePageDots({
+  pages,
+  pageId,
+  onSelect,
+}: {
+  pages: { id: string; name: string }[];
+  pageId: string;
+  onSelect: (id: string) => void;
+}) {
+  if (pages.length < 2) return null;
+  return (
+    <nav className="phone-page-dots" aria-label="Page navigation">
+      {pages.map((page, index) => (
+        <button key={page.id} type="button" className="phone-page-dot"
+          aria-label={`${page.name}, page ${index + 1} of ${pages.length}`}
+          aria-current={page.id === pageId ? "page" : undefined}
+          onClick={() => onSelect(page.id)}>
+          <span aria-hidden="true" />
+        </button>
+      ))}
+    </nav>
+  );
 }
 
 export function PhoneSectionNav({

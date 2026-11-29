@@ -92,6 +92,21 @@ describe("remote phone command gating", () => {
     expect(render()).not.toContain('aria-label="Activity log"');
   });
 
+  it("shows the logo by default and provides a saved display option on Activity", () => {
+    fixture.remote = makeRemote();
+    const render = () => renderToStaticMarkup(createElement(RemotePhoneApp, { initialInvite: null }));
+    expect(render()).toContain('class="phone-brand"');
+    expect(render()).toContain('aria-label="Page navigation"');
+    fixture.showActivity = true;
+    expect(render()).toContain("Show zDeck logo");
+    expect(render()).toMatch(/type="checkbox"[^>]*checked=""/);
+    vi.stubGlobal("window", { location: { protocol: "https:" }, localStorage: { getItem: () => "false" } });
+    const hidden = render();
+    expect(hidden).not.toContain('class="phone-brand"');
+    expect(hidden).toContain("Show zDeck logo");
+    expect(hidden).toContain('class="phone-header remote-header" hidden=""');
+  });
+
   it("offers an empty activity page before the first command", () => {
     fixture.remote = makeRemote();
     fixture.showActivity = true;

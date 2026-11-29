@@ -17,7 +17,9 @@ import type { RemotePhase } from "../lib/remotePhone";
 import { BrandMark } from "./BrandMark";
 import { ControlTile } from "./ControlTile";
 import { StyledControlSurface } from "./StyledControlSurface";
-import { PhoneSectionNav, usePhoneNavigation } from "./phoneNavigation";
+import { PhonePageDots, PhoneSectionNav, usePhoneNavigation } from "./phoneNavigation";
+import { getStorage } from "../lib/persistence";
+import { loadPhoneLogo, savePhoneLogo } from "../lib/phonePreferences";
 
 const DEFAULT_NAME = "My phone";
 const ACTIVITY_PAGE_ID = "__zdeck_activity__";
@@ -179,6 +181,7 @@ export function RemotePhoneApp({ initialInvite }: { initialInvite: string | null
   const [manualLink, setManualLink] = useState("");
   const [targets, setTargets] = useState<Record<string, number>>({});
   const [showActivity, setShowActivity] = useState(false);
+  const [logoPreference, setLogoPreference] = useState(() => loadPhoneLogo(getStorage()));
   const selectPage = (id: string) => {
     setShowActivity(id === ACTIVITY_PAGE_ID);
     if (id !== ACTIVITY_PAGE_ID) remote.setPage(id);
@@ -312,8 +315,8 @@ export function RemotePhoneApp({ initialInvite }: { initialInvite: string | null
       data-custom-theme={surface.custom ? "true" : undefined}
       data-custom-motif={surface.motif ?? undefined}
       style={{ ...sectionStyle(surfaceSection), ...surface.style }}>
-      <header className="phone-header remote-header">
-        <div className="phone-brand"><BrandMark /></div>
+      <header className="phone-header remote-header" hidden={!logoPreference.showLogo && active}>
+        {logoPreference.showLogo ? <div className="phone-brand"><BrandMark /></div> : null}
         {active ? null : (
           <span className="remote-connection" data-state={remote.phase}>
             {connectionLabel(remote.phase)}
@@ -409,6 +412,21 @@ export function RemotePhoneApp({ initialInvite }: { initialInvite: string | null
           </p>
         ) : null}
 
+        {logoPreference.error ? <p className="remote-error" role="alert">{logoPreference.error}</p> : null}
+        {showActivity ? (
+          <section className="settings-card" aria-labelledby="phone-display-heading">
+            <h2 id="phone-display-heading">Display</h2>
+            <label className="desktop-close-choice">
+              <input type="checkbox" checked={logoPreference.showLogo} onChange={(event) => {
+                const showLogo = event.target.checked;
+                const saved = savePhoneLogo(getStorage(), showLogo);
+                setLogoPreference({ showLogo, error: saved ? null : "The logo preference was not saved. It only applies for this session." });
+              }} />
+              <span>Show zDeck logo</span>
+            </label>
+          </section>
+        ) : null}
+
         {showActivity && remote.activity.length > 0 ? (
           <section className="remote-activity" aria-label="Activity log">
             <ol className="remote-activity-list">
@@ -424,6 +442,11 @@ export function RemotePhoneApp({ initialInvite }: { initialInvite: string | null
         ) : showActivity ? <p className="empty-note">No activity yet.</p> : null}
       </main>
 
+      <PhonePageDots
+        pages={[...deck.pages, { id: ACTIVITY_PAGE_ID, name: "Activity" }]}
+        pageId={showActivity ? ACTIVITY_PAGE_ID : page.id}
+        onSelect={selectPage}
+      />
       <footer className="phone-footer">
         <PhoneSectionNav
           count={showActivity ? 0 : page.sections.length}

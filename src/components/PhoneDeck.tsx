@@ -12,7 +12,7 @@ import type { Control, Deck } from "../lib/types";
 import { BrandMark } from "./BrandMark";
 import { ControlTile } from "./ControlTile";
 import { StyledControlSurface } from "./StyledControlSurface";
-import { PhoneSectionNav, usePhoneNavigation } from "./phoneNavigation";
+import { PhonePageDots, PhoneSectionNav, usePhoneNavigation } from "./phoneNavigation";
 import { UpdateBanner } from "./UpdateBanner";
 
 interface PhoneDeckProps {
@@ -194,6 +194,7 @@ export function PhoneDeck({ initialDeck, initialStatus, mode, plugins = {}, inst
         ) : null}
       </main>
 
+      <PhonePageDots pages={deck.pages} pageId={page.id} onSelect={setPageId} />
       <footer className="phone-footer">
         <PhoneSectionNav
           count={page.sections.length}
