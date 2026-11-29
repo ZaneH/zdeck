@@ -36,7 +36,7 @@ use tokio_websockets::{CloseCode, Limits as WsLimits, Message, ServerBuilder};
 use url::Url;
 
 use crate::deck::{ControlAction, Deck, DeckSnapshot, DeckStore};
-use crate::theme_store::ThemeStore;
+use crate::theme_store::{ThemeStore, ThemeStoreError};
 use zdeck_schema::theme_package::CustomThemeReference;
 use crate::obs::ObsState;
 use crate::system::SystemState;
@@ -414,6 +414,8 @@ struct Inner {
     revoke: broadcast::Sender<String>,
     command_slots: Arc<Semaphore>,
     socket_slots: Arc<Semaphore>,
+    /// Bounds theme resource preparation; released before the response body is sent.
+    resource_slots: Arc<Semaphore>,
     connected_sockets: AtomicUsize,
     stopped: AtomicBool,
 }
@@ -899,6 +901,7 @@ async fn start_with_trust(config: ServiceConfig, trust: Arc<Mutex<TrustStore>>) 
         revoke,
         command_slots: Arc::new(Semaphore::new(config.limits.max_inflight_commands)),
         socket_slots: Arc::new(Semaphore::new(config.limits.max_sockets)),
+        resource_slots: Arc::new(Semaphore::new(2)),
         connected_sockets: AtomicUsize::new(0),
         stopped: AtomicBool::new(false),
     });
@@ -1011,6 +1014,14 @@ fn router(inner: Arc<Inner>) -> Router {
         .route("/api/v1/events", get(events))
         .route("/api/v1/commands", post(command))
         .route("/api/v1/commands/{id}", get(command_result))
+        .route(
+            "/api/v1/theme-resources/{id}/{version}/{digest}/{validator}/{descriptor}/descriptor",
+            get(theme_resource_descriptor).head(theme_resource_method_not_allowed),
+        )
+        .route(
+            "/api/v1/theme-resources/{id}/{version}/{digest}/{validator}/{descriptor}/assets/{key}",
+            get(theme_resource_asset).head(theme_resource_method_not_allowed),
+        )
         .fallback(fallback)
         .layer(DefaultBodyLimit::max(body_limit))
         .layer(middleware::from_fn_with_state(inner.clone(), guard))
@@ -1032,6 +1043,13 @@ async fn guard(State(inner): State<Arc<Inner>>, request: Request, next: Next) ->
             response
                 .headers_mut()
                 .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+            response.headers_mut().insert(
+                header::HeaderName::from_static("cross-origin-resource-policy"),
+                HeaderValue::from_static("same-origin"),
+            );
+            response
+                .headers_mut()
+                .insert(header::VARY, HeaderValue::from_static("Cookie"));
         }
         response
     };
@@ -1295,6 +1313,623 @@ mod theme_payload_tests {
         assert_eq!(snapshot.theme_error, Some(THEME_TOO_LARGE));
         assert_eq!(deck, original);
         std::fs::remove_dir_all(path).unwrap();
+    }
+}
+
+const MAX_THEME_RESOURCE_BYTES: usize = 32 * 1024 * 1024;
+
+struct ThemeAssetRow {
+    digest: String,
+    bytes: usize,
+    mime: &'static str,
+}
+
+fn theme_resource_not_found() -> ApiError {
+    ApiError::not_found("That theme resource is not available.")
+}
+
+fn theme_resource_error(error: ThemeStoreError) -> ApiError {
+    match error {
+        ThemeStoreError::Unavailable { .. }
+        | ThemeStoreError::Io { .. }
+        | ThemeStoreError::LimitReached { .. } => {
+            ApiError::unavailable("The theme resource is unavailable.")
+        }
+        _ => theme_resource_not_found(),
+    }
+}
+
+fn sha256_hex(bytes: &[u8]) -> String {
+    Sha256::digest(bytes).iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+fn is_lower_hex64(value: &str) -> bool {
+    value.len() == 64
+        && value.bytes().all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+}
+
+fn is_theme_asset_key(value: &str) -> bool {
+    let Some(number) = value.strip_prefix('a') else { return false };
+    if number.is_empty() || number.len() > 2 || (number.len() > 1 && number.starts_with('0')) {
+        return false;
+    }
+    number.bytes().all(|byte| byte.is_ascii_digit())
+        && number.parse::<u8>().is_ok_and(|index| index < 16)
+}
+
+/// Strict route-token parser. Tokens are ASCII, so any percent spelling is non-canonical.
+fn theme_resource_path(uri: &Uri, asset: bool) -> Result<(CustomThemeReference, String, Option<String>), ApiError> {
+    if uri.query().is_some() {
+        return Err(theme_resource_not_found());
+    }
+    let segments: Vec<&str> = uri.path().split('/').collect();
+    let expected = if asset { 11 } else { 10 };
+    let prefix = ["", "api", "v1", "theme-resources"];
+    if segments.len() != expected
+        || prefix.iter().zip(&segments).any(|(expected, actual)| expected != actual)
+        || segments[1..].iter().any(|segment| segment.is_empty() || segment.contains('%'))
+        || segments[9] != if asset { "assets" } else { "descriptor" }
+    {
+        return Err(theme_resource_not_found());
+    }
+    let reference = CustomThemeReference {
+        id: segments[4].to_string(),
+        version: segments[5].to_string(),
+        digest: segments[6].to_string(),
+    };
+    if !reference.valid()
+        || segments[7] != crate::theme_asset_prepare::VALIDATOR_VERSION
+        || !is_lower_hex64(segments[8])
+    {
+        return Err(theme_resource_not_found());
+    }
+    let key = if asset {
+        if !is_theme_asset_key(segments[10]) {
+            return Err(theme_resource_not_found());
+        }
+        Some(segments[10].to_string())
+    } else {
+        None
+    };
+    Ok((reference, segments[8].to_string(), key))
+}
+
+/// One resource request is authorized only through an approved device and the current saved deck.
+async fn authorize_theme_resource(inner: &Inner, headers: &HeaderMap) -> Result<AuthDevice, ApiError> {
+    let auth = inner.authenticate(headers).await?;
+    if headers.contains_key(header::ORIGIN) {
+        inner.check_origin(headers)?;
+    }
+    let mut sites = headers
+        .get_all(header::HeaderName::from_static("sec-fetch-site"))
+        .iter();
+    if let Some(value) = sites.next() {
+        if sites.next().is_some() {
+            return Err(ApiError::bad_request("The Sec-Fetch-Site header is invalid."));
+        }
+        let site = value
+            .to_str()
+            .map_err(|_| ApiError::bad_request("The Sec-Fetch-Site header is invalid."))?;
+        if site != "same-origin" && site != "none" {
+            return Err(ApiError::forbidden("Only same-origin theme resources are allowed."));
+        }
+    }
+    if headers.contains_key(header::RANGE) {
+        return Err(ApiError::new(
+            StatusCode::RANGE_NOT_SATISFIABLE,
+            "Theme resources do not support ranges.",
+        ));
+    }
+    Ok(auth)
+}
+
+async fn require_theme_reference(inner: &Inner, reference: &CustomThemeReference) -> Result<(), ApiError> {
+    let snapshot = load_saved_deck(inner).await?;
+    if referenced_themes(&snapshot.deck).iter().any(|used| *used == reference) {
+        Ok(())
+    } else {
+        Err(theme_resource_not_found())
+    }
+}
+
+/// Recheck device identity and deck ownership after resource I/O, before handing off bytes.
+async fn recheck_theme_resource(
+    inner: &Inner,
+    headers: &HeaderMap,
+    auth: &AuthDevice,
+    reference: &CustomThemeReference,
+) -> Result<(), ApiError> {
+    let again = inner.authenticate(headers).await?;
+    if again.hash != auth.hash {
+        return Err(ApiError::unauthorized("This device credential is no longer valid."));
+    }
+    require_theme_reference(inner, reference).await
+}
+
+fn descriptor_asset_row(descriptor: &[u8], key: &str) -> Result<ThemeAssetRow, ApiError> {
+    let value: serde_json::Value =
+        serde_json::from_slice(descriptor).map_err(|_| theme_resource_not_found())?;
+    let rows = value
+        .get("assets")
+        .and_then(serde_json::Value::as_array)
+        .ok_or_else(theme_resource_not_found)?;
+    let mut found = None;
+    for row in rows {
+        if row.get("key").and_then(serde_json::Value::as_str) != Some(key) {
+            continue;
+        }
+        if found.is_some() {
+            return Err(theme_resource_not_found());
+        }
+        let digest = row
+            .get("digest")
+            .and_then(serde_json::Value::as_str)
+            .filter(|digest| is_lower_hex64(digest))
+            .ok_or_else(theme_resource_not_found)?;
+        let bytes = row
+            .get("bytes")
+            .and_then(serde_json::Value::as_u64)
+            .and_then(|bytes| usize::try_from(bytes).ok())
+            .filter(|bytes| *bytes > 0 && *bytes <= MAX_THEME_RESOURCE_BYTES)
+            .ok_or_else(theme_resource_not_found)?;
+        let mime = match row.get("mime").and_then(serde_json::Value::as_str) {
+            Some("image/png") => "image/png",
+            Some("font/ttf") => "font/ttf",
+            Some("font/otf") => "font/otf",
+            _ => return Err(theme_resource_not_found()),
+        };
+        found = Some(ThemeAssetRow { digest: digest.to_string(), bytes, mime });
+    }
+    found.ok_or_else(theme_resource_not_found)
+}
+
+fn theme_resource_response(content_type: &'static str, bytes: Vec<u8>) -> Response {
+    let length = bytes.len();
+    let mut response = Response::new(Body::from(bytes));
+    response.headers_mut().insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static(content_type),
+    );
+    response.headers_mut().insert(
+        header::CONTENT_LENGTH,
+        HeaderValue::from_str(&length.to_string()).unwrap_or(HeaderValue::from_static("0")),
+    );
+    response.headers_mut().insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static("no-store"),
+    );
+    response
+}
+
+async fn theme_resource_method_not_allowed() -> Response {
+    ApiError::new(
+        StatusCode::METHOD_NOT_ALLOWED,
+        "Only GET is supported for theme resources.",
+    )
+    .into_response()
+}
+
+async fn theme_resource_descriptor(
+    State(inner): State<Arc<Inner>>,
+    headers: HeaderMap,
+    uri: Uri,
+) -> Result<Response, ApiError> {
+    let auth = authorize_theme_resource(inner.as_ref(), &headers).await?;
+    let (reference, descriptor_digest, _) = theme_resource_path(&uri, false)?;
+    require_theme_reference(inner.as_ref(), &reference).await?;
+    let store = inner.themes.as_deref().ok_or_else(theme_resource_not_found)?;
+    // shortcut: this bounds request preparation and the disk read, not the later HTTP body
+    // transfer; upgrade to a transfer-scoped lease if whole-delivery concurrency must be capped.
+    let _permit = inner
+        .resource_slots
+        .clone()
+        .try_acquire_owned()
+        .map_err(|_| ApiError::too_many_requests("Too many theme resource reads. Try again shortly."))?;
+    let bytes = store
+        .resource_descriptor(&reference, crate::theme_asset_prepare::VALIDATOR_VERSION, &descriptor_digest)
+        .await
+        .map_err(theme_resource_error)?;
+    if sha256_hex(&bytes) != descriptor_digest {
+        return Err(theme_resource_not_found());
+    }
+    recheck_theme_resource(inner.as_ref(), &headers, &auth, &reference).await?;
+    Ok(theme_resource_response("application/json; charset=utf-8", bytes))
+}
+
+async fn theme_resource_asset(
+    State(inner): State<Arc<Inner>>,
+    headers: HeaderMap,
+    uri: Uri,
+) -> Result<Response, ApiError> {
+    let auth = authorize_theme_resource(inner.as_ref(), &headers).await?;
+    let (reference, descriptor_digest, key) = theme_resource_path(&uri, true)?;
+    let key = key.ok_or_else(theme_resource_not_found)?;
+    require_theme_reference(inner.as_ref(), &reference).await?;
+    let store = inner.themes.as_deref().ok_or_else(theme_resource_not_found)?;
+    let _permit = inner
+        .resource_slots
+        .clone()
+        .try_acquire_owned()
+        .map_err(|_| ApiError::too_many_requests("Too many theme resource reads. Try again shortly."))?;
+    let descriptor = store
+        .resource_descriptor(&reference, crate::theme_asset_prepare::VALIDATOR_VERSION, &descriptor_digest)
+        .await
+        .map_err(theme_resource_error)?;
+    if sha256_hex(&descriptor) != descriptor_digest {
+        return Err(theme_resource_not_found());
+    }
+    let row = descriptor_asset_row(&descriptor, &key)?;
+    let bytes = store
+        .resource_asset(
+            &reference,
+            crate::theme_asset_prepare::VALIDATOR_VERSION,
+            &descriptor_digest,
+            &key,
+        )
+        .await
+        .map_err(theme_resource_error)?;
+    if bytes.len() != row.bytes || sha256_hex(&bytes) != row.digest {
+        return Err(theme_resource_not_found());
+    }
+    recheck_theme_resource(inner.as_ref(), &headers, &auth, &reference).await?;
+    Ok(theme_resource_response(row.mime, bytes))
+}
+
+
+#[cfg(test)]
+mod theme_resource_route_tests {
+    use super::*;
+    use crate::deck::{default_deck, DECK_FILE_NAME, DeckStore, Theme, TrashEntry, TrashLocation};
+    use crate::system::{CommandRunner, CommandSpec, RunOutput, SystemError, SystemState};
+    use crate::theme_asset_prepare::{PreparedThemeArchive, VALIDATOR_VERSION};
+    use crate::theme_store::{prepared_fixture, ThemeStore};
+    use std::future::Future;
+    use std::path::PathBuf;
+    use std::pin::Pin;
+    use std::sync::atomic::{AtomicU64, AtomicUsize};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpStream;
+
+    const HOST: &str = "deck.tailnet.ts.net";
+    const TEST_ORIGIN: &str = "https://deck.tailnet.ts.net";
+    const RAW: &[u8] = include_bytes!("../tests/fixtures/theme-assets/minimal.zip");
+    static NEXT_TEMP: AtomicU64 = AtomicU64::new(0);
+
+    struct TempDir(PathBuf);
+    impl TempDir {
+        fn new() -> Self {
+            let path = std::env::temp_dir().join(format!(
+                "deck-theme-resource-{}-{}",
+                std::process::id(),
+                NEXT_TEMP.fetch_add(1, Ordering::Relaxed)
+            ));
+            let _ = std::fs::remove_dir_all(&path);
+            std::fs::create_dir_all(&path).unwrap();
+            Self(path)
+        }
+    }
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    struct CountingRunner(AtomicUsize);
+    impl CommandRunner for CountingRunner {
+        fn run<'a>(
+            &'a self,
+            _spec: &'a CommandSpec,
+        ) -> Pin<Box<dyn Future<Output = Result<RunOutput, SystemError>> + Send + 'a>> {
+            self.0.fetch_add(1, Ordering::SeqCst);
+            Box::pin(async move {
+                Err(SystemError::Timeout { message: "unexpected command".into() })
+            })
+        }
+    }
+
+    struct NoAssets;
+    impl AssetProvider for NoAssets {
+        fn get(&self, _path: &str) -> Option<PublicAsset> {
+            None
+        }
+    }
+
+    struct ResourceEnv {
+        service: RunningService,
+        port: u16,
+        deck: Arc<DeckStore>,
+        prepared: Arc<PreparedThemeArchive>,
+        runner: Arc<CountingRunner>,
+        dir: TempDir,
+    }
+
+    async fn resource_env() -> ResourceEnv {
+        let dir = TempDir::new();
+        let prepared = Arc::new(prepared_fixture());
+        let themes = Arc::new(ThemeStore::new(dir.0.clone()));
+        themes
+            .install_prepared(Arc::new(RAW.to_vec()), prepared.clone())
+            .await
+            .unwrap();
+        let mut deck = default_deck();
+        deck.custom_theme = Some(prepared.descriptor.reference.clone());
+        deck.validate().unwrap();
+        let deck_store = Arc::new(DeckStore::new(dir.0.join(DECK_FILE_NAME)));
+        deck_store.save(0, deck, vec![]).await.unwrap();
+        let runner = Arc::new(CountingRunner(AtomicUsize::new(0)));
+        let system = Arc::new(SystemState::with_runner_and_timeouts(
+            runner.clone(),
+            crate::system::Timeouts::default(),
+        ));
+        let config = ServiceConfig {
+            origin: TEST_ORIGIN.into(),
+            mode: ConnectionMode::default(),
+            port: 0,
+            deck: deck_store.clone(),
+            actions: Arc::new(ActionDispatcher::new(
+                Arc::new(ObsState::new()),
+                system,
+                Arc::new(PluginRegistry::default()),
+            )),
+            assets: Arc::new(NoAssets),
+            clock: Arc::new(SystemClock),
+            limits: Limits::default(),
+            themes: Some(themes),
+        };
+        let service = start(config).await.unwrap();
+        ResourceEnv {
+            port: service.port(),
+            service,
+            deck: deck_store,
+            prepared,
+            runner,
+            dir,
+        }
+    }
+
+    async fn http(
+        port: u16,
+        method: &str,
+        path: &str,
+        cookie: Option<&str>,
+        body: Option<&str>,
+        extra: &[(&str, &str)],
+    ) -> (u16, Vec<(String, String)>, Vec<u8>) {
+        let mut request = format!(
+            "{method} {path} HTTP/1.1\r\nHost: {HOST}\r\nOrigin: {TEST_ORIGIN}\r\nConnection: close\r\n"
+        );
+        if let Some(cookie) = cookie {
+            request.push_str(&format!("Cookie: {COOKIE_NAME}={cookie}\r\n"));
+        }
+        for (name, value) in extra {
+            request.push_str(&format!("{name}: {value}\r\n"));
+        }
+        if let Some(body) = body {
+            request.push_str("Content-Type: application/json\r\n");
+            request.push_str(&format!("Content-Length: {}\r\n", body.len()));
+        }
+        request.push_str("\r\n");
+        if let Some(body) = body {
+            request.push_str(body);
+        }
+        let mut stream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+        stream.write_all(request.as_bytes()).await.unwrap();
+        let mut response = Vec::new();
+        tokio::time::timeout(Duration::from_secs(5), stream.read_to_end(&mut response))
+            .await
+            .expect("response timeout")
+            .unwrap();
+        let split = response.windows(4).position(|window| window == b"\r\n\r\n").unwrap();
+        let head = std::str::from_utf8(&response[..split]).unwrap();
+        let mut lines = head.split("\r\n");
+        let status = lines.next().unwrap().split_whitespace().nth(1).unwrap().parse().unwrap();
+        let headers: Vec<(String, String)> = lines
+            .filter_map(|line| line.split_once(": ").map(|(n, v)| (n.to_ascii_lowercase(), v.to_string())))
+            .collect();
+        let mut body = response[split + 4..].to_vec();
+        if headers.iter().any(|(name, value)| name == "transfer-encoding" && value.contains("chunked")) {
+            let mut decoded = Vec::new();
+            let mut data = body.as_slice();
+            loop {
+                let Some(end) = data.windows(2).position(|window| window == b"\r\n") else { break };
+                let size = usize::from_str_radix(std::str::from_utf8(&data[..end]).unwrap().split(';').next().unwrap(), 16).unwrap();
+                data = &data[end + 2..];
+                if size == 0 { break; }
+                decoded.extend_from_slice(&data[..size]);
+                data = &data[size + 2..];
+            }
+            body = decoded;
+        }
+        (status, headers, body)
+    }
+
+    fn header<'a>(headers: &'a [(String, String)], name: &str) -> Option<&'a str> {
+        headers.iter().find(|(key, _)| key == name).map(|(_, value)| value.as_str())
+    }
+
+    async fn pair(env: &ResourceEnv, name: &str) -> (String, String) {
+        let invitation = env.service.create_invitation().await.unwrap();
+        let body = json!({"invitation": invitation.invitation, "name": name}).to_string();
+        let (status, headers, body) = http(env.port, "POST", "/api/v1/pair", None, Some(&body), &[]).await;
+        assert_eq!(status, 200, "pair failed: {}", String::from_utf8_lossy(&body));
+        let request_id = serde_json::from_slice::<serde_json::Value>(&body).unwrap()["requestId"]
+            .as_str().unwrap().to_string();
+        let set_cookie = header(&headers, "set-cookie").unwrap();
+        let token = set_cookie.split(';').next().unwrap().split_once('=').unwrap().1.to_string();
+        (request_id, token)
+    }
+
+    async fn approved(env: &ResourceEnv, name: &str) -> (String, String) {
+        let (request_id, token) = pair(env, name).await;
+        env.service.approve_device(&request_id).await.unwrap();
+        (request_id, token)
+    }
+
+    fn prefix(prepared: &PreparedThemeArchive) -> String {
+        let reference = &prepared.descriptor.reference;
+        format!(
+            "/api/v1/theme-resources/{}/{}/{}/{}/{}",
+            reference.id, reference.version, reference.digest, VALIDATOR_VERSION, prepared.descriptor_digest
+        )
+    }
+
+    fn descriptor_path(prepared: &PreparedThemeArchive) -> String {
+        format!("{}/descriptor", prefix(prepared))
+    }
+
+    fn asset_path(prepared: &PreparedThemeArchive, key: &str) -> String {
+        format!("{}/assets/{key}", prefix(prepared))
+    }
+
+    #[tokio::test]
+    async fn resource_routes_require_an_approved_device_and_serve_verified_bytes() {
+        let env = resource_env().await;
+        let prepared = env.prepared.clone();
+        let path = descriptor_path(&prepared);
+
+        let (status, _, _) = http(env.port, "GET", &path, None, None, &[]).await;
+        assert_eq!(status, 401, "anonymous resource read");
+        let (request_id, pending) = pair(&env, "Pending").await;
+        let (status, _, _) = http(env.port, "GET", &path, Some(&pending), None, &[]).await;
+        assert_eq!(status, 403, "pending device resource read");
+        env.service.approve_device(&request_id).await.unwrap();
+        let cookie = pending;
+        for extra in [vec![("Origin", "https://evil.example")], vec![("Sec-Fetch-Site", "cross-site")]] {
+            let (status, _, _) = http(env.port, "GET", &path, Some(&cookie), None, &extra).await;
+            assert_eq!(status, 403, "cross-site resource read");
+        }
+
+        let (status, headers, body) = http(env.port, "GET", &path, Some(&cookie), None, &[]).await;
+        assert_eq!(status, 200, "descriptor: {}", String::from_utf8_lossy(&body));
+        assert_eq!(header(&headers, "content-type"), Some("application/json; charset=utf-8"));
+        assert_eq!(header(&headers, "cache-control"), Some("no-store"));
+        assert_eq!(header(&headers, "x-content-type-options"), Some("nosniff"));
+        assert_eq!(header(&headers, "referrer-policy"), Some("no-referrer"));
+        assert_eq!(header(&headers, "cross-origin-resource-policy"), Some("same-origin"));
+        assert_eq!(header(&headers, "vary"), Some("Cookie"));
+        assert_eq!(header(&headers, "content-length"), Some(body.len().to_string().as_str()));
+        assert_eq!(body, prepared.descriptor_bytes);
+        assert_eq!(sha256_hex(&body), prepared.descriptor_digest);
+
+        let row = &prepared.descriptor.assets[0];
+        let asset = asset_path(&prepared, &row.key);
+        let (status, headers, body) = http(env.port, "GET", &asset, Some(&cookie), None, &[]).await;
+        assert_eq!(status, 200);
+        assert_eq!(header(&headers, "content-type"), Some(row.mime));
+        assert_eq!(header(&headers, "cache-control"), Some("no-store"));
+        assert_eq!(header(&headers, "content-length"), Some(body.len().to_string().as_str()));
+        assert_eq!(body, prepared.assets[0].bytes);
+        assert_eq!(sha256_hex(&body), row.digest);
+        assert_ne!(body, RAW);
+        assert!(!body.windows(4).any(|window| window == b"PK\x03\x04"));
+
+        let (status, _, _) = http(env.port, "HEAD", &path, Some(&cookie), None, &[]).await;
+        assert_eq!(status, 405, "HEAD must be rejected explicitly");
+        let (status, _, _) = http(env.port, "GET", &path, Some(&cookie), None, &[("Range", "bytes=0-1")]).await;
+        assert_eq!(status, 416, "ranges are not supported");
+        assert_eq!(env.runner.0.load(Ordering::SeqCst), 0, "no action may be dispatched");
+    }
+
+    #[tokio::test]
+    async fn resource_routes_hide_unreferenced_missing_stale_and_traversal_tokens() {
+        let env = resource_env().await;
+        let prepared = env.prepared.clone();
+        let reference = prepared.descriptor.reference.clone();
+        let (_, cookie) = approved(&env, "Reader").await;
+        let wrong_digest = "0".repeat(64);
+
+        let wrong_reference = format!(
+            "/api/v1/theme-resources/{}/{}/{}/{}/{}/descriptor",
+            reference.id, reference.version, wrong_digest, VALIDATOR_VERSION, prepared.descriptor_digest
+        );
+        let (status, _, _) = http(env.port, "GET", &wrong_reference, Some(&cookie), None, &[]).await;
+        assert_eq!(status, 404);
+        let stale_validator = descriptor_path(&prepared).replace(VALIDATOR_VERSION, "theme-assets-0");
+        let (status, _, _) = http(env.port, "GET", &stale_validator, Some(&cookie), None, &[]).await;
+        assert_eq!(status, 404);
+        let wrong_descriptor = descriptor_path(&prepared).replace(&prepared.descriptor_digest, &wrong_digest);
+        let (status, _, _) = http(env.port, "GET", &wrong_descriptor, Some(&cookie), None, &[]).await;
+        assert_eq!(status, 404);
+        for path in [
+            asset_path(&prepared, "a99"),
+            asset_path(&prepared, "a0%2F..%2F..%2Fraw"),
+            format!("{}/assets/../../raw", prefix(&prepared)),
+            format!("{}?token=x", descriptor_path(&prepared)),
+        ] {
+            let (status, _, _) = http(env.port, "GET", &path, Some(&cookie), None, &[]).await;
+            assert_eq!(status, 404, "invalid asset token {path}");
+        }
+
+        let mut section_deck = default_deck();
+        section_deck.pages[0].sections[0].theme = Some(Theme::Dark);
+        section_deck.pages[0].sections[0].custom_theme = Some(reference.clone());
+        section_deck.validate().unwrap();
+        let revision = env.deck.save(1, section_deck, vec![]).await.unwrap().revision;
+        let (status, _, body) = http(env.port, "GET", &descriptor_path(&prepared), Some(&cookie), None, &[]).await;
+        assert_eq!(status, 200, "section custom theme is referenced: {}", String::from_utf8_lossy(&body));
+
+        let deck = default_deck();
+        let mut trashed = deck.pages[0].sections[0].clone();
+        trashed.id = "trashed-theme-section".into();
+        trashed.theme = Some(Theme::Dark);
+        trashed.custom_theme = Some(reference.clone());
+        let trash = vec![TrashEntry::Section {
+            id: "trashed-theme-section".into(),
+            deleted_at: 1,
+            section: trashed,
+            location: TrashLocation {
+                page_id: deck.pages[0].id.clone(),
+                page_name: deck.pages[0].name.clone(),
+                section_id: None,
+                section_name: None,
+                index: 0,
+            },
+        }];
+        let revision = env.deck.save(revision, deck, trash).await.unwrap().revision;
+        let (status, _, _) = http(env.port, "GET", &descriptor_path(&prepared), Some(&cookie), None, &[]).await;
+        assert_eq!(status, 404, "Trash-only references never grant access");
+
+        let mut deck = default_deck();
+        deck.custom_theme = Some(reference.clone());
+        deck.validate().unwrap();
+        env.deck.save(revision, deck, vec![]).await.unwrap();
+
+        let row = &prepared.descriptor.assets[0];
+        let path = env
+            .dir
+            .0
+            .join("theme-assets/prepared")
+            .join(&reference.digest)
+            .join(format!("{VALIDATOR_VERSION}.{}", prepared.descriptor_digest))
+            .join(&row.digest);
+        assert!(path.is_file());
+        std::fs::remove_file(path).unwrap();
+        let (status, _, body) = http(env.port, "GET", &asset_path(&prepared, &row.key), Some(&cookie), None, &[]).await;
+        assert_eq!(status, 404, "missing prepared asset must not fall back to original bytes");
+        assert_ne!(body, RAW);
+        assert_eq!(env.runner.0.load(Ordering::SeqCst), 0);
+    }
+
+    #[tokio::test]
+    async fn resource_routes_deny_after_revoke_and_stop() {
+        let env = resource_env().await;
+        let prepared = env.prepared.clone();
+        let path = descriptor_path(&prepared);
+        let (request_id, cookie) = approved(&env, "Revoked").await;
+        let (status, _, _) = http(env.port, "GET", &path, Some(&cookie), None, &[]).await;
+        assert_eq!(status, 200);
+        env.service.revoke_device(&request_id).await.unwrap();
+        let (status, _, _) = http(env.port, "GET", &path, Some(&cookie), None, &[]).await;
+        assert!(matches!(status, 401 | 403), "revoked device status {status}");
+
+        let (_, cookie) = approved(&env, "Stopped").await;
+        let (status, _, _) = http(env.port, "GET", &path, Some(&cookie), None, &[]).await;
+        assert_eq!(status, 200);
+        env.service.stop().await;
+        assert!(
+            TcpStream::connect(("127.0.0.1", env.port)).await.is_err(),
+            "stopped service must refuse connections"
+        );
     }
 }
 

@@ -206,6 +206,15 @@ focused tests cover identities, expiry, stale completion, cancellation, explicit
 The inbox has no registered commands, picker or AppState integration yet; full native
 picker-to-preparation and three-OS verification remain outstanding.
 
+Authenticated phone resource GET routes now serve exact prepared descriptors and normalized
+assets only to approved devices whose current saved deck references that exact package. Device
+approval and deck ownership are rechecked after disk reads; section references count, Trash does
+not. Responses are same-origin, non-cacheable and MIME-restricted. Loopback HTTP tests cover
+pairing/approval, cross-site rejection, exact bytes, stale or unreferenced resources, missing
+assets, revoke and stop. Two request-preparation slots do not cap total transfer memory, and bytes
+already handed off cannot be recalled. Snapshot hints, frontend fetching/rendering integration and
+real-phone evidence remain outstanding; the routes do not activate schema-3 installation.
+
 Next integration keeps original ZIPs in native storage and serves separate normalized resources;
 it must not enlarge base64 catalog entries or send fonts/images in deck/socket snapshots.
 Original whole-ZIP identity remains distinct from normalized resource hashes. Resource serving
