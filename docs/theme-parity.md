@@ -198,6 +198,14 @@ The existing `theme_list` wire contract remains unchanged. Frontend summary/reso
 authenticated phone-route integration are still in progress; these commands alone do not enable
 schema-3 installation or demonstrate native-WebView behavior.
 
+The dormant `theme_asset_review.rs` inbox captures one bounded archive and prepared result behind
+an expiring 128-bit review ID. Preview reads require that live ID and descriptor hint; explicit
+Install uses the captured bytes and never applies a deck. Preparation cancellation clears only
+its own slot, and accepted installs finish in an owned task with failure/expiry cleanup. Thirteen
+focused tests cover identities, expiry, stale completion, cancellation, explicit install and retry.
+The inbox has no registered commands, picker or AppState integration yet; full native
+picker-to-preparation and three-OS verification remain outstanding.
+
 Next integration keeps original ZIPs in native storage and serves separate normalized resources;
 it must not enlarge base64 catalog entries or send fonts/images in deck/socket snapshots.
 Original whole-ZIP identity remains distinct from normalized resource hashes. Resource serving

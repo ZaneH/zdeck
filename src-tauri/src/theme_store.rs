@@ -37,6 +37,7 @@ use crate::theme_asset_catalog::{
     Availability, CatalogEntry, CatalogImport, CatalogSummary, IndexFormat, ThemeAssetCatalog,
     ThemeAssetCatalogError,
 };
+use crate::theme_asset_prepare::PreparedThemeArchive;
 use crate::theme_asset_store::RawKind;
 
 /// Read-only schema-1 input; never written after the first migration.
@@ -235,6 +236,34 @@ impl ThemeStore {
             if committed { let _ = changed.send(()); }
             Ok(installed)
         }).await
+    }
+
+    /// Register one already-prepared schema-3 archive after an explicit review install.
+    ///
+    /// The caller has bounded and captured the exact reviewed bytes; this only re-checks that the
+    /// original digest still matches the prepared reference, then delegates to the catalog engine
+    /// under its mutation lock and wakes catalog watchers after a commit. No raw source is
+    /// returned. Shared `Arc`s avoid copying the up-to-32 MiB prepared payload.
+    pub(crate) async fn install_prepared(
+        &self,
+        raw: Arc<Vec<u8>>,
+        prepared: Arc<PreparedThemeArchive>,
+    ) -> Result<CatalogEntry, ThemeStoreError> {
+        if raw.is_empty()
+            || raw.len() > crate::theme_asset_prepare::MAX_ARCHIVE_BYTES
+            || digest(&raw) != prepared.descriptor.reference.digest
+        {
+            return Err(ThemeStoreError::invalid_package("The reviewed theme archive does not match its reference."));
+        }
+        self.migrate().await?;
+        let engine = self.engine.clone();
+        let changed = self.changed.clone();
+        blocking(move || {
+            let entry = engine.install(&raw, &prepared)?;
+            let _ = changed.send(());
+            Ok(entry)
+        })
+        .await
     }
 
     /// Bounded list metadata for the future frontend DTO transition. The legacy
@@ -674,6 +703,13 @@ fn decode_install_source(
     }
 }
 
+/// Test-only prepared archive built from the committed fixture ZIP. Never a production bypass:
+/// review tests use this instead of running the asset worker binary through `current_exe`.
+#[cfg(test)]
+pub(crate) fn prepared_fixture() -> PreparedThemeArchive {
+    tests::prepared_from(tests::PREPARED_FIXTURE)
+}
+
 #[cfg(test)]
 pub(crate) mod test_support {
     use serde_json::Value;
@@ -812,7 +848,7 @@ mod tests {
     use zdeck_plugin_host::theme_asset_archive::{inspect_asset_theme_archive, AssetKind};
 
     const FIXTURE: &[u8] = include_bytes!("../../tests/fixtures/theme-packages/midnight-maze.json");
-    const PREPARED_FIXTURE: &[u8] = include_bytes!("../tests/fixtures/theme-assets/minimal.zip");
+    pub(super) const PREPARED_FIXTURE: &[u8] = include_bytes!("../tests/fixtures/theme-assets/minimal.zip");
 
     static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
@@ -896,7 +932,7 @@ mod tests {
     }
 
     /// Test-only prepared result; the fixture asset is already a normalized 2x2 PNG.
-    fn prepared_from(original: &[u8]) -> PreparedThemeArchive {
+    pub(super) fn prepared_from(original: &[u8]) -> PreparedThemeArchive {
         let inspected = inspect_asset_theme_archive(original).expect("fixture archive");
         let mut keys: HashMap<String, String> = HashMap::new();
         let mut rows = Vec::new();
