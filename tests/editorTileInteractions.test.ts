@@ -159,7 +159,7 @@ describe("Editor tile interactions", () => {
     }));
     const tile = ControlTile({ control, variant: "editor", volume: 50, order: { index: 1, total: 6, move } });
     const key = event({ key: "ArrowDown", altKey: true, ctrlKey: false, metaKey: false,
-      currentTarget: { parentElement: { querySelectorAll: () => tiles } } });
+      currentTarget: { dataset: {}, parentElement: { querySelectorAll: () => tiles } } });
     tile.props.onKeyDownCapture(key);
     expect(move).toHaveBeenCalledWith(control.id, 3);
     expect(key.preventDefault).toHaveBeenCalledOnce();
@@ -169,7 +169,7 @@ describe("Editor tile interactions", () => {
   it("keeps horizontal arrows as single-slot moves and clamps at the edge", () => {
     const move = vi.fn();
     const tile = ControlTile({ control, variant: "editor", volume: 50, order: { index: 0, total: 3, move } });
-    const currentTarget = { parentElement: null };
+    const currentTarget = { dataset: {}, parentElement: null };
     tile.props.onKeyDownCapture(event({ key: "ArrowRight", altKey: true, currentTarget }));
     expect(move).toHaveBeenLastCalledWith(control.id, 1);
     tile.props.onKeyDownCapture(event({ key: "ArrowLeft", altKey: true, currentTarget }));
@@ -198,7 +198,7 @@ describe("Editor tile interactions", () => {
     const disabled = ControlTile({ control, variant: "editor", volume: 50, disabled: true, onPrimary: select,
       order: { index: 0, total: 2, move } });
     disabled.props.onClickCapture(event());
-    disabled.props.onKeyDownCapture(event({ key: "ArrowDown", altKey: true }));
+    disabled.props.onKeyDownCapture(event({ key: "ArrowDown", altKey: true, currentTarget: { dataset: {} } }));
     expect(select).not.toHaveBeenCalled();
     expect(move).not.toHaveBeenCalled();
   });

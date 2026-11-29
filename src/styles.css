@@ -15,7 +15,7 @@
   --accent: #4cc9f0;
 }
 :root, [data-theme="dark"], [data-appearance="dark"],
-[data-editor-palette][data-trusted-theme="dark"] :is(dialog, [role="alert"], [role="status"], .theme-recovery, .workspace-feedback, .footer-popup, .footer-mode .setting-tooltip, .update-banner) {
+[data-editor-palette][data-trusted-theme="dark"] :is(dialog, [role="alert"], [role="status"]:not(.update-banner), .theme-recovery, .workspace-feedback, .footer-popup, .footer-mode .setting-tooltip) {
   --bg: #18191b;
   --bg-soft: #1c1e21;
   --surface: #212326;
@@ -62,7 +62,7 @@
   color-scheme: dark;
 }
 [data-theme="light"], [data-appearance="light"],
-[data-editor-palette][data-trusted-theme="light"] :is(dialog, [role="alert"], [role="status"], .theme-recovery, .workspace-feedback, .footer-popup, .footer-mode .setting-tooltip, .update-banner) {
+[data-editor-palette][data-trusted-theme="light"] :is(dialog, [role="alert"], [role="status"]:not(.update-banner), .theme-recovery, .workspace-feedback, .footer-popup, .footer-mode .setting-tooltip) {
   --bg: #f4f5f6;
   --bg-soft: #ebeef0;
   --surface: #ffffff;
@@ -106,7 +106,7 @@
   color-scheme: light;
 }
 [data-theme="glass"], [data-appearance="glass"],
-[data-editor-palette][data-trusted-theme="glass"] :is(dialog, [role="alert"], [role="status"], .theme-recovery, .workspace-feedback, .footer-popup, .footer-mode .setting-tooltip, .update-banner) {
+[data-editor-palette][data-trusted-theme="glass"] :is(dialog, [role="alert"], [role="status"]:not(.update-banner), .theme-recovery, .workspace-feedback, .footer-popup, .footer-mode .setting-tooltip) {
   --bg: #15171b;
   --bg-soft: #1c1f24;
   --surface: #25282e;
@@ -161,7 +161,7 @@
 /* Wasteland Terminal: olive-black instrument panels, pale phosphor text and static
    scanlines painted into surfaces, never over text. */
 [data-theme="terminal"], [data-appearance="terminal"],
-[data-editor-palette][data-trusted-theme="terminal"] :is(dialog, [role="alert"], [role="status"], .theme-recovery, .workspace-feedback, .footer-popup, .footer-mode .setting-tooltip, .update-banner) {
+[data-editor-palette][data-trusted-theme="terminal"] :is(dialog, [role="alert"], [role="status"]:not(.update-banner), .theme-recovery, .workspace-feedback, .footer-popup, .footer-mode .setting-tooltip) {
   --bg: #0b0f08;
   --bg-soft: #10160d;
   --surface: #141b10;
@@ -212,7 +212,7 @@
 }
 /* Classic Macintosh: paper, ink and static one-bit desktop stipple. */
 [data-theme="macintosh"], [data-appearance="macintosh"],
-[data-editor-palette][data-trusted-theme="macintosh"] :is(dialog, [role="alert"], [role="status"], .theme-recovery, .workspace-feedback, .footer-popup, .footer-mode .setting-tooltip, .update-banner) {
+[data-editor-palette][data-trusted-theme="macintosh"] :is(dialog, [role="alert"], [role="status"]:not(.update-banner), .theme-recovery, .workspace-feedback, .footer-popup, .footer-mode .setting-tooltip) {
   --bg: #ffffff;
   --bg-soft: #eeeeee;
   --surface: #ffffff;
@@ -278,7 +278,7 @@ code { font-family: var(--mono); font-size: .9em; overflow-wrap: anywhere; }
 /* Editor ambient palette: recompute color at the shell so it does not stay at the trusted body value. */
 .app-shell[data-editor-palette] { background-color: var(--bg); color: var(--text); }
 /* Trusted messages inside that palette keep base text/paint; class rules still win for error tone. */
-:where(.app-shell[data-editor-palette]) :where(dialog, [role="alert"], [role="status"], .theme-recovery, .workspace-feedback, .footer-popup, .footer-mode .setting-tooltip, .update-banner) {
+:where(.app-shell[data-editor-palette]) :where(dialog, [role="alert"], [role="status"]:not(.update-banner), .theme-recovery, .workspace-feedback, .footer-popup, .footer-mode .setting-tooltip) {
   background-color: var(--bg);
   color: var(--text);
 }
@@ -400,6 +400,7 @@ body:has(.deck-section.is-dragging), body:has(.deck-section.is-dragging) * { cur
 .control-tile:has(button.tile-primary:enabled:active), .control-tile:has(.toggle-button:enabled:active), .control-tile.is-pressed, .setup-demo-key:active, .setup-demo-key.is-down { transform: translateY(var(--tile-press-lift)); box-shadow: var(--tile-press-shadow); transition-duration: 0s; }
 .tile-primary { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 10px; width: 100%; min-width: 0; min-height: 0; padding: 12px 8px; border: 0; border-radius: 6px; background: transparent; text-align: center; }
 .tile-primary:focus-visible { outline-offset: -4px; }
+.control-tile:is(.is-selected, [data-pointer-focus]) > .tile-primary:focus-visible { outline: none; }
 .tile-icon { color: var(--text-muted); }
 .tile-label { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; max-width: 100%; font-size: 13px; font-weight: 500; line-height: 1.35; overflow-wrap: anywhere; -webkit-user-select: none; user-select: none; }
 .control-tile { grid-column: span min(var(--column-span, 1), var(--grid-columns, 4)); grid-row: span var(--row-span, 1); }
@@ -743,8 +744,9 @@ details[open] > .disclosure::before { transform: rotate(45deg); }
 .storage-details > p, .preview-scope > p { margin-top: 12px; }
 .segmented { display: flex; width: fit-content; gap: 4px; }
 .segmented .button[aria-pressed="true"], .segmented .button[aria-selected="true"] { background: var(--surface-3); border-color: var(--border-strong); }
-.update-banner { position: fixed; z-index: 50; bottom: max(18px, env(safe-area-inset-bottom)); left: 50%; display: flex; align-items: center; gap: 16px; max-width: calc(100% - 24px); padding: 10px 12px 10px 16px; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--surface); box-shadow: 0 8px 32px #0004; font-size: 12px; transform: translateX(-50%); }
+.update-banner { position: fixed; z-index: 50; bottom: max(18px, env(safe-area-inset-bottom)); left: 50%; display: flex; align-items: center; gap: 16px; width: min(480px, calc(100% - 24px)); padding: 10px 12px 10px 16px; color: var(--text); border: 1px solid var(--border-strong); border-radius: 6px; background: var(--surface); box-shadow: 0 8px 32px #0004; font-size: 12px; transform: translateX(-50%); }
 
+.update-banner > span { flex: 1; min-width: 0; }
 .update-banner > .button { flex-shrink: 0; padding: 6px 12px; }
 
 .phone-preview, .phone-device { display: contents; }
@@ -1080,7 +1082,7 @@ details[open] > .disclosure::before { transform: rotate(45deg); }
 :is(.deck-section, .phone-section)[data-appearance="glass"] .control-tile[data-slider-axis="vertical"] .tile-volume input:focus-visible { outline: none; }
 :is(.deck-section, .phone-section)[data-appearance="glass"] .control-tile[data-slider-axis="vertical"] .tile-primary:focus-visible { outline: none; }
 :is(.deck-section, .phone-section)[data-appearance="glass"] .control-tile[data-slider-axis="vertical"]:has(input:focus-visible),
-:is(.deck-section, .phone-section)[data-appearance="glass"] .control-tile[data-slider-axis="vertical"]:has(.tile-primary:focus-visible) { outline: 2px solid var(--focus); outline-offset: 3px; }
+:is(.deck-section, .phone-section)[data-appearance="glass"] .control-tile[data-slider-axis="vertical"]:not([data-pointer-focus]):has(.tile-primary:focus-visible) { outline: 2px solid var(--focus); outline-offset: 3px; }
 :is(.deck-section, .phone-section)[data-appearance="glass"] .control-tile[data-slider-axis="vertical"] .tile-volume input:disabled { cursor: not-allowed; }
 :is(.deck-section, .phone-section)[data-appearance="glass"] .control-tile[data-slider-axis="vertical"] .tile-volume input::-webkit-slider-runnable-track { height: 100%; background: transparent; box-shadow: none; }
 :is(.deck-section, .phone-section)[data-appearance="glass"] .control-tile[data-slider-axis="vertical"] .tile-volume input::-moz-range-track { height: 100%; background: transparent; box-shadow: none; }

@@ -143,6 +143,7 @@ export function ControlTile({
         event.preventDefault();
         event.stopPropagation();
         event.currentTarget.querySelector<HTMLButtonElement>(".tile-primary")?.focus();
+        event.currentTarget.dataset.pointerFocus = "";
         suppressClick.current = false;
         drag.current = { x: event.clientX, y: event.clientY, active: false };
         event.currentTarget.setPointerCapture(event.pointerId);
@@ -179,7 +180,9 @@ export function ControlTile({
       }}
       onPointerCancel={clearDrag}
       onLostPointerCapture={(event) => { if (event.target === event.currentTarget) clearDrag(); }}
+      onBlurCapture={(event) => { delete event.currentTarget.dataset.pointerFocus; }}
       onKeyDownCapture={(event) => {
+        delete event.currentTarget.dataset.pointerFocus;
         if (event.key === "Escape") clearDrag();
         if (!order || disabled || !event.altKey || event.ctrlKey || event.metaKey) return;
         if (!["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.key)) return;

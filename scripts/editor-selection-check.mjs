@@ -68,5 +68,56 @@ try {
   await tiles.first().waitFor();
   assert.equal(await dock.isVisible(), true, "Expanded preference survives reload");
   assert.equal(await tiles.nth(0).getAttribute("aria-label"), "Select Edited selection", "Edited control and reorder survive reload");
-  console.log("Editor selection checks passed: ordinary and isolated tiles, inspector edit, keyboard, drag, and blank deselection.");
+
+  await page.getByRole("button", { name: "Manage pages" }).click();
+  await page.locator(".page-select").filter({ hasText: "Media" }).click();
+  const volume = frame.locator('.control-tile[data-action="volume"]');
+  const primary = volume.locator('.tile-primary');
+  await volume.locator('.tile-label').click({ clickCount: 2 });
+  assert.equal(await primary.getAttribute('aria-pressed'), 'true');
+  assert.deepEqual(await primary.evaluate(el => ({ selection: el.ownerDocument.getSelection()?.toString(), outline: getComputedStyle(el).outlineStyle })), { selection: '', outline: 'none' }, 'Pointer label selection has no text selection or inset ring');
+  assert.notEqual(await volume.evaluate(el => getComputedStyle(el).outlineStyle), 'none', 'Selected tile has an outer ring');
+  await primary.press('Enter');
+  assert.equal(await primary.getAttribute('aria-pressed'), 'true', 'Keyboard selection remains available');
+  assert.notEqual(await volume.evaluate(el => getComputedStyle(el).outlineStyle), 'none', 'Keyboard selection remains visible');
+  await dock.locator('.presentation-picker summary').click();
+  await dock.getByRole('button', { name: 'Dial', exact: true }).click();
+  await volume.locator('.tile-label').click({ clickCount: 2 });
+  assert.equal(await volume.getAttribute('data-presentation'), 'dial');
+  assert.deepEqual(await primary.evaluate(el => ({ selection: el.ownerDocument.getSelection()?.toString(), outline: getComputedStyle(el).outlineStyle })), { selection: '', outline: 'none' }, 'Dial label has no text selection or inset ring');
+  await tiles.nth(1).click();
+  await primary.focus();
+  await primary.press('Shift');
+  assert.notEqual(await primary.evaluate(el => getComputedStyle(el).outlineStyle), 'none', 'Keyboard focus on an unselected tile is visible');
+  await primary.press('Enter');
+  assert.equal(await primary.getAttribute('aria-pressed'), 'true', 'Keyboard selects the dial');
+  await tiles.nth(1).click();
+  assert.equal(await tiles.nth(1).evaluate(el => getComputedStyle(el).outlineStyle), 'none', 'Selected action has no inset ring');
+
+  await page.evaluate(() => window.dispatchEvent(new Event('deck:update-ready')));
+  const banner = page.locator('.update-banner');
+  await banner.waitFor();
+  await banner.locator('span').evaluate(el => { el.textContent = 'A new version is ready to reload and install.'; });
+  for (const width of [1440, 320]) {
+    await page.setViewportSize({ width, height: 1000 });
+    const metrics = await banner.evaluate(el => {
+      const rect = el.getBoundingClientRect(), button = el.querySelector('button').getBoundingClientRect();
+      const style = getComputedStyle(el), shell = getComputedStyle(el.closest('.app-shell'));
+      return { left: rect.left, right: rect.right, buttonLeft: button.left, buttonRight: button.right, background: style.backgroundColor, surface: shell.getPropertyValue('--surface').trim(), color: style.color, text: shell.getPropertyValue('--text').trim() };
+    });
+    assert(metrics.left >= 0 && metrics.right <= width && metrics.buttonLeft >= metrics.left && metrics.buttonRight <= metrics.right, 'Update banner and button fit viewport');
+    assert(await banner.locator('span').evaluate(el => el.getBoundingClientRect().right <= el.nextElementSibling.getBoundingClientRect().left), 'Long message does not overlap reload');
+    assert.equal(metrics.background, await page.evaluate(color => { const el = document.createElement('div'); el.style.color = color; document.body.append(el); const result = getComputedStyle(el).color; el.remove(); return result; }, metrics.surface), 'Update banner uses editor surface');
+    assert.equal(metrics.color, await page.evaluate(color => { const el = document.createElement('div'); el.style.color = color; document.body.append(el); const result = getComputedStyle(el).color; el.remove(); return result; }, metrics.text), 'Update banner uses editor text');
+  }
+  const isolation = await page.evaluate(() => {
+    const shell = document.querySelector('.app-shell');
+    shell.style.setProperty('--surface', 'rgb(255, 0, 255)');
+    const alert = document.createElement('div'); alert.setAttribute('role', 'alert'); shell.append(alert);
+    const result = { banner: getComputedStyle(document.querySelector('.update-banner')).backgroundColor, alertSurface: getComputedStyle(alert).getPropertyValue('--surface').trim() };
+    alert.remove(); shell.style.removeProperty('--surface'); return result;
+  });
+  assert.equal(isolation.banner, 'rgb(255, 0, 255)', 'Banner follows editor palette');
+  assert.notEqual(isolation.alertSurface, 'rgb(255, 0, 255)', 'Alert retains trusted palette');
+  console.log("Editor selection checks passed: isolated selection, keyboard, drag, and themed update banner at desktop and mobile widths.");
 } finally { await browser.close(); }
