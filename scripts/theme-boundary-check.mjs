@@ -178,7 +178,7 @@ async function checkControls(base) {
         covered: !node.contains(document.elementFromPoint(box.x + 10, box.y + 10)) };
     });
     assert.deepEqual(host, { radius: "12px", background: "rgb(18, 52, 86)", covered: false });
-    assert.equal(await page.getByTestId("theme-frame-dark").getAttribute("sandbox"), "allow-same-origin");
+    assert.equal(await page.getByTestId("theme-frame-dark").getAttribute("sandbox"), "allow-same-origin allow-scripts");
     assert((await page.getByTestId("theme-frame-dark").getAttribute("data-csp-blocked")).includes("example.invalid"));
     assert.equal(routeHits, 0, "Hostile resource requests must fail CSP before network interception");
     const suppliedUrl = new URL("iframe.html", base);

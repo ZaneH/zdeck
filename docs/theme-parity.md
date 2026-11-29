@@ -58,7 +58,7 @@ built-ins too. Screenshots cannot prove accessibility or native support.
 ## Boundary decision — still experimental
 
 `IsolatedThemeSurface` is now a reusable, theme-name-independent frame component. It accepts
-prepared stylesheet text and trusted React children, keeps fixed script-disabled HTML/CSP,
+prepared stylesheet text and trusted React children, keeps fixed HTML and a script-blocking CSP,
 retains identical stylesheet nodes across callback rerenders, and measures intrinsic content in
 both directions. Oversized content scrolls at a 16,384 px host-height ceiling. Repeated two-size
 viewport feedback freezes autosizing until content/font/width changes; this is not a complete
@@ -383,3 +383,5 @@ full CSS security or rendering-performance verification; no imported stylesheet 
 Do not mark this work complete while a built-in requires private CSS/geometry or third-party
 styles/assets bypass validation. Until these gates are met, describe current themes as bounded
 palette packages, not unrestricted third-party theming.
+
+The production frame permits sandbox scripts for WebKit host callbacks, but explicitly blocks document scripts with CSP. Package input remains validated CSS inserted as text, never HTML or code; same-origin executable XSS would compromise this boundary. Run `node scripts/theme-frame-security-check.mjs` for the WebKit and Brave boundary regression.

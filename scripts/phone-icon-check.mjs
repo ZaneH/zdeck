@@ -24,7 +24,7 @@ const externalPng = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAA
 
 const escapeAttribute = (value) => value.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
 const page = `<!doctype html><html><head><meta charset="utf-8"><title>phone icon check</title></head><body>
-<iframe id="frame" sandbox="allow-same-origin" srcdoc="${escapeAttribute(frameDocument)}"></iframe>
+<iframe id="frame" sandbox="allow-same-origin allow-scripts" srcdoc="${escapeAttribute(frameDocument)}"></iframe>
 <div id="nonisolated"></div>
 <script src="/check.js"></script>
 </body></html>`;

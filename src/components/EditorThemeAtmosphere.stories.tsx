@@ -78,7 +78,7 @@ export const BuiltinAndImported: Story = {
       }
       const frame = shell.querySelector("iframe")!;
       await waitFor(() => expect(frame.contentDocument?.querySelector(".control-tile")).toBeTruthy());
-      expect(frame.getAttribute("sandbox")).toBe("allow-same-origin");
+      expect(frame.getAttribute("sandbox")).toBe("allow-same-origin allow-scripts");
       const footer = getComputedStyle(shell.querySelector(".status-footer")!);
       expect(footer.getPropertyValue("--bg").trim()).toBe("#0b0f08");
       expect(footer.backgroundColor).toBe("rgb(16, 22, 13)");

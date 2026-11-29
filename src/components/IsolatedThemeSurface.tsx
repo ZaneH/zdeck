@@ -7,13 +7,14 @@ import { forwardThemeSurfaceKey } from "../lib/themeSurfaceEvents";
 // Oversized surfaces scroll inside the frame instead of growing the host layout without bound.
 const MAX_HEIGHT = 16_384;
 const FRAME_CSP =
-  "default-src 'none'; style-src 'unsafe-inline'; img-src blob:; font-src blob:; " +
+  "default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src blob:; font-src blob:; " +
   "connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
 // Static document: no caller, theme or package text is concatenated into this HTML.
 const FRAME_DOCUMENT = `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="${FRAME_CSP}"><style>html,body{margin:0;padding:0}body{display:flow-root}</style></head><body></body></html>`;
 
 /**
- * Renders trusted host children into a script-disabled, same-origin sandboxed frame.
+ * Renders trusted host children into a same-origin sandboxed frame. WebKit requires
+ * allow-scripts for host callbacks; CSP forbids document scripts and package code.
  * Stylesheets are prepared by the caller (validated CSS text, already-resolved blob URLs);
  * the component only inserts them as text and owns the frame's height.
  */
@@ -116,7 +117,7 @@ export function IsolatedThemeSurface({ title, stylesheets, children, className, 
     <iframe
       title={title}
       className={className}
-      sandbox="allow-same-origin"
+      sandbox="allow-same-origin allow-scripts"
       data-auto-size-limited={sizeLimited || undefined}
       srcDoc={FRAME_DOCUMENT}
       style={{ display: "block", width: "100%", border: 0, ...style, height }}

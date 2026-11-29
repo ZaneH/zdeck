@@ -14,7 +14,7 @@ import { IsolatedThemeSurface } from "./IsolatedThemeSurface";
 
 // Duplicated on purpose: the frame document is a fixed literal, so the test pins it.
 const EXPECTED_CSP =
-  "default-src 'none'; style-src 'unsafe-inline'; img-src blob:; font-src blob:; " +
+  "default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src blob:; font-src blob:; " +
   "connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
 
 const CONTROLS: Control[] = [
@@ -76,7 +76,7 @@ const meta = {
   title: "Themes/Isolated surface",
   parameters: {
     layout: "fullscreen",
-    docs: { description: { component: "Script-disabled sandboxed frame for trusted host-rendered controls. Callers supply prepared stylesheet text; no package import is enabled." } },
+    docs: { description: { component: "CSP-restricted sandboxed frame for trusted host-rendered controls. Callers supply prepared stylesheet text; no package import is enabled." } },
   },
 } satisfies Meta;
 export default meta;
@@ -94,7 +94,7 @@ export const ControlTileAndDropdown: Story = {
   },
   play: async ({ canvasElement }) => {
     const { iframe, doc } = await surfaceBody(canvasElement, "Isolated control surface");
-    expect(iframe.getAttribute("sandbox")).toBe("allow-same-origin");
+    expect(iframe.getAttribute("sandbox")).toBe("allow-same-origin allow-scripts");
     expect(doc.querySelector("script")).toBeNull();
     expect(doc.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute("content")).toBe(EXPECTED_CSP);
     expect(getComputedStyle(doc.body).margin).toBe("0px");
@@ -264,7 +264,7 @@ export const HostileStylesheetCannotReachParent: Story = {
     // Styling inside the frame is caller-owned by design; containment is the browser boundary.
     expect(getComputedStyle(doc.documentElement).getPropertyValue("--tile-radius").trim()).toBe("0px");
     expect(getComputedStyle(doc.querySelector<HTMLElement>(".control-tile")!).outlineWidth).toBe("5px");
-    expect(iframe.getAttribute("sandbox")).toBe("allow-same-origin");
+    expect(iframe.getAttribute("sandbox")).toBe("allow-same-origin allow-scripts");
 
     const violations: string[] = [];
     iframe.contentWindow!.addEventListener("securitypolicyviolation", event => violations.push(event.blockedURI));
@@ -272,7 +272,7 @@ export const HostileStylesheetCannotReachParent: Story = {
     image.src = "https://example.invalid/hostile.png";
     doc.body.append(image);
     await waitFor(() => expect(violations.some(uri => uri.includes("example.invalid"))).toBe(true));
-    // No allow-scripts: injected script stays inert even though the parent can portal into the frame.
+    // CSP blocks injected scripts while host-owned portal callbacks remain usable in WebKit.
     const script = doc.createElement("script");
     script.textContent = "window.__isolatedSurfaceScriptRan = true";
     doc.body.append(script);

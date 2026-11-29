@@ -16,7 +16,7 @@ import { ACCENTS } from "../lib/types";
 
 // Fixed literal: the frame document is static, so the test pins its CSP exactly.
 const FRAME_CSP =
-  "default-src 'none'; style-src 'unsafe-inline'; img-src blob:; font-src blob:; " +
+  "default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src blob:; font-src blob:; " +
   "connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
 
 // A real 8x8 PNG fixture. The story loader is the only source of bytes.
@@ -268,7 +268,7 @@ export const PreparedImage: Story = {
       image.src = url;
     });
     expect(image.naturalWidth).toBe(8);
-    expect(iframe!.getAttribute("sandbox")).toBe("allow-same-origin");
+    expect(iframe!.getAttribute("sandbox")).toBe("allow-same-origin allow-scripts");
     expect(doc.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute("content"))
       .toContain("img-src blob:");
     canvasElement.dataset.preparedSurfaceReady = "true";
@@ -342,7 +342,7 @@ export const PreparedFontFromBlob: Story = {
 
     expect(doc.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute("content"))
       .toBe(FRAME_CSP);
-    expect(iframe!.getAttribute("sandbox")).toBe("allow-same-origin");
+    expect(iframe!.getAttribute("sandbox")).toBe("allow-same-origin allow-scripts");
     // Nothing leaked a face into the host document or its font set.
     expect(hostHasFixtureFace()).toBe(false);
     expect(host.fonts.size).toBe(hostBaseline);

@@ -43,7 +43,7 @@ export const PartialSecondRow: Story = {
     expect(frames.length).toBe(2);
     for (const frame of frames) {
       await waitFor(() => expect(frame.contentDocument?.querySelector(".control-tile")).toBeTruthy());
-      expect(frame.getAttribute("sandbox")).toBe("allow-same-origin");
+      expect(frame.getAttribute("sandbox")).toBe("allow-same-origin allow-scripts");
       expect(getComputedStyle(frame.contentDocument!.body).backgroundImage).toBe("none");
     }
     const second = frames[1].contentDocument!;
