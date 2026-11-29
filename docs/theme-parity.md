@@ -167,6 +167,17 @@ fixture: it proves rendering/byte ownership, not an end-to-end native sanitizati
 Focused browser checks and a Storybook production build passed locally; native WebViews remain
 unverified. These reusable surfaces are not yet connected to the install/store/phone flow.
 
+`theme_asset_store.rs` now persists digest-addressed raw ZIPs and complete prepared generations,
+with original/descriptor/resource hash checks, staged writes and existing-object verification.
+Readers guard each directory below the native-owned root; publication rejects filesystems without
+atomic hard-link creation rather than exposing partially written originals. Identical normalized
+assets may share a file but each declaration still counts toward budgets. Eleven focused tests
+cover restart round trips, idempotency, corruption, failed staging, Unix symlink parents and
+aggregate limits. This is an object layer, not an installation/catalog commit or authorization
+boundary. Same-user filesystem races are not eliminated by metadata checks; Windows reparse-point
+execution and power-loss durability remain unverified. Catalog quotas, orphan cleanup, leases,
+migration and retry/repair remain outstanding.
+
 Next integration keeps original ZIPs in native storage and serves separate normalized resources;
 it must not enlarge base64 catalog entries or send fonts/images in deck/socket snapshots.
 Original whole-ZIP identity remains distinct from normalized resource hashes. Resource serving
