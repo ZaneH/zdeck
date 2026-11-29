@@ -220,16 +220,26 @@ already handed off cannot be recalled. The phone resource client bounds streamin
 exact reference/hint metadata and verifies descriptors before supplying assets to the renderer.
 Rejected bodies are cancelled, and requests cannot select another origin or follow redirects.
 Twenty focused client tests and the complete 600-test unit suite pass; this is not real-phone
-evidence. Snapshot hints and runtime/rendering integration remain separate from these transport
-helpers; the routes do not activate schema-3 installation.
+evidence. The routes do not activate schema-3 installation.
 
 Mixed catalogs now have exact-reference legacy reads plus metadata-only `preparedThemes` snapshot
 hints. A corrupt or missing row leaves other usable definitions available; overall appearance
 budgets and final-snapshot overflow clear both optional arrays without losing deck/revision data.
 The TypeScript wire layer validates shared hints, rejects cross-format identity collisions and
-clears obsolete hints on hintless snapshots or authorization loss. Descriptor hydration and the
-runtime/selection/renderer transition are still outstanding. The wire batch passes typecheck and
-605 unit tests; this does not demonstrate end-to-end prepared rendering.
+clears obsolete hints on hintless snapshots or authorization loss. Desktop and phone runtime
+hydration now supply verified descriptors and stable loaders to the shared isolated renderer.
+Pending/failed assets keep trusted controls available; phone descriptor failures have explicit
+retry. Browser coverage checks polling stability, stale completion, authority loss, desktop catalog
+races and unavailable-row recovery. Latest checks: 631 unit tests, 206 browser stories, typecheck
+and production build. These checks do not establish native-WebView or real-phone parity.
+
+The `theme_asset_pipeline` example and integration test exercise the public native review,
+preparation, explicit installation, store reopening and exact resource-read APIs on macOS. The
+example supports the same hidden worker gate so normalization invokes worker processes rather
+than the test executable. Its original synthetic MIT CFF and PNG fixture preserves whole-ZIP
+identity; normalized PNG/OTF hashes are checked after store reopening. Stale hints, missing keys
+and legacy-source fallback are refused. This is an example-binary pipeline, not the shipped GUI,
+actual Tauri IPC, a full process restart or frontend/phone delivery. Windows/Linux remain unrun.
 
 Next integration keeps original ZIPs in native storage and serves separate normalized resources;
 it must not enlarge base64 catalog entries or send fonts/images in deck/socket snapshots.
