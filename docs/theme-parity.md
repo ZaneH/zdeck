@@ -185,9 +185,18 @@ the validator version is stale. Explicit preparation of the same original digest
 prepared generation without an id/version conflict. Twelve focused tests cover index/restart,
 quotas, failure preservation, stale upgrade and missing-resource behavior. Existing damaged
 prepared generations are not automatically repaired; corruption remains visible and unchanged.
-The separate index is **not activated**: the app must first unify its namespace, quotas and
-transactions with the legacy catalog. Reads have call-scoped access, not a guarantee against
+The index engine is now unified under `ThemeStore`: `themes.v2.json` is authoritative, and
+nonempty legacy `themes.v1.json` catalogs migrate once without changing exact references or
+source bytes. The old file remains untouched; a corrupt v2 never falls back to it. Asset-bearing
+installation remains dormant until the review/renderer/remote integration and resource gates. Reads have call-scoped access, not a guarantee against
 concurrent removal; authenticated routes must check approval/reference status on every request.
+
+The desktop exposes a bounded catalog-summary command and binary descriptor/asset reads, guarded
+by the existing main-window/local-origin policy. Reads require the exact committed reference and
+current descriptor hint; assets use native-assigned keys, not paths or digest-only capabilities.
+The existing `theme_list` wire contract remains unchanged. Frontend summary/resource-client and
+authenticated phone-route integration are still in progress; these commands alone do not enable
+schema-3 installation or demonstrate native-WebView behavior.
 
 Next integration keeps original ZIPs in native storage and serves separate normalized resources;
 it must not enlarge base64 catalog entries or send fonts/images in deck/socket snapshots.

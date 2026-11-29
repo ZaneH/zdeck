@@ -12,7 +12,9 @@ use zdeck_schema::theme_package::{
 };
 
 use crate::deck::{DeckSnapshot, TrashEntry};
-use crate::theme_store::{InstalledTheme, ThemeStore, ThemeStoreError};
+use crate::theme_store::{
+    InstalledTheme, ThemeCatalogSummary, ThemeStore, ThemeStoreError,
+};
 
 fn require_local(window: &tauri::WebviewWindow) -> Result<(), ThemeStoreError> {
     let url = window
@@ -200,6 +202,50 @@ pub async fn theme_install(
     themes(&state)?.install(source.as_bytes()).await
 }
 
+/// New bounded summary for the future frontend DTO transition. The legacy
+/// `theme_list` wire shape stays unchanged in this batch.
+#[tauri::command]
+pub async fn theme_catalog_summary(
+    window: tauri::WebviewWindow,
+    state: tauri::State<'_, crate::AppState>,
+) -> Result<ThemeCatalogSummary, ThemeStoreError> {
+    require_local(&window)?;
+    themes(&state)?.catalog_summary().await
+}
+
+/// Exact descriptor bytes as a binary IPC response. The hint is not a capability on its own.
+#[tauri::command]
+pub async fn theme_resource_descriptor(
+    window: tauri::WebviewWindow,
+    state: tauri::State<'_, crate::AppState>,
+    reference: CustomThemeReference,
+    validator_version: String,
+    descriptor_digest: String,
+) -> Result<tauri::ipc::Response, ThemeStoreError> {
+    require_local(&window)?;
+    let bytes = themes(&state)?
+        .resource_descriptor(&reference, &validator_version, &descriptor_digest)
+        .await?;
+    Ok(tauri::ipc::Response::new(bytes))
+}
+
+/// One normalized asset as raw binary IPC bytes. No native path or digest-only lookup.
+#[tauri::command]
+pub async fn theme_resource_asset(
+    window: tauri::WebviewWindow,
+    state: tauri::State<'_, crate::AppState>,
+    reference: CustomThemeReference,
+    validator_version: String,
+    descriptor_digest: String,
+    asset_key: String,
+) -> Result<tauri::ipc::Response, ThemeStoreError> {
+    require_local(&window)?;
+    let bytes = themes(&state)?
+        .resource_asset(&reference, &validator_version, &descriptor_digest, &asset_key)
+        .await?;
+    Ok(tauri::ipc::Response::new(bytes))
+}
+
 #[tauri::command]
 pub async fn theme_remove(
     window: tauri::WebviewWindow,
@@ -311,6 +357,38 @@ mod tests {
             read_theme_file(&unknown),
             Err(ThemeStoreError::InvalidPackage { .. })
         ));
+    }
+
+    #[test]
+    fn resource_commands_are_local_and_take_no_path_or_digest_only_capability() {
+        let source = include_str!("theme_commands.rs").split("#[cfg(test)]").next().unwrap();
+        for command in [
+            "theme_catalog_summary",
+            "theme_resource_descriptor",
+            "theme_resource_asset",
+        ] {
+            let body = source.split(&format!("fn {command}(")).nth(1).unwrap();
+            let declaration = body.split(')').next().unwrap();
+            assert!(!declaration.contains("Path"));
+            let body = body.split("\n}").next().unwrap();
+            assert!(body.contains("require_local(&window)?"));
+        }
+        let descriptor = source
+            .split("fn theme_resource_descriptor(")
+            .nth(1)
+            .unwrap()
+            .split("\n}")
+            .next()
+            .unwrap();
+        assert!(descriptor.contains("tauri::ipc::Response::new(bytes)"));
+        let asset = source
+            .split("fn theme_resource_asset(")
+            .nth(1)
+            .unwrap()
+            .split("\n}")
+            .next()
+            .unwrap();
+        assert!(asset.contains("tauri::ipc::Response::new(bytes)"));
     }
 
     #[test]

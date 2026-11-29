@@ -34,7 +34,8 @@ use zdeck_schema::theme_package::{
 };
 
 use crate::theme_asset_catalog::{
-    CatalogEntry, CatalogImport, ThemeAssetCatalog, ThemeAssetCatalogError,
+    Availability, CatalogEntry, CatalogImport, CatalogSummary, IndexFormat, ThemeAssetCatalog,
+    ThemeAssetCatalogError,
 };
 use crate::theme_asset_store::RawKind;
 
@@ -43,6 +44,9 @@ const LEGACY_CATALOG_FILE_NAME: &str = "themes.v1.json";
 /// Whole legacy catalog budget, checked before reading. Only the migration reads it.
 const MAX_LEGACY_CATALOG_BYTES: u64 = 256 * 1024;
 const MAX_LEGACY_ENTRIES: usize = 16;
+const MAX_SUMMARY_BYTES: usize = 128 * 1024;
+const MAX_DESCRIPTOR_BYTES: usize = 768 * 1024;
+const MAX_RESOURCE_BYTES: usize = 32 * 1024 * 1024;
 const JSON_INVALID: &str = "This file is not a valid theme package. Use a bounded schema 1 zdeck-theme JSON file or a supported Terminal theme archive.";
 
 /// One installed package plus its exact source and derived reference.
@@ -53,6 +57,42 @@ pub struct InstalledTheme {
     pub reference: CustomThemeReference,
     /// Exact original package bytes: JSON text, or canonical `zdeck-archive:` base64.
     pub source: String,
+}
+
+/// Exact descriptor hint for a ready archive. A digest is not a capability on its own.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ThemeDescriptorHint {
+    pub validator_version: String,
+    pub descriptor_digest: String,
+    pub descriptor_bytes: usize,
+}
+
+/// One bounded installed-theme row. No raw ZIP or per-asset payload appears here.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ThemeSummary {
+    pub package: ThemePackage,
+    pub reference: CustomThemeReference,
+    pub format: IndexFormat,
+    pub availability: ThemeAvailability,
+    pub error: Option<String>,
+    pub descriptor_hint: Option<ThemeDescriptorHint>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ThemeAvailability {
+    Ready,
+    Unavailable,
+}
+
+/// New list contract. `error` stays null; a corrupt index returns the typed error instead.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ThemeCatalogSummary {
+    pub themes: Vec<ThemeSummary>,
+    pub error: Option<String>,
 }
 
 /// Sanitized, typed errors for the future IPC layer.
@@ -97,6 +137,21 @@ impl ThemeStoreError {
     }
     pub fn unavailable(message: impl Into<String>) -> Self {
         Self::Unavailable { message: message.into() }
+    }
+
+    /// Stable sanitized text for a summary row. Never a path or decoder diagnostic.
+    pub fn message(&self) -> &'static str {
+        match self {
+            Self::InvalidPackage { .. } => "The theme package is not valid.",
+            Self::LimitReached { .. } => "The theme catalog exceeds its size limit.",
+            Self::InvalidCatalog { .. } => "A stored theme catalog entry does not verify.",
+            Self::Conflict { .. } => "Another theme with this id and version is already installed.",
+            Self::InUse { .. } => "This theme is still used by a saved deck.",
+            Self::NotFound { .. } => "That theme version is not installed.",
+            Self::Forbidden { .. } => "This theme action is only available in the local desktop editor.",
+            Self::Unavailable { .. } => "The theme catalog is unavailable.",
+            Self::Io { .. } => "The theme catalog storage failed.",
+        }
     }
 }
 
@@ -182,6 +237,69 @@ impl ThemeStore {
         }).await
     }
 
+    /// Bounded list metadata for the future frontend DTO transition. The legacy
+    /// `list` wire shape stays unchanged in this batch.
+    pub async fn catalog_summary(&self) -> Result<ThemeCatalogSummary, ThemeStoreError> {
+        self.migrate().await?;
+        let engine = self.engine.clone();
+        blocking(move || summary_blocking(&engine)).await
+    }
+
+    /// Exact descriptor for one committed reference and currently valid hint.
+    pub async fn resource_descriptor(
+        &self,
+        reference: &CustomThemeReference,
+        validator_version: &str,
+        descriptor_digest: &str,
+    ) -> Result<Vec<u8>, ThemeStoreError> {
+        validate_resource_hint(reference, validator_version, descriptor_digest)?;
+        self.migrate().await?;
+        let engine = self.engine.clone();
+        let reference = reference.clone();
+        let validator_version = validator_version.to_owned();
+        let descriptor_digest = descriptor_digest.to_owned();
+        blocking(move || {
+            let entry = engine.resolve(&reference, &validator_version, &descriptor_digest)?;
+            let bytes = engine.read_descriptor(&entry)?;
+            if bytes.is_empty() || bytes.len() > MAX_DESCRIPTOR_BYTES {
+                return Err(ThemeStoreError::invalid_catalog("The theme descriptor does not verify."));
+            }
+            Ok(bytes)
+        })
+        .await
+    }
+
+    /// One normalized asset addressed by a host-assigned key, never by a path or digest alone.
+    pub async fn resource_asset(
+        &self,
+        reference: &CustomThemeReference,
+        validator_version: &str,
+        descriptor_digest: &str,
+        asset_key: &str,
+    ) -> Result<Vec<u8>, ThemeStoreError> {
+        validate_resource_hint(reference, validator_version, descriptor_digest)?;
+        if !valid_asset_key(asset_key) {
+            return Err(ThemeStoreError::invalid_package("The theme resource key is invalid."));
+        }
+        self.migrate().await?;
+        let engine = self.engine.clone();
+        let reference = reference.clone();
+        let validator_version = validator_version.to_owned();
+        let descriptor_digest = descriptor_digest.to_owned();
+        let asset_key = asset_key.to_owned();
+        blocking(move || {
+            let entry = engine.resolve(&reference, &validator_version, &descriptor_digest)?;
+            let descriptor = engine.read_descriptor(&entry)?;
+            let (asset_digest, expected_bytes, expected_mime) = descriptor_asset_row(&descriptor, &asset_key)?;
+            let asset = engine.read_asset(&entry, &asset_digest)?;
+            if asset.bytes.is_empty() || asset.bytes.len() != expected_bytes || asset.mime != expected_mime {
+                return Err(ThemeStoreError::invalid_catalog("The theme resource does not verify."));
+            }
+            Ok(asset.bytes)
+        })
+        .await
+    }
+
     /// Remove an exact installed reference. In-use references (including trash)
     /// are refused; the caller supplies only trusted references.
     pub async fn remove(
@@ -224,6 +342,118 @@ where
     tokio::task::spawn_blocking(work)
         .await
         .map_err(|_| ThemeStoreError::io("The theme catalog task did not complete."))?
+}
+
+fn summary_blocking(engine: &ThemeAssetCatalog) -> Result<ThemeCatalogSummary, ThemeStoreError> {
+    let rows: Vec<CatalogSummary> = engine.list()?;
+    let mut themes = Vec::with_capacity(rows.len());
+    for row in rows {
+        let (availability, error) = match row.availability {
+            Availability::Ready if row.entry.prepared.is_none() => {
+                // Prepared-none rows have no cache to inspect; reparse their raw bytes now.
+                match installed_from_entry(engine, &row.entry) {
+                    Ok(_) => (ThemeAvailability::Ready, None),
+                    Err(error) => (ThemeAvailability::Unavailable, Some(error.message().to_owned())),
+                }
+            }
+            Availability::Ready => (ThemeAvailability::Ready, None),
+            Availability::Unavailable(error) => {
+                (ThemeAvailability::Unavailable, Some(error.message().to_owned()))
+            }
+        };
+        let descriptor_hint = if availability == ThemeAvailability::Ready {
+            row.entry.prepared.as_ref().map(|prepared| ThemeDescriptorHint {
+                validator_version: prepared.validator_version.clone(),
+                descriptor_digest: prepared.descriptor_digest.clone(),
+                descriptor_bytes: prepared.descriptor_bytes,
+            })
+        } else {
+            None
+        };
+        themes.push(ThemeSummary {
+            package: row.entry.package,
+            reference: row.entry.reference,
+            format: row.entry.format,
+            availability,
+            error,
+            descriptor_hint,
+        });
+    }
+    let summary = ThemeCatalogSummary { themes, error: None };
+    let bytes = serde_json::to_vec(&summary)
+        .map_err(|_| ThemeStoreError::invalid_catalog("The theme summary could not be serialized."))?;
+    if bytes.len() > MAX_SUMMARY_BYTES {
+        return Err(ThemeStoreError::limit("The theme summary exceeds its size limit."));
+    }
+    Ok(summary)
+}
+
+fn validate_resource_hint(
+    reference: &CustomThemeReference,
+    validator_version: &str,
+    descriptor_digest: &str,
+) -> Result<(), ThemeStoreError> {
+    if !reference.valid()
+        || !is_hex64(descriptor_digest)
+        || validator_version.is_empty()
+        || validator_version.len() > 32
+        || !validator_version.bytes().all(|byte| byte.is_ascii_graphic())
+    {
+        return Err(ThemeStoreError::invalid_package("The theme resource hint is invalid."));
+    }
+    Ok(())
+}
+
+fn valid_asset_key(key: &str) -> bool {
+    let Some(number) = key.strip_prefix('a') else { return false };
+    if number.is_empty() || number.len() > 2 || (number.len() > 1 && number.starts_with('0')) {
+        return false;
+    }
+    number.bytes().all(|byte| byte.is_ascii_digit())
+        && number.parse::<u8>().is_ok_and(|index| index < 16)
+}
+
+fn descriptor_asset_row(
+    descriptor: &[u8],
+    asset_key: &str,
+) -> Result<(String, usize, String), ThemeStoreError> {
+    let value: serde_json::Value = serde_json::from_slice(descriptor)
+        .map_err(|_| ThemeStoreError::invalid_catalog("The theme descriptor does not verify."))?;
+    let rows = value
+        .get("assets")
+        .and_then(serde_json::Value::as_array)
+        .ok_or_else(|| ThemeStoreError::invalid_catalog("The theme descriptor does not verify."))?;
+    let mut found = None;
+    for row in rows {
+        if row.get("key").and_then(serde_json::Value::as_str) != Some(asset_key) {
+            continue;
+        }
+        if found.is_some() {
+            return Err(ThemeStoreError::invalid_catalog("The theme descriptor does not verify."));
+        }
+        let digest = row
+            .get("digest")
+            .and_then(serde_json::Value::as_str)
+            .filter(|digest| is_hex64(digest))
+            .ok_or_else(|| ThemeStoreError::invalid_catalog("The theme descriptor does not verify."))?;
+        let bytes = row
+            .get("bytes")
+            .and_then(serde_json::Value::as_u64)
+            .and_then(|bytes| usize::try_from(bytes).ok())
+            .filter(|bytes| *bytes > 0 && *bytes <= MAX_RESOURCE_BYTES)
+            .ok_or_else(|| ThemeStoreError::invalid_catalog("The theme descriptor does not verify."))?;
+        let mime = row.get("mime")
+            .and_then(serde_json::Value::as_str)
+            .filter(|mime| matches!(*mime, "image/png" | "font/ttf" | "font/otf"))
+            .ok_or_else(|| ThemeStoreError::invalid_catalog("The theme descriptor does not verify."))?;
+        found = Some((digest.to_owned(), bytes, mime.to_owned()));
+    }
+    found.ok_or_else(|| ThemeStoreError::not_found("That theme resource is not available."))
+}
+
+fn is_hex64(value: &str) -> bool {
+    value.len() == 64
+        && value.bytes().all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
 fn list_blocking(engine: &ThemeAssetCatalog) -> Result<Vec<InstalledTheme>, ThemeStoreError> {
@@ -571,11 +801,18 @@ pub(crate) mod test_support {
 mod tests {
     use super::*;
     use crate::theme_asset_catalog::{INDEX_FILE_NAME, MAX_CATALOG_ENTRIES, MAX_INDEX_BYTES};
+    use crate::theme_asset_prepare::{
+        PreparedThemeArchive, PreparedThemeAsset, PreparedThemeAssetDescriptor,
+        PreparedThemeUrl,
+    };
     use serde_json::json;
     use sha2::{Digest, Sha256};
+    use std::collections::HashMap;
     use std::sync::atomic::{AtomicU64, Ordering};
+    use zdeck_plugin_host::theme_asset_archive::{inspect_asset_theme_archive, AssetKind};
 
     const FIXTURE: &[u8] = include_bytes!("../../tests/fixtures/theme-packages/midnight-maze.json");
+    const PREPARED_FIXTURE: &[u8] = include_bytes!("../tests/fixtures/theme-assets/minimal.zip");
 
     static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
@@ -641,6 +878,71 @@ mod tests {
 
     fn v2_index(dir: &TempDir) -> serde_json::Value {
         serde_json::from_slice(&std::fs::read(dir.v2()).unwrap()).unwrap()
+    }
+
+    fn stored_mime(kind: AssetKind) -> &'static str {
+        match kind {
+            AssetKind::Ttf => "font/ttf",
+            AssetKind::Otf => "font/otf",
+            AssetKind::Png | AssetKind::Jpeg | AssetKind::Webp => "image/png",
+        }
+    }
+
+    fn row_kind(kind: AssetKind) -> &'static str {
+        match kind {
+            AssetKind::Ttf | AssetKind::Otf => "font",
+            AssetKind::Png | AssetKind::Jpeg | AssetKind::Webp => "image",
+        }
+    }
+
+    /// Test-only prepared result; the fixture asset is already a normalized 2x2 PNG.
+    fn prepared_from(original: &[u8]) -> PreparedThemeArchive {
+        let inspected = inspect_asset_theme_archive(original).expect("fixture archive");
+        let mut keys: HashMap<String, String> = HashMap::new();
+        let mut rows = Vec::new();
+        let mut assets = Vec::new();
+        for (index, declared) in inspected.assets.iter().enumerate() {
+            let key = format!("a{index}");
+            let bytes = declared.bytes.clone();
+            rows.push(PreparedThemeAssetDescriptor {
+                key: key.clone(),
+                kind: row_kind(declared.kind),
+                mime: stored_mime(declared.kind),
+                digest: sha256_hex(&bytes),
+                bytes: bytes.len(),
+                width: Some(2),
+                height: Some(2),
+                license: declared.license.clone(),
+            });
+            assets.push(PreparedThemeAsset { key: key.clone(), bytes });
+            keys.insert(declared.path.clone(), key);
+        }
+        let descriptor = crate::theme_asset_prepare::PreparedThemeDescriptor {
+            schema: 1,
+            reference: CustomThemeReference {
+                id: inspected.package.id.clone(),
+                version: inspected.package.version.clone(),
+                digest: inspected.digest.clone(),
+            },
+            validator_version: crate::theme_asset_prepare::VALIDATOR_VERSION,
+            package: inspected.package,
+            presentation: inspected.presentation,
+            css: inspected.stylesheet.css,
+            urls: inspected
+                .stylesheet
+                .urls
+                .iter()
+                .map(|url| PreparedThemeUrl {
+                    placeholder: url.placeholder.clone(),
+                    asset_key: keys.get(&url.path).expect("binding").clone(),
+                })
+                .collect(),
+            assets: rows,
+            license_text: inspected.license_text,
+        };
+        let descriptor_bytes = serde_json::to_vec(&descriptor).unwrap();
+        let descriptor_digest = sha256_hex(&descriptor_bytes);
+        PreparedThemeArchive { descriptor, descriptor_bytes, descriptor_digest, assets }
     }
 
     #[tokio::test]
@@ -1052,6 +1354,21 @@ mod tests {
         assert_eq!(std::fs::read(dir.v1()).unwrap(), legacy);
     }
 
+    #[test]
+    fn resource_rows_reject_duplicate_keys_and_unknown_mime_but_allow_shared_digests() {
+        let row = json!({ "key": "a0", "digest": "a".repeat(64), "bytes": 10, "mime": "image/png" });
+        let bytes = serde_json::to_vec(&json!({ "assets": [row.clone(), row.clone()] })).unwrap();
+        assert!(descriptor_asset_row(&bytes, "a0").is_err());
+        let mut second = row.clone();
+        second["key"] = json!("a1");
+        let bytes = serde_json::to_vec(&json!({ "assets": [row.clone(), second] })).unwrap();
+        assert_eq!(descriptor_asset_row(&bytes, "a0").unwrap(), ("a".repeat(64), 10, "image/png".into()));
+        let mut invalid = row;
+        invalid["mime"] = json!("text/html");
+        let bytes = serde_json::to_vec(&json!({ "assets": [invalid] })).unwrap();
+        assert!(descriptor_asset_row(&bytes, "a0").is_err());
+    }
+
     #[tokio::test]
     async fn malformed_or_oversized_legacy_inputs_never_commit_migration() {
         let source = std::str::from_utf8(FIXTURE).unwrap();
@@ -1127,6 +1444,145 @@ mod tests {
         assert_eq!(rows[0].source.as_bytes(), FIXTURE);
         assert!(dir.v2().is_file());
         assert_eq!(std::fs::read(dir.v1()).unwrap(), legacy);
+    }
+
+    #[tokio::test]
+    async fn summary_keeps_legacy_json_and_archive_rows_bounded_without_hints() {
+        let dir = TempDir::new();
+        let store = dir.store();
+        store.install(&package("maze-json", "1.0.0")).await.unwrap();
+        store.install(test_support::valid_source().as_bytes()).await.unwrap();
+        let summary = store.catalog_summary().await.unwrap();
+        assert_eq!(summary.themes.len(), 2);
+        assert!(summary.error.is_none());
+        for row in &summary.themes {
+            assert_eq!(row.availability, ThemeAvailability::Ready);
+            assert!(row.error.is_none());
+            assert!(row.descriptor_hint.is_none());
+        }
+        assert_eq!(summary.themes[0].format, IndexFormat::Json);
+        assert_eq!(summary.themes[1].format, IndexFormat::Archive);
+        let serialized = serde_json::to_vec(&summary).unwrap();
+        assert!(serialized.len() <= MAX_SUMMARY_BYTES);
+        assert!(!String::from_utf8(serialized).unwrap().contains("zdeck-archive:"));
+        // The legacy list wire shape is unchanged.
+        assert_eq!(store.list().await.unwrap().len(), 2);
+    }
+
+    #[tokio::test]
+    async fn summary_marks_bad_raw_rows_unavailable_and_keeps_good_rows() {
+        let dir = TempDir::new();
+        let store = dir.store();
+        let json = package("maze-json", "1.0.0");
+        let installed = store.install(&json).await.unwrap();
+        store.install(test_support::valid_source().as_bytes()).await.unwrap();
+        let raw = dir.raw(RawKind::Json, &installed.reference.digest);
+        let mut corrupt = json.clone();
+        corrupt[0] ^= 0xff;
+        std::fs::write(&raw, corrupt).unwrap();
+        let summary = store.catalog_summary().await.unwrap();
+        assert_eq!(summary.themes.len(), 2);
+        assert_eq!(summary.themes[0].availability, ThemeAvailability::Unavailable);
+        assert!(summary.themes[0].error.is_some());
+        assert_eq!(summary.themes[1].availability, ThemeAvailability::Ready);
+        assert!(summary.themes[1].error.is_none());
+    }
+
+    #[tokio::test]
+    async fn summary_returns_the_typed_error_for_a_corrupt_index() {
+        let dir = TempDir::new();
+        std::fs::write(dir.v2(), b"{not json").unwrap();
+        assert!(matches!(
+            dir.store().catalog_summary().await,
+            Err(ThemeStoreError::InvalidCatalog { .. })
+        ));
+    }
+
+    #[tokio::test]
+    async fn prepared_summary_and_resource_reads_use_exact_committed_hints() {
+        let dir = TempDir::new();
+        let store = dir.store();
+        let prepared = prepared_from(PREPARED_FIXTURE);
+        store.engine.install(PREPARED_FIXTURE, &prepared).unwrap();
+        let summary = store.catalog_summary().await.unwrap();
+        let row = &summary.themes[0];
+        assert_eq!(row.availability, ThemeAvailability::Ready);
+        assert_eq!(row.format, IndexFormat::Archive);
+        let hint = row.descriptor_hint.as_ref().unwrap();
+        assert_eq!(hint.validator_version, crate::theme_asset_prepare::VALIDATOR_VERSION);
+        assert_eq!(hint.descriptor_digest, prepared.descriptor_digest);
+        assert_eq!(hint.descriptor_bytes, prepared.descriptor_bytes.len());
+
+        let descriptor = store
+            .resource_descriptor(
+                &row.reference,
+                &hint.validator_version,
+                &hint.descriptor_digest,
+            )
+            .await
+            .unwrap();
+        assert_eq!(descriptor, prepared.descriptor_bytes);
+        let asset = store
+            .resource_asset(
+                &row.reference,
+                &hint.validator_version,
+                &hint.descriptor_digest,
+                "a0",
+            )
+            .await
+            .unwrap();
+        assert_eq!(asset, prepared.assets[0].bytes);
+
+        assert!(matches!(
+            store
+                .resource_asset(&row.reference, &hint.validator_version, &hint.descriptor_digest, "a16")
+                .await,
+            Err(ThemeStoreError::InvalidPackage { .. })
+        ));
+        assert!(matches!(
+            store
+                .resource_asset(&row.reference, &hint.validator_version, &hint.descriptor_digest, "a1")
+                .await,
+            Err(ThemeStoreError::NotFound { .. })
+        ));
+        assert!(matches!(
+            store
+                .resource_descriptor(&row.reference, &hint.validator_version, &"1".repeat(64))
+                .await,
+            Err(ThemeStoreError::InvalidCatalog { .. })
+        ));
+        let mut bad_reference = row.reference.clone();
+        bad_reference.digest = "0".repeat(64);
+        assert!(matches!(
+            store
+                .resource_descriptor(&bad_reference, &hint.validator_version, &hint.descriptor_digest)
+                .await,
+            Err(ThemeStoreError::InvalidCatalog { .. })
+        ));
+        let mut invalid_reference = row.reference.clone();
+        invalid_reference.id.clear();
+        assert!(matches!(
+            store
+                .resource_descriptor(&invalid_reference, &hint.validator_version, &hint.descriptor_digest)
+                .await,
+            Err(ThemeStoreError::InvalidPackage { .. })
+        ));
+        assert!(matches!(
+            store
+                .resource_descriptor(&row.reference, &hint.validator_version, "not-a-digest")
+                .await,
+            Err(ThemeStoreError::InvalidPackage { .. })
+        ));
+    }
+
+    #[test]
+    fn resource_keys_are_only_a0_through_a15() {
+        for key in ["a0", "a1", "a15"] {
+            assert!(valid_asset_key(key), "{key}");
+        }
+        for key in ["", "a", "a00", "a01", "a16", "b0", "a1x", "a999"] {
+            assert!(!valid_asset_key(key), "{key}");
+        }
     }
 
     #[tokio::test]
