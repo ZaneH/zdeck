@@ -147,9 +147,18 @@ It preserves stored pixel orientation (ignores EXIF orientation), keeps high byt
 channels and applies no color-management transform. These are explicit initial policies,
 not a claim of photographic color/orientation fidelity.
 
-This API is **not wired to hostile archive imports**: archives still require `assets: []`.
+`theme_font.rs` now prepares standalone TTF/OTF through a source-pinned OTS 9.3.0 integration
+under `vendor/fontsan` (2 MiB input, 4 MiB seekable output). Only rewritten SFNT bytes escape;
+compressed fonts and collections are rejected before FFI. Eight tests cover the existing OFL
+Geist variable font, original MIT geometric CFF/CFF2 fixtures, malformed inputs and bounded
+seek/write failure with partial-output discard. CFF2 variable-axis rendering remains untested.
+The upstream `fontsan 0.7.0` wrapper still embeds older OTS; this is an explicitly zDeck-maintained
+source update with preserved notices, not a claim of a newer upstream release.
+
+These APIs are **not wired to hostile archive imports**: archives still require `assets: []`.
 Aggregate budgets, crash/timeout containment, authenticated delivery and cross-platform/native
-verification remain activation gates. The remaining design decisions are:
+verification remain activation gates. A new three-OS library-MSRV workflow is configured, not
+executed evidence of Windows/Linux/MSRV compatibility. The remaining design decisions are:
 
 - **Static rasters:** `image 0.25.10`, with only PNG/JPEG/WebP enabled. Apply encoded-byte,
   dimension, checked pixel-product, decoded/output and aggregate budgets, reject animation,
@@ -158,8 +167,8 @@ verification remain activation gates. The remaining design decisions are:
 - **Fonts:** initially standalone TTF/OTF rewritten by current OpenType Sanitizer **9.3.0**.
   `ttf-parser 0.25.1` can inspect metadata but is **not** a sanitizer: optional/lazy tables mean
   successful parsing or default-glyph traversal does not clear all renderer inputs.
-  Released `fontsan 0.7.0` bundles OTS 9.2.0; a maintained/current integration is still a gate.
-  A scratch integration with 9.3.0 compiled and sanitized both current bundled fonts.
+  Released `fontsan 0.7.0` bundles OTS 9.2.0; the local source snapshot instead pins 9.3.0.
+  Maintaining that snapshot and proving C++ linking on all three OSes remain release obligations.
 - **Compressed fonts:** defer runtime WOFF/WOFF2/collections. `wuff 0.2.10` successfully converted
   the fixed Chicago WOFF2 offline (11,008 → 27,252 bytes); OTS rewrote it to 27,448 bytes.
   Two local conversions matched, but cross-platform reproducibility and visual fidelity remain

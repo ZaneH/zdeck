@@ -5,4 +5,5 @@ pub mod plugin_install;
 pub mod registry_release;
 pub mod theme_archive;
 pub mod theme_css;
+pub mod theme_font;
 pub mod theme_image;

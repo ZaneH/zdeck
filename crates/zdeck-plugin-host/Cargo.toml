@@ -19,6 +19,8 @@ serde_json = "1"
 sha2 = "0.10"
 tempfile = "3"
 cssparser = "0.37"
+# Pinned current OTS source and preserved notices: vendor/fontsan/ZDECK.md.
+fontsan = { path = "../../vendor/fontsan", default-features = false, features = ["libz-rs", "wuff"] }
 image = { version = "=0.25.10", default-features = false, features = ["png", "jpeg", "webp"] }
 # shortcut: parser is a pinned prerelease; reassess when an upstream stable release is available.
 lightningcss = { version = "=1.0.0-alpha.72", default-features = false, features = ["visitor"] }
