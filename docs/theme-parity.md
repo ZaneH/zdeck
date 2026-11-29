@@ -145,6 +145,17 @@ manifest/profile/CSS references and bounded EOF/CRC reads before returning **enc
 for the worker. Inspection is not normalization, permission verification, installation or
 render readiness. Schema 3 is not accepted by the current picker/store/frontend yet.
 
+`theme_asset_prepare.rs` now assembles a separate version-1 render descriptor (independent of
+archive schema 3) and normalized binary outputs. One global preparation slot serializes jobs;
+assets run sequentially through the worker and are charged immediately against 32 MiB total
+normalized bytes and 8,388,608 pixels. Any failure discards the result. Descriptor JSON is capped
+at 768 KiB; its digest hashes the exact serialized bytes and never replaces original ZIP identity.
+Caller cancellation detaches the owned job while retaining its slot until completion; the
+60-second archive deadline may overrun by one bounded 10-second worker operation. Blocking
+inspection has no hard CPU deadline. Seven focused tests cover budgets, descriptor shape,
+bindings, mismatched worker results and busy-slot rejection; this is not yet an actual-binary
+whole-package integration or rendering test.
+
 Next integration keeps original ZIPs in native storage and serves separate normalized resources;
 it must not enlarge base64 catalog entries or send fonts/images in deck/socket snapshots.
 Original whole-ZIP identity remains distinct from normalized resource hashes. Resource serving
