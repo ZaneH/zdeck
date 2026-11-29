@@ -54,7 +54,7 @@ const SESSION_SECONDS: u64 = 180 * 24 * 60 * 60;
 const SESSION_MS: u64 = SESSION_SECONDS * 1000;
 const PROTOCOL_VERSION: u8 = 1;
 const WEBSOCKET_GUID: &str = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
-const PUBLIC_CSP: &str = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
+const PUBLIC_CSP: &str = "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
 
 /// Bounded service limits. Tests may lower these; production uses `Default`.
 #[derive(Debug, Clone, Copy)]

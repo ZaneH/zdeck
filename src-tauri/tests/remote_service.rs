@@ -2111,6 +2111,8 @@ async fn static_assets_are_allowlisted_and_headers_are_safe() {
     let policy = index.header("content-security-policy").unwrap();
     assert!(policy.contains(&ORIGIN.replacen("https://", "wss://", 1)));
     assert!(!policy.contains("ipc:"));
+    assert!(policy.contains("img-src 'self' data: blob:"));
+    assert!(!policy.contains("font-src"));
     assert!(index
         .header("content-security-policy")
         .expect("csp")
