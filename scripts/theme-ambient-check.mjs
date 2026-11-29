@@ -32,7 +32,7 @@ try {
     assert.equal(before.topbarText, before.text);
     assert.equal(before.rootBg, "#18191b");
     assert.equal(before.rootInlinePalette, "");
-    assert.equal(before.footerBg, "#18191b");
+    assert.equal(before.footerBg, "#0b0f08");
   }
   await page.screenshot({ path: process.env.CAPTURE_PATH ?? "/tmp/zdeck-terminal-ambient-after.png" });
   await page.reload();

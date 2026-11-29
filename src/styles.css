@@ -15,7 +15,7 @@
   --accent: #4cc9f0;
 }
 :root, [data-theme="dark"], [data-appearance="dark"],
-[data-editor-palette][data-trusted-theme="dark"] :is(dialog, [role="alert"], [role="status"], .theme-recovery, .workspace-feedback, .status-footer, .update-banner) {
+[data-editor-palette][data-trusted-theme="dark"] :is(dialog, [role="alert"], [role="status"], .theme-recovery, .workspace-feedback, .footer-popup, .footer-mode .setting-tooltip, .update-banner) {
   --bg: #18191b;
   --bg-soft: #1c1e21;
   --surface: #212326;
@@ -62,7 +62,7 @@
   color-scheme: dark;
 }
 [data-theme="light"], [data-appearance="light"],
-[data-editor-palette][data-trusted-theme="light"] :is(dialog, [role="alert"], [role="status"], .theme-recovery, .workspace-feedback, .status-footer, .update-banner) {
+[data-editor-palette][data-trusted-theme="light"] :is(dialog, [role="alert"], [role="status"], .theme-recovery, .workspace-feedback, .footer-popup, .footer-mode .setting-tooltip, .update-banner) {
   --bg: #f4f5f6;
   --bg-soft: #ebeef0;
   --surface: #ffffff;
@@ -106,7 +106,7 @@
   color-scheme: light;
 }
 [data-theme="glass"], [data-appearance="glass"],
-[data-editor-palette][data-trusted-theme="glass"] :is(dialog, [role="alert"], [role="status"], .theme-recovery, .workspace-feedback, .status-footer, .update-banner) {
+[data-editor-palette][data-trusted-theme="glass"] :is(dialog, [role="alert"], [role="status"], .theme-recovery, .workspace-feedback, .footer-popup, .footer-mode .setting-tooltip, .update-banner) {
   --bg: #15171b;
   --bg-soft: #1c1f24;
   --surface: #25282e;
@@ -161,7 +161,7 @@
 /* Wasteland Terminal: olive-black instrument panels, pale phosphor text and static
    scanlines painted into surfaces, never over text. */
 [data-theme="terminal"], [data-appearance="terminal"],
-[data-editor-palette][data-trusted-theme="terminal"] :is(dialog, [role="alert"], [role="status"], .theme-recovery, .workspace-feedback, .status-footer, .update-banner) {
+[data-editor-palette][data-trusted-theme="terminal"] :is(dialog, [role="alert"], [role="status"], .theme-recovery, .workspace-feedback, .footer-popup, .footer-mode .setting-tooltip, .update-banner) {
   --bg: #0b0f08;
   --bg-soft: #10160d;
   --surface: #141b10;
@@ -212,7 +212,7 @@
 }
 /* Classic Macintosh: paper, ink and static one-bit desktop stipple. */
 [data-theme="macintosh"], [data-appearance="macintosh"],
-[data-editor-palette][data-trusted-theme="macintosh"] :is(dialog, [role="alert"], [role="status"], .theme-recovery, .workspace-feedback, .status-footer, .update-banner) {
+[data-editor-palette][data-trusted-theme="macintosh"] :is(dialog, [role="alert"], [role="status"], .theme-recovery, .workspace-feedback, .footer-popup, .footer-mode .setting-tooltip, .update-banner) {
   --bg: #ffffff;
   --bg-soft: #eeeeee;
   --surface: #ffffff;
@@ -278,7 +278,7 @@ code { font-family: var(--mono); font-size: .9em; overflow-wrap: anywhere; }
 /* Editor ambient palette: recompute color at the shell so it does not stay at the trusted body value. */
 .app-shell[data-editor-palette] { background-color: var(--bg); color: var(--text); }
 /* Trusted messages inside that palette keep base text/paint; class rules still win for error tone. */
-:where(.app-shell[data-editor-palette]) :where(dialog, [role="alert"], [role="status"], .theme-recovery, .workspace-feedback, .status-footer, .update-banner) {
+:where(.app-shell[data-editor-palette]) :where(dialog, [role="alert"], [role="status"], .theme-recovery, .workspace-feedback, .footer-popup, .footer-mode .setting-tooltip, .update-banner) {
   background-color: var(--bg);
   color: var(--text);
 }

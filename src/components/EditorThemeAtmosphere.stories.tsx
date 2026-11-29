@@ -52,7 +52,9 @@ function TrustedSurfacesExample() {
       <div className="workspace-feedback"><span role="status">Control was not sent.</span></div>
       <button onClick={() => setSettings(true)}>Show Settings</button>
     </main>
-    <footer className="status-footer">Run controls on this computer</footer>
+    <footer className="status-footer">Run controls on this computer
+      <div className="footer-popup">Trusted menu</div>
+    </footer>
     <dialog ref={dialog} aria-label="Trusted install review"><p>Nothing has been installed.</p>
       <button onClick={() => dialog.current?.close()}>Close review</button></dialog>
   </div>;
@@ -77,7 +79,10 @@ export const BuiltinAndImported: Story = {
       const frame = shell.querySelector("iframe")!;
       await waitFor(() => expect(frame.contentDocument?.querySelector(".control-tile")).toBeTruthy());
       expect(frame.getAttribute("sandbox")).toBe("allow-same-origin");
-      expect(getComputedStyle(shell.querySelector(".status-footer")!).getPropertyValue("--bg").trim()).toBe("#18191b");
+      const footer = getComputedStyle(shell.querySelector(".status-footer")!);
+      expect(footer.getPropertyValue("--bg").trim()).toBe("#0b0f08");
+      expect(footer.backgroundColor).toBe("rgb(16, 22, 13)");
+      expect(footer.borderTopColor).toBe("rgb(46, 61, 37)");
     }
   },
 };
@@ -89,7 +94,7 @@ export const TrustedSurfacesAndSettings: Story = {
     const shell = canvas.getByTestId("hostile-shell");
     await waitFor(() => expect(canvas.getByRole("dialog").hasAttribute("open")).toBe(true));
     expect(getComputedStyle(shell).getPropertyValue("--text").trim()).toBe("#000000");
-    for (const selector of ["dialog", "[role='alert']", ".theme-recovery", ".workspace-feedback", ".status-footer"]) {
+    for (const selector of ["dialog", "[role='alert']", ".theme-recovery", ".workspace-feedback", ".footer-popup"]) {
       const target = shell.querySelector(selector)!;
       const css = getComputedStyle(target);
       expect(css.getPropertyValue("--bg").trim(), selector).toBe("#18191b");
@@ -98,6 +103,8 @@ export const TrustedSurfacesAndSettings: Story = {
       expect(css.backgroundColor, selector).not.toBe("rgba(0, 0, 0, 0)");
       expect(css.color, selector).not.toBe("rgb(0, 0, 0)");
     }
+    // The routine footer now follows the validated palette; popups keep trusted readable tokens.
+    expect(getComputedStyle(shell.querySelector(".status-footer")!).getPropertyValue("--bg").trim()).toBe("#000000");
     expect(document.documentElement.style.getPropertyValue("--bg")).toBe("");
     expect(document.documentElement.dataset.customTheme).toBeUndefined();
     await userEvent.click(canvas.getByRole("button", { name: "Close review" }));
