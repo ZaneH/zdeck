@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, waitFor } from "storybook/test";
 import { controlVolume } from "../lib/actions";
-import { resolveSectionTheme, editorThemeStyle, resolveDeckTheme } from "../lib/customThemes";
+import { resolveSectionTheme } from "../lib/customThemes";
 import { createDefaultDeck } from "../lib/deck";
 import { ControlTile } from "./ControlTile";
 import { SectionList } from "./SectionList";
@@ -17,9 +17,8 @@ const deck = { ...initial, theme: "terminal" as const, pages: [{ ...page, sectio
 ] }] };
 
 function TerminalSections() {
-  const theme = resolveDeckTheme(deck, []);
-  return <div className="app-shell" data-editor-palette="true" data-trusted-theme={theme.appearance}
-    style={{ ...editorThemeStyle(theme), width: 1200, maxWidth: "100%", padding: 16 }}>
+  return <div className="app-shell" data-theme="dark" data-appearance="dark"
+    style={{ width: 1200, maxWidth: "100%", padding: 16 }}>
     <SectionList deck={deck} page={deck.pages[0]} selectedSectionId="second" themes={[]}
       onSelect={() => {}} onAdd={() => {}} onRename={() => {}} onDuplicate={() => {}}
       onRemove={() => {}} onMove={() => {}} onTheme={() => {}} onAccent={() => {}}
@@ -39,6 +38,9 @@ type Story = StoryObj<typeof meta>;
 
 export const PartialSecondRow: Story = {
   play: async ({ canvasElement }) => {
+    const shell = canvasElement.querySelector<HTMLElement>(".app-shell")!;
+    expect(getComputedStyle(shell).getPropertyValue("--bg").trim()).toBe("#18191b");
+    expect(getComputedStyle(canvasElement.querySelector(".deck-section")!).getPropertyValue("--bg").trim()).toBe("#0b0f08");
     const frames = canvasElement.querySelectorAll("iframe");
     expect(frames.length).toBe(2);
     for (const frame of frames) {

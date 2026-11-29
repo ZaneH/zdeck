@@ -224,15 +224,6 @@ export function resolveSectionTheme(
     : { appearance: surface.theme, custom: null, missing: true, style: BUILTIN_STYLE, motif: null };
 }
 
-/**
- * Ambient palette for the trusted editor shell. Only a resolved package (or the built-in
- * terminal, which resolves the same archive) has validated tokens; plain built-ins and a
- * missing package keep the trusted base.
- */
-export function editorThemeStyle(resolved: ResolvedTheme): CSSProperties | null {
-  return Object.keys(resolved.style).length ? resolved.style : null;
-}
-
 /** Exact references currently stored in this deck, including explicit section overrides. */
 export function deckThemeReferences(deck: Deck): CustomThemeReference[] {
   const references = deck.customTheme ? [deck.customTheme] : [];

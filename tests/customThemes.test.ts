@@ -14,7 +14,6 @@ import {
   customBackdropStyle,
   customThemeStyle,
   deckThemeReferences,
-  editorThemeStyle,
   findInstalledTheme,
   isThemeInUse,
   missingThemeWarning,
@@ -158,23 +157,23 @@ describe("external theme resolution and safe host tokens", () => {
     vi.unstubAllGlobals();
   });
 
-  it("scopes the ambient editor palette to resolved packages only", () => {
+  it("resolves section palette tokens only for available packages", () => {
     const deck = setCustomTheme(createDefaultDeck(), reference, pkg.appearance.base);
-    expect(editorThemeStyle(resolveDeckTheme(deck, [installed]))).toEqual(appearanceTokens(pkg.appearance));
-    expect(editorThemeStyle(resolveDeckTheme(createDefaultDeck(), [installed]))).toBeNull();
+    expect(resolveDeckTheme(deck, [installed]).style).toEqual(appearanceTokens(pkg.appearance));
+    expect(resolveDeckTheme(createDefaultDeck(), [installed]).style).toEqual({});
     const missing = setCustomTheme(createDefaultDeck(), { ...reference, digest: "b".repeat(64) }, "dark");
-    expect(editorThemeStyle(resolveDeckTheme(missing, [installed]))).toBeNull();
+    expect(resolveDeckTheme(missing, [installed]).style).toEqual({});
   });
 
-  it("gives the built-in terminal and its imported archive the same editor palette", () => {
+  it("gives the built-in terminal and its imported archive the same section palette", () => {
     expect(terminalStyleTheme).not.toBeNull();
     const builtin = resolveDeckTheme(setTheme(createDefaultDeck(), "terminal"), []);
     const imported = resolveDeckTheme(
       setCustomTheme(createDefaultDeck(), terminalStyleTheme!.reference, terminalStyleTheme!.package.appearance.base),
       [terminalStyleTheme!],
     );
-    expect(editorThemeStyle(builtin)).not.toBeNull();
-    expect(editorThemeStyle(imported)).toEqual(editorThemeStyle(builtin));
+    expect(Object.keys(builtin.style).length).toBeGreaterThan(0);
+    expect(imported.style).toEqual(builtin.style);
     expect(imported.surface && "css" in imported.surface ? imported.surface.presentation : null)
       .toBe(terminalStyleTheme!.style!.presentation);
   });

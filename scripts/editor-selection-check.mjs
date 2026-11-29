@@ -35,7 +35,7 @@ try {
   await ordinary.nth(1).screenshot({ path: `/tmp/selection-ordinary-${process.env.EDITOR_BROWSER ?? 'brave'}.png` });
 
   await page.locator(".topbar").getByRole("link", { name: "Open settings" }).click();
-  await page.getByRole("button", { name: /^Theme:/ }).click();
+  await page.getByRole("button", { name: /^Deck theme:/ }).click();
   await page.getByRole("menuitemradio", { name: "Wasteland Terminal", exact: true }).click();
   await page.getByRole("link", { name: "Back to editor" }).click();
   const frame = page.frameLocator('iframe[title$="themed controls"]').first();
@@ -125,17 +125,31 @@ try {
     });
     assert(metrics.left >= 0 && metrics.right <= width && metrics.buttonLeft >= metrics.left && metrics.buttonRight <= metrics.right, 'Update banner and button fit viewport');
     assert(await banner.locator('span').evaluate(el => el.getBoundingClientRect().right <= el.nextElementSibling.getBoundingClientRect().left), 'Long message does not overlap reload');
-    assert.equal(metrics.background, await page.evaluate(color => { const el = document.createElement('div'); el.style.color = color; document.body.append(el); const result = getComputedStyle(el).color; el.remove(); return result; }, metrics.surface), 'Update banner uses editor surface');
-    assert.equal(metrics.color, await page.evaluate(color => { const el = document.createElement('div'); el.style.color = color; document.body.append(el); const result = getComputedStyle(el).color; el.remove(); return result; }, metrics.text), 'Update banner uses editor text');
+    assert.equal(metrics.background, await page.evaluate(color => { const el = document.createElement('div'); el.style.color = color; document.body.append(el); const result = getComputedStyle(el).color; el.remove(); return result; }, metrics.surface), 'Update banner uses app surface');
+    assert.equal(metrics.color, await page.evaluate(color => { const el = document.createElement('div'); el.style.color = color; document.body.append(el); const result = getComputedStyle(el).color; el.remove(); return result; }, metrics.text), 'Update banner uses app text');
   }
-  const isolation = await page.evaluate(() => {
+  const boundary = await page.evaluate(() => {
+    const root = getComputedStyle(document.documentElement);
     const shell = document.querySelector('.app-shell');
-    shell.style.setProperty('--surface', 'rgb(255, 0, 255)');
+    const section = document.querySelector('.deck-section');
     const alert = document.createElement('div'); alert.setAttribute('role', 'alert'); shell.append(alert);
-    const result = { banner: getComputedStyle(document.querySelector('.update-banner')).backgroundColor, alertSurface: getComputedStyle(alert).getPropertyValue('--surface').trim() };
-    alert.remove(); shell.style.removeProperty('--surface'); return result;
+    const banner = document.querySelector('.update-banner');
+    const result = {
+      rootTheme: document.documentElement.dataset.theme,
+      appSurface: root.getPropertyValue('--surface').trim(),
+      shellSurface: getComputedStyle(shell).getPropertyValue('--surface').trim(),
+      sectionSurface: getComputedStyle(section).getPropertyValue('--bg').trim(),
+      sectionAppearance: section.dataset.appearance,
+      banner: getComputedStyle(banner).backgroundColor,
+      alertSurface: getComputedStyle(alert).getPropertyValue('--surface').trim(),
+    };
+    alert.remove(); return result;
   });
-  assert.equal(isolation.banner, 'rgb(255, 0, 255)', 'Banner follows editor palette');
-  assert.notEqual(isolation.alertSurface, 'rgb(255, 0, 255)', 'Alert retains trusted palette');
-  console.log("Editor selection checks passed: isolated selection, keyboard, drag, and themed update banner at desktop and mobile widths.");
+  assert.equal(boundary.rootTheme, 'dark', 'App appearance stays dark while the deck uses Terminal');
+  assert.equal(boundary.shellSurface, boundary.appSurface, 'App shell inherits the app surface');
+  assert.equal(boundary.sectionSurface, '#0b0f08', 'Deck section keeps the Terminal package palette');
+  assert.equal(boundary.sectionAppearance, 'dark', 'Deck section resolves the Terminal package over its dark base');
+  assert.equal(boundary.banner, await page.evaluate(color => { const el = document.createElement('div'); el.style.color = color; document.body.append(el); const result = getComputedStyle(el).color; el.remove(); return result; }, boundary.appSurface), 'Update banner uses the app surface');
+  assert.equal(boundary.alertSurface, boundary.appSurface, 'Alert uses the app surface');
+  console.log("Editor selection checks passed: isolated selection, keyboard, drag, app chrome, and themed update banner at desktop and mobile widths.");
 } finally { await browser.close(); }

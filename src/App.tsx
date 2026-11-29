@@ -98,6 +98,7 @@ import { SettingsSections } from "./components/SettingsSections";
 import { StatusFooter } from "./components/StatusFooter";
 import { loadVolumes, saveVolumes } from "./lib/volumePreferences";
 import { loadFooter, saveFooter } from "./lib/footerPreferences";
+import { loadAppearance, saveAppearance, type AppAppearance } from "./lib/appearancePreferences";
 import type { FooterPreferences } from "./lib/footerPreferences";
 import { useServiceStatus } from "./lib/useServiceStatus";
 import {
@@ -113,7 +114,6 @@ import {
   setSectionTheme,
 } from "./lib/sections";
 import {
-  editorThemeStyle,
   isThemeInUse,
   nativeThemeAdapter,
   referenceKey,
@@ -202,6 +202,11 @@ export default function App() {
   }, [themeLinkTarget]);
   const [sidebar, setSidebar] = useState(() => loadSidebar(getStorage()));
   const [footer, setFooter] = useState(() => loadFooter(getStorage()));
+  const [appearance, setAppearance] = useState(() => loadAppearance(getStorage(), initial.deck.theme === "light" ? "light" : "dark"));
+  const changeAppearance = (value: AppAppearance) => {
+    const saved = saveAppearance(getStorage(), value);
+    setAppearance({ value, error: saved ? null : "App appearance was not saved. This choice may not survive a restart." });
+  };
   const service = useServiceStatus(nativeMode && route !== "phone");
   const changeFooter = (key: keyof FooterPreferences, enabled: boolean) => {
     const value = { ...footer.value, [key]: enabled };
@@ -412,8 +417,8 @@ export default function App() {
   }, [nativeMode, resetHistory]);
 
   useEffect(() => {
-    applyTheme(deckTheme.appearance, deck.accent);
-  }, [deckTheme.appearance, deck.accent, themeCatalog.themes, deck.customTheme?.digest]);
+    applyTheme(appearance.value, deck.accent);
+  }, [appearance.value, deck.accent]);
 
   useEffect(
     () => () => {
@@ -736,7 +741,6 @@ export default function App() {
     return <><SetupGuide pageName={page.name} canAdd={pageControls(page).length < MAX_CONTROLS_PER_PAGE} storageAlert={storageAlert} onFinish={finishSetup} onDismiss={closeSetup} /><UpdateBanner /><PluginArchiveInstaller onInstalled={() => { window.location.hash = "#/settings/integrations"; void plugin.refreshCatalog(); }} /></>;
   }
 
-  const editorPalette = route === "editor" ? editorThemeStyle(deckTheme) : null;
   // A pending row for the same exact reference will resolve; do not call it missing yet.
   const pendingDeckTheme = deck.customTheme
     ? themeCatalog.rows.some((row) => row.status === "pending"
@@ -747,9 +751,6 @@ export default function App() {
     <div
       className="app-shell"
       data-build={import.meta.env.VITE_BUILD_MARKER || undefined}
-      data-editor-palette={editorPalette ? "true" : undefined}
-      data-trusted-theme={editorPalette ? deckTheme.appearance : undefined}
-      style={editorPalette ?? undefined}
       onClick={(event) => {
         const target = event.target as Node;
         if (route === "editor" && target.nodeType === 1 &&
@@ -852,7 +853,13 @@ export default function App() {
             <h2>Appearance</h2>
             <div className="appearance-fields">
               <Dropdown
-                label="Theme"
+                label="App appearance"
+                value={appearance.value}
+                options={[{ value: "light", label: "Light" }, { value: "dark", label: "Dark" }]}
+                onChange={(value) => changeAppearance(value as AppAppearance)}
+              />
+              <Dropdown
+                label="Deck theme"
                 value={deck.customTheme ? `custom:${referenceKey(deck.customTheme)}` : `builtin:${deck.theme}`}
                 options={[
                   ...BUILTIN_THEME_OPTIONS,
@@ -876,6 +883,7 @@ export default function App() {
                 onChange={(value) => handleAccent(value as Accent)}
               />
             </div>
+            {appearance.error ? <p className="settings-error" role="alert">{appearance.error}</p> : null}
           </section>
 
           <ThemesSettingsCard
@@ -1090,6 +1098,7 @@ export default function App() {
         feedback={<>
           {volumeError ? <p className="footer-error" role="alert">{volumeError}</p> : null}
           {footer.error ? <p className="footer-error" role="alert">{footer.error}</p> : null}
+          {appearance.error && route !== "settings" ? <p className="footer-error" role="alert">{appearance.error}</p> : null}
           {route === "editor" ? <div className="workspace-feedback">
             {desktop.error || (desktop.result && desktop.result.state !== "confirmed" && desktop.result.code !== "media_key_sent") ? <p className={`native-feedback is-${desktop.result?.state ?? "failed"}`} role="alert">
               {desktop.error ?? desktop.result?.message}

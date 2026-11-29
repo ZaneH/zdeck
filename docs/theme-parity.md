@@ -29,21 +29,21 @@ built-ins too. Screenshots cannot prove accessibility or native support.
 - `src/styles.css` contains both trusted application chrome and appearance-specific tokens/rules.
   Glass uses container queries and vertical ranges; Terminal uses segmented tracks and scanlines;
   Macintosh uses a bundled font and stipple. Those capabilities are absent from schema 1.
-- `src/lib/theme.ts` now keeps schema-1 package tokens off the document root. Package palettes stay
-  on explicitly scoped surfaces: sections, phones, previews and the editor shell described below.
-  The motif backdrop remains limited to `.deck-sections`. Unit and browser regressions cover this
-  foundation; it is **not** the stylesheet isolation boundary required for expressive packages.
-- The editor shell now takes a scoped ambient palette on the editor route only: validated host
-  tokens from `editorThemeStyle` go on `.app-shell`, and the built-in Terminal resolves the same
-  palette as its imported archive. Settings, install, recovery and safety UI are excluded; dialogs,
-  alerts, status, footer, recovery and update containers redeclare the trusted base tokens instead
-  of inheriting the package palette. The document root keeps `applyTheme`'s built-in base, so this
-  is still not full CSS parity for host chrome, native window chrome or native fonts. Palette
-  validation is not a contrast certification: ambient editor colors follow the chosen package,
-  while trusted recovery controls remain readable even with a black-on-black palette.
-  `node scripts/theme-ambient-check.mjs http://127.0.0.1:4173/` checks the actual built App in Brave
-  against a local preview server, including reload, route cleanup and root/footer isolation.
-  Storybook's `Themes/Editor atmosphere` covers built-in/imported equivalence and hostile colors.
+- The application-chrome appearance is host-owned and separate from a deck package: the saved
+  light or dark app appearance reaches the document root and trusted chrome, while a package
+  palette stays on explicitly scoped sections, phones and previews. The editor shell no longer
+  carries a package palette, so dialogs, alerts, status, footer, recovery and update containers
+  inherit the app appearance without a package reset. The motif backdrop remains limited to
+  `.deck-sections`. Unit and browser regressions cover this foundation; it is **not** the
+  stylesheet isolation boundary required for expressive packages.
+- The document root still keeps only `applyTheme`'s built-in app base, so this is not full CSS
+  parity for host chrome, native window chrome or native fonts. Palette validation is not a
+  contrast certification: package sections may be black-on-black while trusted app chrome stays
+  readable. `node scripts/app-chrome-check.mjs http://127.0.0.1:4173/` checks app appearance,
+  deck, phone and reload in Brave; `node scripts/theme-ambient-check.mjs http://127.0.0.1:4173/`
+  adds the trusted-chrome and update-banner boundary in both app appearances. Storybook's
+  `Themes/App chrome boundary` covers explicit dark/light chrome, isolated Terminal/custom
+  sections, and hostile colors.
 - `src/lib/themePresentation.ts` now validates ordered presentation profiles: slider axis, action/
   presentation matches, bounded default/min/max spans and shape hooks. All five built-in profiles
   use that validator and the same resolver; `ControlTile` accepts only the validated profile type.

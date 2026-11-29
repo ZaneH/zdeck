@@ -7,7 +7,6 @@ import { resolveDeckTheme, resolveSectionTheme } from "../lib/customThemes";
 import type { RuntimeTheme } from "../lib/customThemes";
 import { getStorage, loadDeck, STORAGE_KEY } from "../lib/persistence";
 import type { LoadStatus } from "../lib/persistence";
-import { applyTheme } from "../lib/theme";
 import type { PluginSnapshots } from "../lib/plugin";
 import type { Control, Deck } from "../lib/types";
 import { BrandMark } from "./BrandMark";
@@ -38,9 +37,6 @@ export function PhoneDeck({ initialDeck, initialStatus, mode, plugins = {}, inst
   const scrollerRef = useRef<HTMLElement>(null);
 
   const deckTheme = resolveDeckTheme(deck, installedThemes);
-  useEffect(() => {
-    applyTheme(deckTheme.appearance, deck.accent);
-  }, [deckTheme.appearance, deck.accent, installedThemes, deck.customTheme?.digest]);
 
   // Native mode renders the live deck owned by App, never browser storage.
   useEffect(() => {
