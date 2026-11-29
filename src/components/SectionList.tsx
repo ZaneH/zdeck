@@ -6,7 +6,7 @@ import type { Accent, Deck, Page, Section, Theme } from "../lib/types";
 import { sectionAppearance, sectionNameError, sectionStyle } from "../lib/sections";
 import { MAX_CONTROLS_PER_PAGE, pageControls } from "../lib/deck";
 import type { CustomThemeReference } from "../lib/themePackage";
-import { customBackdropStyle, resolveDeckTheme, type InstalledTheme, type ResolvedTheme } from "../lib/customThemes";
+import { customBackdropStyle, resolveDeckTheme, type RuntimeTheme, type ResolvedTheme } from "../lib/customThemes";
 import { useDialogBackdrop } from "../lib/useDialogBackdrop";
 import { SectionSettingsMenu } from "./SectionSettingsMenu";
 import { StyledControlSurface } from "./StyledControlSurface";
@@ -26,7 +26,7 @@ interface SectionListProps {
   onTheme: (sectionId: string, theme: Theme | null) => void;
   onCustomTheme?: (sectionId: string, reference: CustomThemeReference, base: Theme) => void;
   onAccent: (sectionId: string, accent: Accent | null) => void;
-  themes?: InstalledTheme[];
+  themes?: RuntimeTheme[];
   /** Exact package resolution for the section wrapper; controls resolve the same way. */
   resolveTheme?: (section: Section) => ResolvedTheme;
   /** Renders the control grid for one section. */

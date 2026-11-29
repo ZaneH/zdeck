@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { Upload } from "lucide-react";
 import { parseThemePackageBytes } from "../lib/themePackage";
-import type { ThemePackage } from "../lib/themePackage";
+import type { CustomThemeReference, ThemePackage } from "../lib/themePackage";
 import {
   customThemeStyle,
   referenceKey,
   themeErrorMessage,
 } from "../lib/customThemes";
-import type { InstalledTheme, ThemeAdapter } from "../lib/customThemes";
+import type { InstalledTheme, RuntimeTheme, ThemeAdapter } from "../lib/customThemes";
+import type { RuntimeThemeRow } from "../lib/runtimeThemes";
 import type { ThemeLinkView } from "../lib/nativeThemeLink";
 import { ControlTile } from "./ControlTile";
 import { StyledControlSurface } from "./StyledControlSurface";
@@ -22,6 +23,7 @@ const PREVIEW_CONTROLS: Control[] = [
 export function ThemesSettingsCard({
   adapter,
   themes,
+  catalogRows,
   loading,
   loadError,
   onRefresh,
@@ -32,13 +34,15 @@ export function ThemesSettingsCard({
   onLinkRetry,
 }: {
   adapter: ThemeAdapter;
-  themes: InstalledTheme[];
+  themes: RuntimeTheme[];
+  /** Exact catalog rows when available; legacy stories and adapters fall back to `themes`. */
+  catalogRows?: RuntimeThemeRow[];
   loading: boolean;
   loadError: string | null;
   onRefresh: () => Promise<void>;
   /** Explicit "Use for deck"; installing never applies by itself. */
-  onUseTheme?: (theme: InstalledTheme) => void;
-  isInUse?: (theme: InstalledTheme) => boolean;
+  onUseTheme?: (theme: RuntimeTheme) => void;
+  isInUse?: (reference: CustomThemeReference) => boolean;
   /** A native registry link preview. Installing and applying stay explicit. */
   link?: ThemeLinkView | null;
   onLinkDismiss?: (reviewId: string | null) => void;
@@ -136,12 +140,12 @@ export function ThemesSettingsCard({
     setPreview(null);
   };
 
-  const remove = async (theme: InstalledTheme) => {
-    if (busy || (isInUse?.(theme) ?? false)) return;
+  const remove = async (reference: CustomThemeReference) => {
+    if (busy || (isInUse?.(reference) ?? false)) return;
     setError(null);
-    setBusy(`remove:${referenceKey(theme.reference)}`);
+    setBusy(`remove:${referenceKey(reference)}`);
     try {
-      await adapter.remove(theme.reference);
+      await adapter.remove(reference);
       await onRefresh();
     } catch (value) {
       setError(themeErrorMessage(value));
@@ -149,6 +153,24 @@ export function ThemesSettingsCard({
       setBusy(null);
     }
   };
+
+  // Pending and unavailable rows keep their known summary so the list does not jump while the
+  // exact resources load or fail; only a ready row can be applied.
+  const rows = catalogRows
+    ? catalogRows.map((row) => ({
+      reference: row.reference,
+      package: row.package,
+      status: row.status,
+      theme: row.theme,
+      error: row.error,
+    }))
+    : themes.map((theme) => ({
+      reference: theme.reference,
+      package: theme.package,
+      status: "ready" as const,
+      theme,
+      error: null,
+    }));
 
   return (
     <section className="settings-card" aria-labelledby="themes-heading">
@@ -248,31 +270,42 @@ export function ThemesSettingsCard({
       ) : null}
 
       <div className="theme-list">
-        {themes.length === 0 && !loading ? <p className="muted">No installed themes yet.</p> : null}
-        {themes.map((theme) => {
-          const inUse = isInUse?.(theme) ?? false;
-          const key = referenceKey(theme.reference);
+        {rows.length === 0 && !loading ? <p className="muted">No installed themes yet.</p> : null}
+        {rows.map((row) => {
+          const inUse = isInUse?.(row.reference) ?? false;
+          const pkg = row.theme?.package ?? row.package;
+          const key = referenceKey(row.reference);
           return (
-            <article key={key} className="theme-row" data-theme-id={theme.package.id}>
+            <article key={key} className="theme-row" data-theme-id={row.reference.id} data-theme-status={row.status}>
               <div className="theme-row-copy">
-                <p className="theme-row-name">{theme.package.name}</p>
+                <p className="theme-row-name">{pkg?.name ?? row.reference.id}</p>
                 <p className="theme-row-meta">
-                  {theme.package.id} {theme.package.version} · {theme.package.author} · {theme.package.license}
+                  {pkg
+                    ? `${pkg.id} ${pkg.version} · ${pkg.author} · ${pkg.license}`
+                    : `${row.reference.id} ${row.reference.version}`}
                 </p>
-                <p className="theme-row-source">{theme.package.source}</p>
+                {pkg ? <p className="theme-row-source">{pkg.source}</p> : null}
                 <p className="theme-row-digest">
-                  SHA-256 <code>{theme.reference.digest}</code>
+                  SHA-256 <code>{row.reference.digest}</code>
                 </p>
+                {row.status === "pending" ? (
+                  <p className="field-note">Loading this theme's resources…</p>
+                ) : null}
+                {row.status === "unavailable" && row.error ? (
+                  <p className="settings-error" role="alert">{row.error}</p>
+                ) : null}
                 {inUse ? <p className="field-note">Used by this deck. Choose a built-in appearance before removing it.</p> : null}
               </div>
               <div className="theme-row-actions">
                 {onUseTheme ? (
-                  <button type="button" className="button secondary small" onClick={() => onUseTheme(theme)}>
+                  <button type="button" className="button secondary small"
+                    disabled={row.status !== "ready" || !row.theme || !!busy}
+                    onClick={() => row.theme && onUseTheme(row.theme)}>
                     Use for deck
                   </button>
                 ) : null}
                 <button type="button" className="button secondary small" disabled={inUse || !!busy}
-                  onClick={() => void remove(theme)}>
+                  onClick={() => void remove(row.reference)}>
                   Remove
                 </button>
               </div>

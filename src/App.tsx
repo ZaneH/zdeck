@@ -122,7 +122,7 @@ import {
   useInstalledThemes,
 } from "./lib/customThemes";
 import { useThemeLink } from "./lib/useThemeLink";
-import type { InstalledTheme } from "./lib/customThemes";
+import type { RuntimeTheme } from "./lib/customThemes";
 import type { CustomThemeReference } from "./lib/themePackage";
 import { ThemesSettingsCard } from "./components/ThemesSettingsCard";
 
@@ -588,7 +588,7 @@ export default function App() {
       `custom:${referenceKey(theme.reference)}` === value);
     if (selected) commitDeck(setCustomTheme(deck, selected.reference, selected.package.appearance.base));
   };
-  const handleUseDeckTheme = (theme: InstalledTheme) =>
+  const handleUseDeckTheme = (theme: RuntimeTheme) =>
     commitDeck(setCustomTheme(deck, theme.reference, theme.package.appearance.base));
   const handleAccent = (accent: Accent) => commitDeck(setAccent(deck, accent));
 
@@ -737,6 +737,11 @@ export default function App() {
   }
 
   const editorPalette = route === "editor" ? editorThemeStyle(deckTheme) : null;
+  // A pending row for the same exact reference will resolve; do not call it missing yet.
+  const pendingDeckTheme = deck.customTheme
+    ? themeCatalog.rows.some((row) => row.status === "pending"
+      && referenceKey(row.reference) === referenceKey(deck.customTheme!))
+    : false;
 
   return (
     <div
@@ -875,11 +880,12 @@ export default function App() {
           <ThemesSettingsCard
             adapter={themeAdapter}
             themes={themeCatalog.themes}
+            catalogRows={themeCatalog.rows}
             loading={themeCatalog.loading}
             loadError={themeCatalog.error}
             onRefresh={themeCatalog.refresh}
             onUseTheme={handleUseDeckTheme}
-            isInUse={(theme) => isThemeInUse(deck, theme.reference)}
+            isInUse={(reference) => isThemeInUse(deck, reference)}
             link={themeLink.view}
             onLinkDismiss={themeLink.dismiss}
             onLinkRetry={themeLink.retry}
@@ -957,7 +963,7 @@ export default function App() {
               </p>
             ) : null}
 
-            {deck.customTheme && deckTheme.missing ? (
+            {deck.customTheme && deckTheme.missing && !pendingDeckTheme ? (
               <p className="storage-alert" role="alert">
                 This deck uses the installed theme {deck.customTheme.id} {deck.customTheme.version}, which is not available.{" "}
                 <a href="#/settings/general">Import the exact package</a> or{" "}

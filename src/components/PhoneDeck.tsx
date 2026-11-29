@@ -4,7 +4,7 @@ import { clampVolume, controlVolume } from "../lib/actions";
 import { activePage, findPage, pageControls } from "../lib/deck";
 import { sectionStyle } from "../lib/sections";
 import { resolveDeckTheme, resolveSectionTheme } from "../lib/customThemes";
-import type { InstalledTheme } from "../lib/customThemes";
+import type { RuntimeTheme } from "../lib/customThemes";
 import { getStorage, loadDeck, STORAGE_KEY } from "../lib/persistence";
 import type { LoadStatus } from "../lib/persistence";
 import { applyTheme } from "../lib/theme";
@@ -23,7 +23,7 @@ interface PhoneDeckProps {
   /** "native" shows the live native deck; "browser" follows localStorage. */
   mode: "browser" | "native";
   /** Exact installed packages for resolving custom references; empty when unavailable. */
-  installedThemes?: InstalledTheme[];
+  installedThemes?: RuntimeTheme[];
 }
 
 export function PhoneDeck({ initialDeck, initialStatus, mode, plugins = {}, installedThemes = [] }: PhoneDeckProps) {

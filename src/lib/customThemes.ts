@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import {
   nativeThemeAvailable, listNativeThemes, pickNativeTheme, installNativeTheme, removeNativeTheme,
 } from "./nativeTheme";
+import { listNativeThemeSummary } from "./nativeThemeResources";
+import type { NativeThemeCatalogSummary } from "./nativeThemeResources";
 import type { InstalledTheme } from "./nativeTheme";
 export type { InstalledTheme } from "./nativeTheme";
 import type { Deck, Section, Theme } from "./types";
@@ -20,8 +22,13 @@ import type {
   ThemeColorKey,
   ThemeMotif,
 } from "./themePackage";
-import { isPreparedRuntimeTheme } from "./runtimeThemes";
-import type { RuntimeTheme } from "./runtimeThemes";
+import {
+  hydrateNativeThemeCatalog,
+  installedThemeRows,
+  isPreparedRuntimeTheme,
+  pendingNativeThemeCatalog,
+} from "./runtimeThemes";
+import type { RuntimeTheme, RuntimeThemeRow } from "./runtimeThemes";
 import type { ThemeAssetLoader } from "./themeAssetResources";
 import type { ValidatedThemeAssetDescriptor } from "./themeAssetDescriptor";
 import type { ThemePresentation } from "./themePresentation";
@@ -32,6 +39,8 @@ export type { RuntimeTheme } from "./runtimeThemes";
 export interface ThemeAdapter {
   available(): boolean;
   list(): Promise<InstalledTheme[]>;
+  /** Exact native catalog rows; adapters without it fall back to `list()`. */
+  summary?(): Promise<NativeThemeCatalogSummary>;
   pick(): Promise<string | null>;
   install(source: string): Promise<InstalledTheme>;
   remove(reference: CustomThemeReference): Promise<void>;
@@ -41,6 +50,7 @@ export function nativeThemeAdapter(): ThemeAdapter {
   return {
     available: nativeThemeAvailable,
     list: listNativeThemes,
+    summary: listNativeThemeSummary,
     pick: pickNativeTheme,
     install: installNativeTheme,
     remove: removeNativeTheme,
@@ -240,7 +250,7 @@ export function isThemeInUse(deck: Deck, reference: CustomThemeReference): boole
 /** Visible, concise recovery text. Never resolves a different digest or clears a reference. */
 export function missingThemeWarning(
   deck: Deck,
-  themes: readonly InstalledTheme[],
+  themes: readonly RuntimeTheme[],
   serverError?: string | null,
 ): string | null {
   const missing = deckThemeReferences(deck).find((reference) => !findInstalledTheme(themes, reference));
@@ -259,25 +269,100 @@ export function themeErrorMessage(value: unknown): string {
   return (cleaned || "The theme operation failed.").slice(0, 300);
 }
 
-/** Loads the native catalog once; a failure stays visible without blocking launch. */
+interface InstalledThemeState {
+  adapter: ThemeAdapter | null;
+  enabled: boolean;
+  rows: RuntimeThemeRow[];
+  loading: boolean;
+  error: string | null;
+}
+
+const EMPTY_CATALOG: InstalledThemeState = {
+  adapter: null, enabled: false, rows: [], loading: false, error: null,
+};
+
+const rowError = (rows: readonly RuntimeThemeRow[]): string | null =>
+  rows.find((row) => row.status === "unavailable" && row.error)?.error ?? null;
+
+/**
+ * Loads the native catalog as exact rows plus the ready runtime themes they expose. The whole
+ * snapshot is re-read on refresh so a removed theme cannot keep its cached desktop resources.
+ * Rows are dropped immediately when the adapter changes or availability is lost, and a stale
+ * completion from an older refresh never paints.
+ *
+ * A failed refresh keeps each row's metadata but drops ready rows to unavailable: an uncertain
+ * index must not keep rendering a package the desktop may have already removed.
+ */
 export function useInstalledThemes(adapter: ThemeAdapter, enabled: boolean) {
-  const [themes, setThemes] = useState<InstalledTheme[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [state, setState] = useState<InstalledThemeState>(EMPTY_CATALOG);
+  const stateRef = useRef(state);
+  const generation = useRef(0);
+  const controllerRef = useRef<AbortController | null>(null);
+  const commit = useCallback((next: InstalledThemeState) => {
+    stateRef.current = next;
+    setState(next);
+  }, []);
+
   const refresh = useCallback(async () => {
-    if (!adapter.available()) return;
-    setLoading(true);
-    try {
-      setThemes(await adapter.list());
-      setError(null);
-    } catch (value) {
-      setError(themeErrorMessage(value));
-    } finally {
-      setLoading(false);
+    const generationAtStart = ++generation.current;
+    controllerRef.current?.abort();
+    const controller = new AbortController();
+    controllerRef.current = controller;
+    const previous = stateRef.current.enabled && stateRef.current.adapter === adapter
+      ? stateRef.current.rows : [];
+    if (!enabled || !adapter.available()) {
+      commit({ adapter, enabled: false, rows: [], loading: false, error: null });
+      return;
     }
-  }, [adapter]);
+    commit({ adapter, enabled: true, rows: previous, loading: true, error: null });
+    const current = () => !controller.signal.aborted && generation.current === generationAtStart;
+    try {
+      let rows: RuntimeThemeRow[];
+      if (adapter.summary) {
+        const summary = await adapter.summary();
+        if (!current()) return;
+        commit({
+          adapter, enabled: true, loading: true, error: null,
+          rows: pendingNativeThemeCatalog(summary, previous),
+        });
+        rows = await hydrateNativeThemeCatalog(summary, controller.signal, previous);
+      } else {
+        rows = installedThemeRows(await adapter.list());
+      }
+      if (!current()) return;
+      commit({ adapter, enabled: true, rows, loading: false, error: rowError(rows) });
+    } catch (value) {
+      if (!current()) return;
+      const reason = themeErrorMessage(value);
+      commit({
+        adapter, enabled: true, loading: false, error: reason,
+        rows: previous.map((row) => row.status === "ready"
+          ? { ...row, status: "unavailable" as const, theme: null, error: reason }
+          : row),
+      });
+    }
+  }, [adapter, enabled, commit]);
+
   useEffect(() => {
-    if (enabled) void refresh();
-  }, [enabled, refresh]);
-  return { themes, loading, error, refresh };
+    if (!enabled) {
+      generation.current++;
+      controllerRef.current?.abort();
+      commit({ adapter, enabled: false, rows: [], loading: false, error: null });
+      return;
+    }
+    void refresh();
+    return () => { controllerRef.current?.abort(); };
+  }, [adapter, enabled, refresh, commit]);
+
+  // A changed adapter or lost availability must never paint the previous snapshot for a frame.
+  const available = enabled && adapter.available();
+  const active = available && state.enabled && state.adapter === adapter;
+  const rows = active ? state.rows : [];
+  return {
+    rows,
+    themes: rows.flatMap((row) => (row.status === "ready" && row.theme ? [row.theme] : [])),
+    loading: available && (!active || state.loading),
+    error: active ? state.error : null,
+    refresh,
+  };
 }

@@ -5,6 +5,9 @@ import sample from "../../packages/themes/midnight-maze.zdeck-theme.json";
 import { validateThemePackage } from "../lib/themePackage";
 import type { CustomThemeReference } from "../lib/themePackage";
 import type { InstalledTheme, ThemeAdapter } from "../lib/customThemes";
+import type { PreparedRuntimeTheme, RuntimeThemeRow } from "../lib/runtimeThemes";
+import { VALIDATOR_VERSION, type ValidatedThemeAssetDescriptor } from "../lib/themeAssetDescriptor";
+import { presentationProfiles, validateThemePresentation } from "../lib/themePresentation";
 import type { ThemeLinkView } from "../lib/nativeThemeLink";
 import { ThemesSettingsCard } from "./ThemesSettingsCard";
 
@@ -31,8 +34,44 @@ const LINK_ERROR: ThemeLinkView = {
   error: "The theme link could not be downloaded from the configured registry website.",
 };
 
+const pendingPkg = validateThemePackage({ ...sample, id: "pending-theme", name: "Pending Theme" })!;
+const unavailablePkg = validateThemePackage({ ...sample, id: "broken-theme", name: "Broken Theme" })!;
+const pendingRow: RuntimeThemeRow = {
+  reference: { id: pendingPkg.id, version: pendingPkg.version, digest: "e".repeat(64) },
+  package: pendingPkg, status: "pending", theme: null, error: null, authority: "native",
+};
+const unavailableRow: RuntimeThemeRow = {
+  reference: { id: unavailablePkg.id, version: unavailablePkg.version, digest: "f".repeat(64) },
+  package: unavailablePkg, status: "unavailable", theme: null,
+  error: "The archive is unavailable.", authority: "native",
+};
+const preparedReference = { id: pkg.id, version: pkg.version, digest: "d".repeat(64) };
+const preparedDescriptor: ValidatedThemeAssetDescriptor = {
+  schema: 1,
+  reference: preparedReference,
+  validatorVersion: VALIDATOR_VERSION,
+  package: pkg,
+  presentation: validateThemePresentation(structuredClone(presentationProfiles.glass))!,
+  css: ".prepared{}",
+  urls: [],
+  assets: [],
+  licenseText: "MIT\n",
+};
+const preparedTheme: PreparedRuntimeTheme = {
+  kind: "prepared",
+  package: pkg,
+  reference: preparedReference,
+  descriptor: preparedDescriptor,
+  load: async () => new Uint8Array(),
+};
+const preparedRow: RuntimeThemeRow = {
+  reference: preparedReference, package: pkg, status: "ready", theme: preparedTheme,
+  error: null, authority: "native",
+};
+
 type Fixture = {
   initialThemes?: InstalledTheme[];
+  initialRows?: RuntimeThemeRow[];
   pick?: () => Promise<string | null>;
   installError?: string;
   removeError?: string;
@@ -43,8 +82,9 @@ type Fixture = {
   lateLink?: ThemeLinkView | null;
 };
 
-function ThemesHarness({ initialThemes = [], pick = async () => SOURCE, installError, removeError, width = 720, initialLink = null, holdLinkOnDismiss = false, afterDismissLink = null, lateLink = null }: Fixture) {
+function ThemesHarness({ initialThemes = [], initialRows, pick = async () => SOURCE, installError, removeError, width = 720, initialLink = null, holdLinkOnDismiss = false, afterDismissLink = null, lateLink = null }: Fixture) {
   const [themes, setThemes] = useState(initialThemes);
+  const [rows, setRows] = useState(initialRows ?? []);
   const [link, setLink] = useState<ThemeLinkView | null>(initialLink);
   const [events, setEvents] = useState<string[]>([]);
   const log = (event: string) => setEvents((current) => [...current, event]);
@@ -68,11 +108,13 @@ function ThemesHarness({ initialThemes = [], pick = async () => SOURCE, installE
       log("remove");
       if (removeError) throw new Error(removeError);
       setThemes([]);
+      setRows([]);
     },
   }), [themes, pick, installError, removeError, lateLink]);
   return (
     <div style={{ width, maxWidth: "100%" }} data-events={events.join(",")}>
-      <ThemesSettingsCard adapter={adapter} themes={themes} loading={false} loadError={null}
+      <ThemesSettingsCard adapter={adapter} themes={themes} catalogRows={initialRows ? rows : undefined}
+        loading={false} loadError={null}
         onRefresh={async () => log("refresh")}
         onUseTheme={(theme) => log(`use:${theme.reference.digest}`)}
         isInUse={() => false}
@@ -151,6 +193,37 @@ export const RemoveFailure: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Remove" }));
     await waitFor(() => expect(canvas.getByRole("alert")).toHaveTextContent("Theme is in use by a saved deck."));
     expect(events(canvasElement)).toContain("remove");
+  },
+};
+
+export const PendingCatalogRowDisablesUse: Story = {
+  args: { initialRows: [pendingRow] },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    expect(canvas.getByText("Pending Theme")).toBeVisible();
+    expect(canvas.getByText(/Loading this theme's resources/)).toBeVisible();
+    expect(canvas.getByRole("button", { name: "Use for deck" })).toBeDisabled();
+    expect(canvas.queryByRole("alert")).toBeNull();
+  },
+};
+
+export const UnavailableCatalogRowCanBeRemoved: Story = {
+  args: { initialRows: [unavailableRow] },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    expect(canvas.getByRole("alert")).toHaveTextContent("The archive is unavailable.");
+    expect(canvas.getByRole("button", { name: "Use for deck" })).toBeDisabled();
+    await userEvent.click(canvas.getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(events(canvasElement)).toContain("remove"));
+  },
+};
+
+export const PreparedCatalogRowAppliesWithoutSource: Story = {
+  args: { initialRows: [preparedRow] },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Use for deck" }));
+    await waitFor(() => expect(events(canvasElement)).toContain(`use:${preparedReference.digest}`));
   },
 };
 

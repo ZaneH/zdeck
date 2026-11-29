@@ -3,7 +3,7 @@ import { Cog } from "lucide-react";
 import { ACCENTS } from "../lib/types";
 import type { Accent, Theme } from "../lib/types";
 import type { CustomThemeReference } from "../lib/themePackage";
-import type { InstalledTheme } from "../lib/customThemes";
+import type { RuntimeTheme } from "../lib/customThemes";
 import { referenceKey } from "../lib/customThemes";
 import { useExclusiveMenu } from "../lib/useExclusiveMenu";
 
@@ -27,7 +27,7 @@ export function SectionSettingsMenu({
   theme: Theme | null;
   accent: Accent | null;
   customTheme: CustomThemeReference | null;
-  themes: InstalledTheme[];
+  themes: RuntimeTheme[];
   inheritedTheme: Theme;
   inheritedAccentName: string;
   disabled?: boolean;

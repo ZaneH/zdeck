@@ -205,6 +205,33 @@ function nativePlans(
   return pinned.themes.map((theme) => nativePlan(theme, previous));
 }
 
+/**
+ * Legacy adapter `list()` fallback: one ready native row per listed installed theme. The source is
+ * already carried by the adapter payload, so nothing is fetched or reconstructed here.
+ */
+export function installedThemeRows(themes: readonly InstalledTheme[]): RuntimeThemeRow[] {
+  if (!Array.isArray(themes) || themes.length > MAX_RUNTIME_THEME_ROWS) invalid();
+  const identities = new Set<string>();
+  return themes.map((theme) => {
+    const reference = validateCustomThemeReference(theme?.reference);
+    const pkg = validateThemePackage(theme?.package);
+    if (!reference || !pkg || pkg.id !== reference.id || pkg.version !== reference.version
+      || typeof theme.source !== "string") invalid();
+    const identity = `${reference.id}@${reference.version}`;
+    if (identities.has(identity)) invalid();
+    identities.add(identity);
+    const owned: InstalledTheme = {
+      package: pkg,
+      reference,
+      source: theme.source,
+      ...(theme.style
+        ? { style: { css: theme.style.css, presentation: structuredClone(theme.style.presentation) } }
+        : {}),
+    };
+    return readyRow(reference, pkg, owned, undefined, "native");
+  });
+}
+
 /** Immediate catalog rows: reusable ready rows plus pending placeholders, no resource fetch. */
 export function pendingNativeThemeCatalog(
   summary: NativeThemeCatalogSummary,

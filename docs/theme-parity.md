@@ -194,9 +194,13 @@ concurrent removal; authenticated routes must check approval/reference status on
 The desktop exposes a bounded catalog-summary command and binary descriptor/asset reads, guarded
 by the existing main-window/local-origin policy. Reads require the exact committed reference and
 current descriptor hint; assets use native-assigned keys, not paths or digest-only capabilities.
-The existing `theme_list` wire contract remains unchanged. Frontend summary/resource-client and
-authenticated phone-route integration are still in progress; these commands alone do not enable
-schema-3 installation or demonstrate native-WebView behavior.
+The existing `theme_list` wire contract remains unchanged. The desktop Settings catalog now reads
+this summary through `ThemeAdapter.summary()` and hydrates exact legacy sources or prepared
+descriptors with `hydrateNativeThemeCatalog`; adapters without `summary()` still fall back to
+`theme_list`. Pending and unavailable rows keep their known package/meta, only ready rows can be
+applied, and a failed refresh drops ready rows to unavailable rather than rendering uncertain
+native resources. Authenticated phone-route integration remains in progress; these commands
+alone do not enable schema-3 installation or demonstrate native-WebView behavior.
 
 The dormant `theme_asset_review.rs` inbox captures one bounded archive and prepared result behind
 an expiring 128-bit review ID. Preview reads require that live ID and descriptor hint; explicit

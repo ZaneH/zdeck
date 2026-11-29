@@ -9,6 +9,7 @@ import type { NativeThemeCatalogSummary, NativeThemeSummary } from "../src/lib/n
 import {
   hydrateNativeThemeCatalog,
   hydrateRemoteThemeCatalog,
+  installedThemeRows,
   isPreparedRuntimeTheme,
   pendingNativeThemeCatalog,
   pendingRemoteThemeCatalog,
@@ -124,6 +125,30 @@ function descriptorResponse(bytes: Uint8Array, status = 200): Response {
 }
 
 const signal = () => new AbortController().signal;
+
+describe("legacy adapter catalog", () => {
+  it("maps an installed-theme list to ready native rows without inventing sources", () => {
+    const rows = installedThemeRows([installedLegacy]);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.status).toBe("ready");
+    expect(rows[0]!.authority).toBe("native");
+    expect(rows[0]!.theme).toEqual(installedLegacy);
+    expect(mocks.invoke).not.toHaveBeenCalled();
+
+    for (const bad of [
+      [{ ...installedLegacy, package: pkg("other-theme", "9.0.0") }],
+      [{ ...installedLegacy, source: 3 as unknown as string }],
+      [installedLegacy, installedLegacy],
+    ]) {
+      try {
+        installedThemeRows(bad as InstalledTheme[]);
+        expect.unreachable();
+      } catch (value) {
+        expect(value).toMatchObject({ kind: "invalid_arguments" });
+      }
+    }
+  });
+});
 
 describe("native runtime catalog", () => {
   it("serializes descriptor loads instead of exhausting resource-read slots", async () => {
