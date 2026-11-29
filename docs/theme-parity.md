@@ -156,6 +156,17 @@ inspection has no hard CPU deadline. Seven focused tests cover budgets, descript
 bindings, mismatched worker results and busy-slot rejection; this is not yet an actual-binary
 whole-package integration or rendering test.
 
+The frontend now validates native descriptors with exact field sets, mirrored budgets and
+SHA-256 over one owned byte snapshot. `PreparedThemeSurface` loads normalized resources through
+a caller-owned loader, checks byte lengths/digests before creating blob URLs, binds only actual
+canonical CSS URL tokens (not strings/comments), and revokes URLs on replacement/unmount.
+Descriptor or loader-authority changes immediately suppress stale resources. Browser stories
+exercise real image/font blob loading, unchanged frame CSP, host-font isolation, failed hashes,
+resource switching and revocation. The font story uses an original unnormalized synthetic CFF
+fixture: it proves rendering/byte ownership, not an end-to-end native sanitization attestation.
+Focused browser checks and a Storybook production build passed locally; native WebViews remain
+unverified. These reusable surfaces are not yet connected to the install/store/phone flow.
+
 Next integration keeps original ZIPs in native storage and serves separate normalized resources;
 it must not enlarge base64 catalog entries or send fonts/images in deck/socket snapshots.
 Original whole-ZIP identity remains distinct from normalized resource hashes. Resource serving
