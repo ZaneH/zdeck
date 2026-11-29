@@ -135,6 +135,22 @@ must not expose filesystem paths. Validate declarations and content identities o
 receipt. CSP changes should name only necessary host sources; never add broad `https:` or `*`.
 Expose failures without blocking launch or silently substituting another package digest.
 
+### Asset-bearing archive staging
+
+`theme_asset_archive.rs` adds a separate schema-3 inspector; existing schema-2 imports and exact
+identities remain unchanged. Schema 3 declares `{path, kind, license}` assets under `assets/`,
+with PNG/JPEG/WebP/TTF/OTF kinds, a 16 MiB whole ZIP, 16 assets (at most four fonts), and
+exactly three required root files plus declared STORED asset files. The inspector validates
+manifest/profile/CSS references and bounded EOF/CRC reads before returning **encoded inputs**
+for the worker. Inspection is not normalization, permission verification, installation or
+render readiness. Schema 3 is not accepted by the current picker/store/frontend yet.
+
+Next integration keeps original ZIPs in native storage and serves separate normalized resources;
+it must not enlarge base64 catalog entries or send fonts/images in deck/socket snapshots.
+Original whole-ZIP identity remains distinct from normalized resource hashes. Resource serving
+must require device approval and an exact active-deck reference, not the public static frontend
+asset provider. Native reviews must capture bytes once and retain explicit Install then Use.
+
 ## Asset preparation — native boundaries, not import support
 
 The focused asset probes established a feasible normalization path on Darwin arm64 with Rust

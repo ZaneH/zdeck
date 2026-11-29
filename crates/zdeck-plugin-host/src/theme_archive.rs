@@ -9,7 +9,7 @@ use std::collections::{HashMap, HashSet};
 use std::io::Read;
 
 use base64::{engine::general_purpose::STANDARD, Engine};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use zip::CompressionMethod;
@@ -161,34 +161,41 @@ fn parse_manifest(text: &str) -> Result<Manifest, &'static str> {
         || manifest.stylesheet != "surface.css"
         || manifest.license != "LICENSE.txt"
         || !manifest.assets.is_empty()
-        || !manifest.fallback.valid()
-        || manifest.fallback.appearance.base != Theme::Dark
+        || validate_fallback(&manifest.fallback).is_err()
         || !manifest.presentation.valid()
     {
-        return Err(invalid());
-    }
-    // Keep the shared package parser authoritative for byte-level rules too.
-    if parse_theme_package(&serde_json::to_vec(&manifest.fallback).map_err(|_| invalid())?).is_none() {
         return Err(invalid());
     }
     Ok(manifest)
 }
 
-#[derive(Deserialize)]
+/// Shared schema-2/schema-3 fallback rules: a valid package on the neutral dark base that the
+/// shared byte-level package parser also accepts.
+pub(crate) fn validate_fallback(package: &ThemePackage) -> Result<(), &'static str> {
+    if !package.valid() || package.appearance.base != Theme::Dark {
+        return Err(invalid());
+    }
+    if parse_theme_package(&serde_json::to_vec(package).map_err(|_| invalid())?).is_none() {
+        return Err(invalid());
+    }
+    Ok(())
+}
+
+#[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct Presentation {
+pub(crate) struct Presentation {
     slider_axis: SliderAxis,
     rules: Vec<GeometryRule>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 enum SliderAxis {
     Horizontal,
     Vertical,
 }
 
-#[derive(Deserialize, Clone, Copy, PartialEq, Eq)]
+#[derive(Deserialize, Serialize, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
 enum PresentationKind {
     Button,
@@ -199,12 +206,12 @@ enum PresentationKind {
     Value,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct GeometryMatch {
-    #[serde(default, deserialize_with = "non_null")]
+    #[serde(default, deserialize_with = "non_null", skip_serializing_if = "Option::is_none")]
     action: Option<String>,
-    #[serde(default, deserialize_with = "non_null")]
+    #[serde(default, deserialize_with = "non_null", skip_serializing_if = "Option::is_none")]
     presentation: Option<PresentationKind>,
 }
 
@@ -217,7 +224,7 @@ where
     T::deserialize(deserializer).map(Some)
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct GeometryRule {
     #[serde(rename = "match")]
@@ -244,7 +251,7 @@ fn shape(value: &str) -> bool {
 }
 
 impl Presentation {
-    fn valid(&self) -> bool {
+    pub(crate) fn valid(&self) -> bool {
         if !matches!(self.slider_axis, SliderAxis::Horizontal | SliderAxis::Vertical)
             || self.rules.is_empty() || self.rules.len() > 16 {
             return false;
