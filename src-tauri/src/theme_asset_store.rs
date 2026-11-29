@@ -4,6 +4,7 @@
 //!
 //! ```text
 //! <root>/raw/<originalDigest>.zip                                   # exact original archive
+//! <root>/raw/<sourceDigest>.json                                    # exact JSON theme source
 //! <root>/prepared/<originalDigest>/<validatorVersion>.<descriptorDigest>/
 //!     descriptor.json
 //!     <normalizedAssetDigest>                                       # no archive path names
@@ -15,6 +16,12 @@
 //! This is an object layer, not a catalog: it has no index, no installation, no activation, no
 //! "in use" accounting and no garbage collection. Objects published here are unreachable until a
 //! future catalog commit references them; an orphan left by a crash is bounded and harmless here.
+//!
+//! Raw objects (`publish_raw`/`read_raw`) store exactly the bytes the caller handed over, bounded
+//! per kind (JSON at `MAX_THEME_PACKAGE_BYTES`, ZIP at `MAX_ARCHIVE_BYTES`) and verified against
+//! their SHA-256 digest. This layer does not parse or validate the format: the caller (the theme
+//! store, which owns the parser) decides what bytes are admissible, and the raw destination name
+//! comes from a trusted `RawKind`, never from a renderer or archive path.
 //!
 //! Publication is one bounded transaction: everything is written and fsynced in a private staging
 //! directory, then the prepared generation appears under its final name by one same-parent
@@ -57,6 +64,7 @@ use zdeck_plugin_host::theme_asset_archive::{
 };
 use zdeck_plugin_host::theme_font::MAX_OUTPUT_BYTES as MAX_FONT_OUTPUT_BYTES;
 use zdeck_plugin_host::theme_image::{MAX_DIMENSION, MAX_OUTPUT_BYTES as MAX_IMAGE_OUTPUT_BYTES, MAX_PIXELS};
+use zdeck_schema::theme_package::MAX_THEME_PACKAGE_BYTES;
 
 use crate::theme_asset_prepare::{PreparedThemeArchive, VALIDATOR_VERSION};
 
@@ -131,6 +139,32 @@ pub struct ThemeAssetBytes {
     pub mime: &'static str,
 }
 
+/// Which raw source format an object holds, and therefore its extension and size bound.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RawKind {
+    /// Exact JSON theme package source bytes.
+    Json,
+    /// Exact theme ZIP bytes (legacy schema-2 source or schema-3 original).
+    Zip,
+}
+
+impl RawKind {
+    fn extension(self) -> &'static str {
+        match self {
+            Self::Json => "json",
+            Self::Zip => "zip",
+        }
+    }
+
+    /// Raw storage bound; the caller may apply a stricter per-format policy on top.
+    pub fn max_bytes(self) -> usize {
+        match self {
+            Self::Json => MAX_THEME_PACKAGE_BYTES,
+            Self::Zip => MAX_ARCHIVE_BYTES,
+        }
+    }
+}
+
 /// Digest-addressed theme object store rooted at a native-owned directory.
 pub struct ThemeAssetObjects {
     root: PathBuf,
@@ -164,7 +198,6 @@ impl ThemeAssetObjects {
 
         let _guard = self.write_lock.lock().map_err(|_| ThemeAssetStoreError::Locked)?;
         self.ensure_root()?;
-        let raw_dir = self.guarded_child(&self.root, "raw")?;
         let prepared_dir = self.guarded_child(&self.root, "prepared")?;
         let source_dir = self.guarded_child(&prepared_dir, &descriptor.reference.digest)?;
         let generation_name = format!("{VALIDATOR_VERSION}.{}", prepared.descriptor_digest);
@@ -186,10 +219,9 @@ impl ThemeAssetObjects {
         sync_dir(&staged_generation);
         sync_dir(&stage.path);
 
-        let raw_destination = raw_dir.join(format!("{}.zip", descriptor.reference.digest));
-        publish_file_immutable(
+        self.publish_raw_staged(
+            RawKind::Zip,
             &staged_raw,
-            &raw_destination,
             original_zip.len(),
             &descriptor.reference.digest,
         )?;
@@ -198,19 +230,62 @@ impl ThemeAssetObjects {
         publish_generation(&staged_generation, &generation_destination, prepared)?;
         sync_dir(&source_dir);
         sync_dir(&prepared_dir);
+        Ok(())
+    }
+
+    /// Persist one raw source object exactly as given and return its SHA-256 digest name.
+    ///
+    /// Format validity is the caller's policy: only emptiness, the per-kind bound and the digest
+    /// are checked here. Idempotent; a torn or foreign object at the same digest is a visible
+    /// `Corrupt`/`UnsafePath` error, never overwritten.
+    pub fn publish_raw(
+        &self,
+        kind: RawKind,
+        bytes: &[u8],
+    ) -> Result<String, ThemeAssetStoreError> {
+        let digest = raw_digest(kind, bytes)?;
+        let _guard = self.write_lock.lock().map_err(|_| ThemeAssetStoreError::Locked)?;
+        self.ensure_root()?;
+        let stage = self.create_stage()?;
+        let staged = stage.path.join("raw");
+        self.write_staged(&staged, bytes)?;
+        sync_dir(&stage.path);
+        self.publish_raw_staged(kind, &staged, bytes.len(), &digest)?;
+        Ok(digest)
+    }
+
+    /// Exact raw source bytes of one kind, verified against the digest that names them.
+    pub fn read_raw(
+        &self,
+        kind: RawKind,
+        digest: &str,
+    ) -> Result<Vec<u8>, ThemeAssetStoreError> {
+        if !is_hex64(digest) {
+            return Err(ThemeAssetStoreError::InvalidInput);
+        }
+        guarded_dir(&self.root)?;
+        let raw = guarded_dir(&self.root.join("raw"))?;
+        read_verified(&raw.join(format!("{digest}.{}", kind.extension())), kind.max_bytes(), digest)
+    }
+
+    /// Link one already-staged raw file under `raw/`; the caller holds the write lock.
+    fn publish_raw_staged(
+        &self,
+        kind: RawKind,
+        staged: &Path,
+        len: usize,
+        digest: &str,
+    ) -> Result<(), ThemeAssetStoreError> {
+        let raw_dir = self.guarded_child(&self.root, "raw")?;
+        let destination = raw_dir.join(format!("{digest}.{}", kind.extension()));
+        publish_file_immutable(staged, &destination, len, digest)?;
         sync_dir(&raw_dir);
         Ok(())
     }
 
     /// Exact original archive bytes, verified against the digest that names them.
     pub fn read_original(&self, original_digest: &str) -> Result<Vec<u8>, ThemeAssetStoreError> {
-        if !is_hex64(original_digest) {
-            return Err(ThemeAssetStoreError::InvalidInput);
-        }
-        guarded_dir(&self.root)?;
-        let raw = guarded_dir(&self.root.join("raw"))?;
-        let path = raw.join(format!("{original_digest}.zip"));
-        read_verified(&path, MAX_ARCHIVE_BYTES, original_digest)
+        self.read_raw(RawKind::Zip, original_digest)
     }
 
     /// Exact serialized descriptor, verified against the descriptor digest that names it.
@@ -361,6 +436,17 @@ fn is_hex64(value: &str) -> bool {
 
 fn hex64_of(bytes: &[u8]) -> String {
     Sha256::digest(bytes).iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+/// Bound and digest one raw object before any disk work.
+fn raw_digest(kind: RawKind, bytes: &[u8]) -> Result<String, ThemeAssetStoreError> {
+    if bytes.is_empty() {
+        return Err(ThemeAssetStoreError::InvalidInput);
+    }
+    if bytes.len() > kind.max_bytes() {
+        return Err(ThemeAssetStoreError::TooLarge);
+    }
+    Ok(hex64_of(bytes))
 }
 
 #[cfg(windows)]
@@ -1107,5 +1193,92 @@ mod tests {
         let huge = vec![0u8; MAX_ARCHIVE_BYTES + 1];
         assert_eq!(store.publish(&huge, &prepared), Err(ThemeAssetStoreError::TooLarge));
         assert!(!root.0.exists());
+    }
+
+    const TERMINAL_ZIP: &[u8] = include_bytes!("../../packages/themes/terminal.zdeck-theme.zip");
+
+    #[test]
+    fn raw_json_roundtrips_exact_bytes_and_digest_identity() {
+        let root = TempRoot::new("raw-json");
+        // Noncanonical whitespace must survive byte-for-byte; this layer does not reparse JSON.
+        let json = b"{\n  \"schema\": 1,\n  \"id\": \"x\"\n}".to_vec();
+        let store = ThemeAssetObjects::new(root.0.clone());
+        let digest = store.publish_raw(RawKind::Json, &json).unwrap();
+        assert_eq!(digest, hex64_of(&json));
+        assert_eq!(store.publish_raw(RawKind::Json, &json).unwrap(), digest);
+
+        let reopened = ThemeAssetObjects::new(root.0.clone());
+        assert_eq!(reopened.read_raw(RawKind::Json, &digest).unwrap(), json);
+        assert_eq!(reopened.read_raw(RawKind::Zip, &digest), Err(ThemeAssetStoreError::Unavailable));
+        assert_eq!(reopened.read_raw(RawKind::Json, "../../etc/passwd"), Err(ThemeAssetStoreError::InvalidInput));
+        assert_eq!(reopened.read_raw(RawKind::Json, &"ab".repeat(32)), Err(ThemeAssetStoreError::Unavailable));
+        assert!(root.0.join("raw").join(format!("{digest}.json")).is_file());
+        assert!(stage_dirs(&root.0).is_empty());
+    }
+
+    #[test]
+    fn raw_bounds_are_enforced_before_touching_disk() {
+        let root = TempRoot::new("raw-bounds");
+        let store = ThemeAssetObjects::new(root.0.clone());
+        assert_eq!(store.publish_raw(RawKind::Json, b""), Err(ThemeAssetStoreError::InvalidInput));
+        assert_eq!(store.publish_raw(RawKind::Zip, b""), Err(ThemeAssetStoreError::InvalidInput));
+        let oversized = vec![b' '; MAX_THEME_PACKAGE_BYTES + 1];
+        assert_eq!(store.publish_raw(RawKind::Json, &oversized), Err(ThemeAssetStoreError::TooLarge));
+        assert!(!root.0.exists());
+    }
+
+    #[test]
+    fn corrupt_raw_object_is_reported_and_preserved() {
+        let root = TempRoot::new("raw-corrupt");
+        let bytes = b"{\"a\":1}".to_vec();
+        let store = ThemeAssetObjects::new(root.0.clone());
+        let digest = store.publish_raw(RawKind::Json, &bytes).unwrap();
+        let path = root.0.join("raw").join(format!("{digest}.json"));
+        let mut corrupt = bytes.clone();
+        corrupt[0] ^= 0xff;
+        std::fs::write(&path, &corrupt).unwrap();
+
+        assert_eq!(store.publish_raw(RawKind::Json, &bytes), Err(ThemeAssetStoreError::Corrupt));
+        assert_eq!(std::fs::read(&path).unwrap(), corrupt, "bad existing bytes must not be replaced");
+        assert_eq!(store.read_raw(RawKind::Json, &digest), Err(ThemeAssetStoreError::Corrupt));
+        assert!(stage_dirs(&root.0).is_empty());
+    }
+
+    #[test]
+    fn raw_write_failure_leaves_no_stage_or_partial_object() {
+        let root = TempRoot::new("raw-torn");
+        let store = ThemeAssetObjects::new(root.0.clone());
+        store.fail_after_writes(1);
+        assert_eq!(store.publish_raw(RawKind::Json, b"{}"), Err(ThemeAssetStoreError::Io));
+        assert!(stage_dirs(&root.0).is_empty());
+        assert!(!root.0.join("raw").read_dir().map(|mut dir| dir.next().is_some()).unwrap_or(false));
+    }
+
+    #[test]
+    fn raw_zip_roundtrips_exact_bytes_without_reencoding() {
+        let root = TempRoot::new("raw-zip");
+        let store = ThemeAssetObjects::new(root.0.clone());
+        let digest = store.publish_raw(RawKind::Zip, TERMINAL_ZIP).unwrap();
+        assert_eq!(digest, hex64_of(TERMINAL_ZIP));
+        assert_eq!(store.publish_raw(RawKind::Zip, TERMINAL_ZIP).unwrap(), digest);
+        assert_eq!(ThemeAssetObjects::new(root.0.clone()).read_raw(RawKind::Zip, &digest).unwrap(), TERMINAL_ZIP);
+        assert_eq!(store.read_raw(RawKind::Json, &digest), Err(ThemeAssetStoreError::Unavailable));
+        assert!(root.0.join("raw").join(format!("{digest}.zip")).is_file());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn symlinked_raw_parent_is_refused_for_raw_publication() {
+        use std::os::unix::fs::symlink;
+
+        let root = TempRoot::new("raw-symlink");
+        std::fs::create_dir_all(&root.0).unwrap();
+        let outside = TempRoot::new("raw-symlink-outside");
+        std::fs::create_dir_all(&outside.0).unwrap();
+        symlink(&outside.0, root.0.join("raw")).unwrap();
+        let store = ThemeAssetObjects::new(root.0.clone());
+        assert_eq!(store.publish_raw(RawKind::Json, b"{}"), Err(ThemeAssetStoreError::UnsafePath));
+        assert_eq!(store.read_raw(RawKind::Json, &hex64_of(b"{}")), Err(ThemeAssetStoreError::UnsafePath));
+        assert!(std::fs::read_dir(&outside.0).unwrap().next().is_none());
     }
 }
