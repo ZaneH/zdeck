@@ -1,12 +1,26 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { createDefaultDeck } from "../src/lib/deck";
+import { createDefaultDeck, setCustomTheme } from "../src/lib/deck";
+import type { RuntimeThemeRow } from "../src/lib/runtimeThemes";
 
 const fixture = vi.hoisted(() => ({
   remote: {} as Record<string, unknown>,
   showActivity: false,
   navigation: {} as { pageId: string; pageIds: string[]; sectionIds: string[]; onPageChange: (id: string) => void },
+  catalog: {
+    rows: [] as RuntimeThemeRow[],
+    themes: [] as never[],
+    error: null as string | null,
+    retry: (() => {}) as () => void,
+    pending: false,
+  },
+  catalogInput: null as null | {
+    legacy: { reference: { id: string; version: string; digest: string } }[];
+    hints: { reference: { id: string; version: string; digest: string } }[];
+    enabled: boolean;
+    authorityKey: string;
+  },
 }));
 vi.mock("react", async (original) => {
   const react = await original<typeof import("react")>();
@@ -22,11 +36,23 @@ vi.mock("../src/components/phoneNavigation", async (original) => {
   } };
 });
 vi.mock("../src/lib/useRemotePhone", () => ({ useRemotePhone: () => fixture.remote }));
+vi.mock("../src/lib/useRemoteThemeCatalog", () => ({
+  useRemoteThemeCatalog: (
+    legacy: { reference: { id: string; version: string; digest: string } }[],
+    hints: { reference: { id: string; version: string; digest: string } }[],
+    enabled: boolean,
+    authorityKey: string,
+  ) => {
+    fixture.catalogInput = { legacy, hints, enabled, authorityKey };
+    return fixture.catalog;
+  },
+}));
 import { RemotePhoneApp } from "../src/components/RemotePhoneApp";
 
 const deck = createDefaultDeck();
 const makeRemote = (overrides: Record<string, unknown> = {}) => ({
   phase: "active", deck, plugins: {}, revision: 1, pageId: "page_media",
+  externalThemes: [], preparedThemes: [], themeError: null,
   invite: null, pairingError: null, statusText: "", busyControlId: null,
   result: null, resultKind: "none", activity: [], warning: null,
   submitPairing: vi.fn(), cancelPairing: vi.fn(), press: vi.fn(),
@@ -39,6 +65,8 @@ const tileClass = (html: string, action: string) =>
 describe("remote phone command gating", () => {
   beforeEach(() => {
     fixture.showActivity = false;
+    fixture.catalog = { rows: [], themes: [], error: null, retry: vi.fn(), pending: false };
+    fixture.catalogInput = null;
     vi.stubGlobal("window", { location: { protocol: "https:" } });
   });
   afterEach(() => vi.unstubAllGlobals());
@@ -135,5 +163,82 @@ describe("remote phone command gating", () => {
       expect(tileClass(html, action)).toContain("is-disabled");
       expect(tileClass(html, action)).not.toContain("is-transient-disabled");
     }
+  });
+
+  it("hydrates only the deck's own references and keeps a pending verified theme quiet", () => {
+    const themeReference = { id: "midnight-maze", version: "0.1.0", digest: "a".repeat(64) };
+    const otherReference = { ...themeReference, digest: "b".repeat(64) };
+    const themed = setCustomTheme(structuredClone(deck), themeReference, "dark");
+    fixture.remote = makeRemote({
+      deck: themed,
+      externalThemes: [
+        { package: {}, reference: otherReference, source: "{}" },
+        { package: {}, reference: themeReference, source: "{}" },
+      ],
+      preparedThemes: [{
+        reference: themeReference,
+        descriptorHint: {
+          validatorVersion: "theme-assets-1", descriptorDigest: "c".repeat(64), descriptorBytes: 10,
+        },
+      }],
+    });
+    fixture.catalog = {
+      rows: [{ reference: themeReference, package: null, status: "pending", theme: null, error: null, authority: "remote" }],
+      themes: [],
+      error: null,
+      retry: vi.fn(),
+      pending: false,
+    };
+    const html = renderToStaticMarkup(createElement(RemotePhoneApp, { initialInvite: null }));
+    expect(fixture.catalogInput).toMatchObject({
+      enabled: true,
+      authorityKey: "phone",
+      legacy: [{ reference: themeReference }],
+      hints: [{ reference: themeReference }],
+    });
+    expect(html).not.toContain("Installed theme unavailable");
+    expect(html).not.toContain('data-kind="theme"');
+  });
+
+  it("shows a genuine catalog failure beside the trusted base", () => {
+    const themeReference = { id: "midnight-maze", version: "0.1.0", digest: "a".repeat(64) };
+    const themed = setCustomTheme(structuredClone(deck), themeReference, "dark");
+    fixture.remote = makeRemote({ deck: themed });
+    fixture.catalog = {
+      rows: [{ reference: themeReference, package: null, status: "unavailable", theme: null,
+        error: "This device is not authorized to load theme resources.", authority: "remote" }],
+      themes: [],
+      error: "This device is not authorized to load theme resources.",
+      retry: vi.fn(),
+      pending: false,
+    };
+    const html = renderToStaticMarkup(createElement(RemotePhoneApp, { initialInvite: null }));
+    expect(html).toContain("Installed theme unavailable");
+    expect(html).toContain("This device is not authorized to load theme resources.");
+    expect(html).toContain("Retry theme resources");
+    expect(html).not.toContain('disabled=""');
+
+    fixture.catalog.pending = true;
+    expect(renderToStaticMarkup(createElement(RemotePhoneApp, { initialInvite: null })))
+      .toContain('disabled=""');
+  });
+
+  it("does not offer a catalog retry for a server-side theme failure", () => {
+    fixture.remote = makeRemote({ themeError: "This deck uses a theme that is not available here." });
+    const html = renderToStaticMarkup(createElement(RemotePhoneApp, { initialInvite: null }));
+    expect(html).toContain("This deck uses a theme that is not available here.");
+    expect(html).not.toContain("Retry theme resources");
+  });
+
+  it("hides the catalog retry while inactive", () => {
+    const themeReference = { id: "midnight-maze", version: "0.1.0", digest: "a".repeat(64) };
+    const themed = setCustomTheme(structuredClone(deck), themeReference, "dark");
+    fixture.remote = makeRemote({ deck: themed, phase: "disconnected" });
+    fixture.catalog = {
+      rows: [], themes: [], error: "The theme resources could not be loaded.",
+      retry: vi.fn(), pending: false,
+    };
+    const html = renderToStaticMarkup(createElement(RemotePhoneApp, { initialInvite: null }));
+    expect(html).not.toContain("Retry theme resources");
   });
 });

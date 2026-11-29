@@ -2,11 +2,17 @@ import { useEffect, useRef, useState } from "react";
 import { effectivePresentation } from "../lib/presentations";
 import { controlVolume } from "../lib/actions";
 import { activePage, findPage, pageControls } from "../lib/deck";
-import { sectionStyle } from "../lib/sections";
-import { resolveDeckTheme, resolveSectionTheme } from "../lib/customThemes";
-import type { InstalledTheme } from "../lib/customThemes";
+import { sectionAppearance, sectionStyle } from "../lib/sections";
+import {
+  deckThemeReferences,
+  referenceKey,
+  resolveDeckTheme,
+  resolveSectionTheme,
+} from "../lib/customThemes";
+import type { RuntimeTheme } from "../lib/customThemes";
 import { applyTheme } from "../lib/theme";
 import { useRemotePhone } from "../lib/useRemotePhone";
+import { useRemoteThemeCatalog } from "../lib/useRemoteThemeCatalog";
 import type { RemotePhase } from "../lib/remotePhone";
 import { BrandMark } from "./BrandMark";
 import { ControlTile } from "./ControlTile";
@@ -183,7 +189,21 @@ export function RemotePhoneApp({ initialInvite }: { initialInvite: string | null
     ? (remote.pageId ? findPage(deck, remote.pageId) ?? activePage(deck) : activePage(deck))
     : null;
   const accent = deck?.accent;
-  const externalThemes: InstalledTheme[] = remote.externalThemes ?? [];
+  const catalogEnabled = remote.phase === "active" && deck !== null;
+  const referenced = new Set(deck ? deckThemeReferences(deck).map(referenceKey) : []);
+  // Only the deck's own references are fetched; the wire may carry unrelated rows.
+  const catalogLegacy = referenced.size
+    ? (remote.externalThemes ?? []).filter((item) => referenced.has(referenceKey(item.reference)))
+    : [];
+  const catalogHints = referenced.size
+    ? (remote.preparedThemes ?? []).filter((item) => referenced.has(referenceKey(item.reference)))
+    : [];
+  const catalog = useRemoteThemeCatalog(catalogLegacy, catalogHints, catalogEnabled, "phone");
+  const externalThemes: RuntimeTheme[] = catalog.themes;
+  const themeError = remote.themeError || catalog.error;
+  const pendingThemeKeys = new Set(
+    catalog.rows.filter((row) => row.status === "pending").map((row) => referenceKey(row.reference)),
+  );
   const deckTheme = deck ? resolveDeckTheme(deck, externalThemes) : null;
   const theme = deckTheme?.appearance;
   // Unconditional: this component returns early for pairing, so keep the hook above those paths.
@@ -308,6 +328,8 @@ export function RemotePhoneApp({ initialInvite }: { initialInvite: string | null
 
         {!showActivity && page.sections.map((section) => {
           const resolved = resolveSectionTheme(deck, section, externalThemes);
+          const sectionTheme = sectionAppearance(deck, section).customTheme;
+          const awaitingTheme = sectionTheme ? pendingThemeKeys.has(referenceKey(sectionTheme)) : false;
           return (
           <section
             key={section.id} className="phone-section" data-phone-section={section.id}
@@ -318,7 +340,7 @@ export function RemotePhoneApp({ initialInvite }: { initialInvite: string | null
             aria-labelledby={`remote-section-${section.id}`}
           >
             <h2 id={`remote-section-${section.id}`} className="section-heading" data-redundant={section.name === page.name || undefined}>{section.name}</h2>
-            {resolved.missing ? <p className="theme-recovery" role="alert">Installed theme unavailable; this section uses its built-in base.</p> : null}
+            {resolved.missing && catalogEnabled && !awaitingTheme ? <p className="theme-recovery" role="alert">Installed theme unavailable; this section uses its built-in base.</p> : null}
             <StyledControlSurface theme={resolved} title={`${section.name} themed controls`} accent={section.accent ?? deck.accent}>
             <div className="phone-grid">
               {section.controls.map((control) => (
@@ -365,9 +387,19 @@ export function RemotePhoneApp({ initialInvite }: { initialInvite: string | null
           </p>
         ) : null}
 
-        {remote.themeError ? (
+        {themeError ? (
           <p className="remote-warning" data-kind="theme" role="status" aria-live="polite">
-            {remote.themeError}
+            {themeError}
+            {catalog.error && catalogEnabled ? (
+              <button
+                type="button"
+                className="button secondary small"
+                disabled={catalog.pending}
+                onClick={catalog.retry}
+              >
+                Retry theme resources
+              </button>
+            ) : null}
           </p>
         ) : null}
 
