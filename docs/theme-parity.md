@@ -30,9 +30,20 @@ built-ins too. Screenshots cannot prove accessibility or native support.
   Glass uses container queries and vertical ranges; Terminal uses segmented tracks and scanlines;
   Macintosh uses a bundled font and stipple. Those capabilities are absent from schema 1.
 - `src/lib/theme.ts` now keeps schema-1 package tokens off the document root. Package palettes stay
-  on section/phone/preview surfaces, and the editor backdrop is limited to `.deck-sections`, not
-  transparent trusted chrome. Unit and browser regressions cover this foundation; it is **not**
-  the stylesheet isolation boundary required for expressive packages.
+  on explicitly scoped surfaces: sections, phones, previews and the editor shell described below.
+  The motif backdrop remains limited to `.deck-sections`. Unit and browser regressions cover this
+  foundation; it is **not** the stylesheet isolation boundary required for expressive packages.
+- The editor shell now takes a scoped ambient palette on the editor route only: validated host
+  tokens from `editorThemeStyle` go on `.app-shell`, and the built-in Terminal resolves the same
+  palette as its imported archive. Settings, install, recovery and safety UI are excluded; dialogs,
+  alerts, status, footer, recovery and update containers redeclare the trusted base tokens instead
+  of inheriting the package palette. The document root keeps `applyTheme`'s built-in base, so this
+  is still not full CSS parity for host chrome, native window chrome or native fonts. Palette
+  validation is not a contrast certification: ambient editor colors follow the chosen package,
+  while trusted recovery controls remain readable even with a black-on-black palette.
+  `node scripts/theme-ambient-check.mjs http://127.0.0.1:4173/` checks the actual built App in Brave
+  against a local preview server, including reload, route cleanup and root/footer isolation.
+  Storybook's `Themes/Editor atmosphere` covers built-in/imported equivalence and hostile colors.
 - `src/lib/themePresentation.ts` now validates ordered presentation profiles: slider axis, action/
   presentation matches, bounded default/min/max spans and shape hooks. All five built-in profiles
   use that validator and the same resolver; `ControlTile` accepts only the validated profile type.

@@ -113,6 +113,7 @@ import {
   setSectionTheme,
 } from "./lib/sections";
 import {
+  editorThemeStyle,
   isThemeInUse,
   nativeThemeAdapter,
   referenceKey,
@@ -735,10 +736,15 @@ export default function App() {
     return <><SetupGuide pageName={page.name} canAdd={pageControls(page).length < MAX_CONTROLS_PER_PAGE} storageAlert={storageAlert} onFinish={finishSetup} onDismiss={closeSetup} /><UpdateBanner /><PluginArchiveInstaller onInstalled={() => { window.location.hash = "#/settings/integrations"; void plugin.refreshCatalog(); }} /></>;
   }
 
+  const editorPalette = route === "editor" ? editorThemeStyle(deckTheme) : null;
+
   return (
     <div
       className="app-shell"
       data-build={import.meta.env.VITE_BUILD_MARKER || undefined}
+      data-editor-palette={editorPalette ? "true" : undefined}
+      data-trusted-theme={editorPalette ? deckTheme.appearance : undefined}
+      style={editorPalette ?? undefined}
       onClick={(event) => {
         if (route === "editor" && event.target instanceof Element &&
           !event.target.closest(".control-tile, .inspector-dock, .sidebar-toggle, .status-footer, .history-actions, dialog")) setSelectedControlId(null);

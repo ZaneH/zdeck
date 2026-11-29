@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createDefaultDeck, setCustomTheme } from "../src/lib/deck";
+import { createDefaultDeck, setCustomTheme, setTheme } from "../src/lib/deck";
+import { terminalStyleTheme } from "../src/lib/builtinStyleThemes";
 import { setSectionCustomTheme, setSectionTheme } from "../src/lib/sections";
 import { applyTheme } from "../src/lib/theme";
 import { parseThemePackageBytes, validateThemePackage } from "../src/lib/themePackage";
@@ -10,6 +11,7 @@ import {
   customBackdropStyle,
   customThemeStyle,
   deckThemeReferences,
+  editorThemeStyle,
   findInstalledTheme,
   isThemeInUse,
   missingThemeWarning,
@@ -117,6 +119,25 @@ describe("external theme resolution and safe host tokens", () => {
     expect(properties.has("--custom-motif-image")).toBe(false);
     expect(properties.get("--accent")).toBe("#6ee7b7");
     vi.unstubAllGlobals();
+  });
+
+  it("scopes the ambient editor palette to resolved packages only", () => {
+    const deck = setCustomTheme(createDefaultDeck(), reference, pkg.appearance.base);
+    expect(editorThemeStyle(resolveDeckTheme(deck, [installed]))).toEqual(appearanceTokens(pkg.appearance));
+    expect(editorThemeStyle(resolveDeckTheme(createDefaultDeck(), [installed]))).toBeNull();
+    const missing = setCustomTheme(createDefaultDeck(), { ...reference, digest: "b".repeat(64) }, "dark");
+    expect(editorThemeStyle(resolveDeckTheme(missing, [installed]))).toBeNull();
+  });
+
+  it("gives the built-in terminal and its imported archive the same editor palette", () => {
+    expect(terminalStyleTheme).not.toBeNull();
+    const builtin = resolveDeckTheme(setTheme(createDefaultDeck(), "terminal"), []);
+    const imported = resolveDeckTheme(
+      setCustomTheme(createDefaultDeck(), terminalStyleTheme!.reference, terminalStyleTheme!.package.appearance.base),
+      [terminalStyleTheme!],
+    );
+    expect(editorThemeStyle(builtin)).not.toBeNull();
+    expect(editorThemeStyle(imported)).toEqual(editorThemeStyle(builtin));
   });
 
   it("exposes only package background and motif for the editor backdrop", () => {
