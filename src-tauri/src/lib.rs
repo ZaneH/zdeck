@@ -534,7 +534,7 @@ pub fn run() {
                 ))),
             };
             let themes = app_data_directory(app.handle()).ok().map(|directory| {
-                Arc::new(theme_store::ThemeStore::new(directory.join(theme_store::THEME_CATALOG_FILE_NAME)))
+                Arc::new(theme_store::ThemeStore::new(directory))
             });
             let assets: Arc<dyn AssetProvider> = Arc::new(TauriAssets {
                 resolver: app.asset_resolver(),

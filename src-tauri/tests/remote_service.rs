@@ -3063,9 +3063,7 @@ mod browser_smoke {
         store.save(0, deck, vec![]).await.expect("save fixture deck");
         let runner = Arc::new(FakeRunner::new(vec![]));
         let theme_dir = TempDir::new("browser-themes");
-        let themes = Arc::new(deck_lib::theme_store::ThemeStore::new(
-            theme_dir.path.join(deck_lib::theme_store::THEME_CATALOG_FILE_NAME),
-        ));
+        let themes = Arc::new(deck_lib::theme_store::ThemeStore::new(theme_dir.path.clone()));
         let config = ServiceConfig {
             origin: ORIGIN.to_string(),
             mode: ConnectionMode::default(),
@@ -3155,10 +3153,10 @@ fn themed_package(id: &str) -> Vec<u8> {
 #[tokio::test]
 async fn external_theme_sources_are_referenced_exact_and_missing_updates_live() {
     use deck_lib::deck::Theme;
-    use deck_lib::theme_store::{ThemeStore, THEME_CATALOG_FILE_NAME};
+    use deck_lib::theme_store::ThemeStore;
 
     let catalog_dir = TempDir::new("theme-catalog");
-    let themes = Arc::new(ThemeStore::new(catalog_dir.path.join(THEME_CATALOG_FILE_NAME)));
+    let themes = Arc::new(ThemeStore::new(catalog_dir.path.clone()));
     let installed = themes.install(THEME_FIXTURE).await.expect("install theme");
     let trashed = themes.install(&themed_package("maze-trash")).await.expect("install trash theme");
 
@@ -3189,7 +3187,7 @@ async fn external_theme_sources_are_referenced_exact_and_missing_updates_live() 
 
     // Missing definitions preserve the deck and report a fixed actionable error.
     let missing_dir = TempDir::new("theme-empty");
-    let missing_store = Arc::new(ThemeStore::new(missing_dir.path.join(THEME_CATALOG_FILE_NAME)));
+    let missing_store = Arc::new(ThemeStore::new(missing_dir.path.clone()));
     let missing_config = ServiceConfig {
         origin: ORIGIN.to_string(), mode: ConnectionMode::default(), port: 0, deck: store.clone(),
         actions: default_actions(), assets: default_assets(),
@@ -3270,7 +3268,7 @@ async fn external_theme_sources_are_referenced_exact_and_missing_updates_live() 
 async fn terminal_archive_round_trips_restart_and_serves_authenticated_remote() {
     use base64::Engine as _;
     use deck_lib::deck::Theme;
-    use deck_lib::theme_store::{ThemeStore, ThemeStoreError, THEME_CATALOG_FILE_NAME};
+    use deck_lib::theme_store::{ThemeStore, ThemeStoreError};
     use sha2::{Digest, Sha256};
 
     fn sha256_hex(bytes: &[u8]) -> String {
@@ -3285,7 +3283,7 @@ async fn terminal_archive_round_trips_restart_and_serves_authenticated_remote() 
 
     let catalog_dir = TempDir::new("terminal-catalog");
     let deck_dir = TempDir::new("terminal-deck");
-    let catalog_path = catalog_dir.path.join(THEME_CATALOG_FILE_NAME);
+    let catalog_path = catalog_dir.path.clone();
     let deck_path = deck_dir.path.join(DECK_FILE_NAME);
 
     let templates = ThemeStore::new(catalog_path.clone());

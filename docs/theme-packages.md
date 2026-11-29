@@ -129,33 +129,47 @@ A package never supplies its own reference digest.
 
 ## Native catalog storage
 
-The host owns `<app-data>/themes.v1.json`. The renderer never supplies this path. The catalog
-retains each package's **exact source bytes as a UTF-8 string**, validates them with
-`parse_theme_package` on every read and import, and derives the reference digest as SHA-256 of
-those exact bytes. Stored metadata each look like `{ "source": "<exact package text>" }`.
+The host owns `<app-data>/themes.v2.json`, the one authoritative catalog (schema 2). The renderer
+never supplies this path. Each entry keeps only derived metadata — package, exact reference,
+format (`json` or `archive`), `rawBytes` and an optional prepared generation — while the **exact
+source bytes** live as digest-addressed objects under `<app-data>/theme-assets/raw/`: `.json` for
+schema-1 package text and `.zip` for Terminal archives. A row's package and reference are
+revalidated against its raw object on every read. Terminal archives keep their canonical
+`zdeck-archive:` wire source. Prepared schema-3 asset archives stay internal and are not surfaced
+by this wire shape yet.
+
+The schema-1 `<app-data>/themes.v1.json` is a **read-only migration input**. On the first read or
+mutation it is validated in full; JSON rows keep their exact UTF-8 bytes and `zdeck-archive:`
+rows are decoded to exact ZIP bytes, both published and read back before the v2 index is committed
+last. The v1 file is preserved byte-exact and never written again. Once v2 exists it alone is
+authoritative: a corrupt v2 fails visibly and never falls back to v1. An older binary sees only
+the preserved v1 and misses later installs.
 
 Limits:
 
-- one package: 16 KiB exact bytes (the shared package parser's bound);
-- at most 16 installed packages;
-- the whole catalog file: at most 256 KiB, including JSON keys, escaping and separators. Package
-  bytes and catalog overhead share this budget, so 16 maximal 16 KiB packages cannot all fit.
+- one JSON package: 16 KiB exact bytes; one schema-2 archive source: 64 KiB;
+- at most 16 installed packages in total across both formats, sharing one id+version namespace;
+- raw objects: 64 MiB, prepared assets 128 MiB and descriptors 16 MiB in aggregate;
+- the serialized index: at most 256 KiB, checked before any disk work (raw bytes are separate).
 - installing an exact duplicate (same id, version and digest) is idempotent and does not rewrite
-  the file; the same id and version with a different digest is a visible conflict; different
-  versions of one id may coexist.
+  the index; the same id and version with a different digest is a visible conflict across both
+  formats; different versions of one id may coexist.
 
-Reads are bounded before reading and accept only a regular file; a symlink or directory at the
-catalog path is rejected. A missing file is an empty catalog. A corrupt, oversized or invalid
-catalog (unknown fields, wrong schema, invalid package, duplicate id+version) fails visibly and
-its bytes are preserved; it is never treated as empty or overwritten. Writes are serialized, go to
-a same-directory `create_new` temporary file, are flushed and synced, then renamed over the
-destination. A failed write leaves the previous catalog intact. Construction performs no I/O, so a
-catalog or settings problem cannot prevent launch.
+Reads are bounded before reading and accept only regular files; a symlink or directory at a
+catalog or object path is rejected. A missing catalog is empty and writes nothing until the first
+install; a non-empty v1 migrates on first use. A corrupt, oversized or invalid index (unknown
+fields, wrong schema, invalid package, duplicate id+version) fails visibly and its bytes are
+preserved; it is never treated as empty, derived from v1, or overwritten. Every mutation
+publishes and verifies its raw object first, then commits the index through a `create_new`
+temporary file that is flushed, synced and renamed over the destination. A failed commit leaves
+the previous index healthy. Filesystem work runs off the GUI thread; construction performs no
+I/O, so a catalog or settings problem cannot prevent launch.
 
 `ThemeStore` exposes asynchronous `list()`, `install(bytes)` and
 `remove(reference, in_use_references)`. Errors are typed and serializable. Removal refuses any
-reference supplied by the trusted caller, including Trash; it never edits a deck. Native
-commands obtain this list from the authoritative saved deck, not renderer claims. Each command
+reference supplied by the trusted caller, including Trash; it never edits a deck. Removal commits
+the index first and leaves raw objects unreachable for a future collection pass. Native commands
+obtain this list from the authoritative saved deck, not renderer claims. Each command
 requires the local main editor window; the renderer never supplies a filesystem path.
 
 ## Renderer import, preview, install, apply and remove

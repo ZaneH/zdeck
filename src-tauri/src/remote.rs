@@ -1267,8 +1267,9 @@ mod theme_payload_tests {
 
     #[tokio::test]
     async fn oversized_appearance_payload_is_visible_and_does_not_mutate_the_deck() {
-        let path = std::env::temp_dir().join(format!("zdeck-theme-payload-{}-{}.json",
+        let path = std::env::temp_dir().join(format!("zdeck-theme-payload-{}-{}",
             std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+        let _ = std::fs::remove_dir_all(&path);
         let store = ThemeStore::new(path.clone());
         let fixture: serde_json::Value = serde_json::from_slice(include_bytes!("../../tests/fixtures/theme-packages/midnight-maze.json")).unwrap();
         let mut deck = default_deck();
@@ -1293,7 +1294,7 @@ mod theme_payload_tests {
         assert!(snapshot.external_themes.is_empty());
         assert_eq!(snapshot.theme_error, Some(THEME_TOO_LARGE));
         assert_eq!(deck, original);
-        std::fs::remove_file(path).unwrap();
+        std::fs::remove_dir_all(path).unwrap();
     }
 }
 

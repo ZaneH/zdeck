@@ -1,30 +1,31 @@
 //! Native persistent catalog for validated external theme packages.
 //!
-//! The host owns the catalog file under its app-data directory. The renderer
-//! never supplies a path. Raw package bytes are retained as an exact UTF-8
-//! string and validated with the shared package parser on every read/import.
-//! Digests are SHA-256 of those exact bytes; a reference is derived, never
-//! stored separately.
+//! One authoritative index lives below the host's app-data root. Raw package bytes are retained
+//! as exact digest-addressed objects: JSON source text for schema-1 packages and the exact ZIP for
+//! schema-2 archives. The index (`themes.v2.json`, schema 2) stores only derived metadata; a row's
+//! `package` is revalidated against its raw object on every read.
 //!
 //! Guarantees:
-//! * a missing catalog is empty; a corrupt, oversized or invalid catalog fails
-//!   visibly and its bytes are preserved untouched;
-//! * reads are bounded before the bytes are read, and only regular files are
-//!   accepted (symlinks are rejected);
-//! * writes are serialized, go to a same-directory owned temporary file, are
-//!   flushed and synced, then renamed over the destination;
-//! * a failed write leaves the previous catalog bytes intact;
-//! * installing an exact duplicate is idempotent and does not rewrite the file;
-//!   a different digest for the same id and version is a visible conflict.
+//! * construction performs no I/O, so a settings problem never blocks launch;
+//! * the schema-1 `themes.v1.json` file is a read-only migration input, preserved byte-exact and
+//!   never written again; when the v2 index exists it is alone authoritative, and a corrupt v2
+//!   never falls back to v1;
+//! * reads are bounded before bytes are read, and only regular files are accepted;
+//! * every mutation publishes and read-back-verifies its raw object first, then commits the index
+//!   atomically last; a failed commit leaves the previous index healthy;
+//! * installing an exact duplicate is idempotent and does not rewrite the index; a different
+//!   digest for the same id and version is a visible conflict across both formats;
+//! * all filesystem work runs on `spawn_blocking`; the index engine owns the single mutation lock.
 
-use std::collections::HashMap;
-use std::io::{Read, Write};
-use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::collections::HashSet;
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
+use base64::{engine::general_purpose::STANDARD, Engine as _};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use tokio::sync::{watch, Mutex};
+use tokio::sync::watch;
 use zdeck_plugin_host::theme_archive::{
     inspect_style_theme_source, MAX_ARCHIVE_SOURCE_BYTES, SOURCE_PREFIX,
 };
@@ -32,15 +33,17 @@ use zdeck_schema::theme_package::{
     parse_theme_package, CustomThemeReference, ThemePackage, MAX_THEME_PACKAGE_BYTES,
 };
 
-/// File name inside the host app-data directory. Relative, never renderer-supplied.
-pub const THEME_CATALOG_FILE_NAME: &str = "themes.v1.json";
-/// Maximum installed packages. Individually each is bounded by the package format.
-pub const MAX_INSTALLED_THEMES: usize = 16;
-/// Whole-catalog byte budget, checked before reading and before writing.
-/// shortcut: JSON overhead (keys, escaping, commas) shares this budget with the
-/// 16 KiB package ceiling, so 16 maximal packages cannot all fit. Upgrade if the
-/// package budget ever needs to be fully usable at the entry limit.
-pub const MAX_THEME_CATALOG_BYTES: u64 = 256 * 1024;
+use crate::theme_asset_catalog::{
+    CatalogEntry, CatalogImport, ThemeAssetCatalog, ThemeAssetCatalogError,
+};
+use crate::theme_asset_store::RawKind;
+
+/// Read-only schema-1 input; never written after the first migration.
+const LEGACY_CATALOG_FILE_NAME: &str = "themes.v1.json";
+/// Whole legacy catalog budget, checked before reading. Only the migration reads it.
+const MAX_LEGACY_CATALOG_BYTES: u64 = 256 * 1024;
+const MAX_LEGACY_ENTRIES: usize = 16;
+const JSON_INVALID: &str = "This file is not a valid theme package. Use a bounded schema 1 zdeck-theme JSON file or a supported Terminal theme archive.";
 
 /// One installed package plus its exact source and derived reference.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -48,7 +51,7 @@ pub const MAX_THEME_CATALOG_BYTES: u64 = 256 * 1024;
 pub struct InstalledTheme {
     pub package: ThemePackage,
     pub reference: CustomThemeReference,
-    /// Exact original package bytes, decoded as UTF-8.
+    /// Exact original package bytes: JSON text, or canonical `zdeck-archive:` base64.
     pub source: String,
 }
 
@@ -97,49 +100,54 @@ impl ThemeStoreError {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Catalog {
-    schema: u32,
-    themes: Vec<StoredTheme>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct StoredTheme {
-    /// Exact package bytes as UTF-8. Parsed and validated on every load.
-    source: String,
-}
-
-impl Catalog {
-    fn empty() -> Self {
-        Self { schema: 1, themes: Vec::new() }
+impl From<ThemeAssetCatalogError> for ThemeStoreError {
+    fn from(error: ThemeAssetCatalogError) -> Self {
+        match error {
+            ThemeAssetCatalogError::TooLarge => Self::limit(error.message()),
+            ThemeAssetCatalogError::Conflict => Self::conflict(error.message()),
+            ThemeAssetCatalogError::InUse => Self::in_use(error.message()),
+            ThemeAssetCatalogError::Io | ThemeAssetCatalogError::Rng => Self::io(error.message()),
+            ThemeAssetCatalogError::Locked => Self::unavailable(error.message()),
+            ThemeAssetCatalogError::InvalidInput
+            | ThemeAssetCatalogError::Unavailable
+            | ThemeAssetCatalogError::Corrupt
+            | ThemeAssetCatalogError::Stale
+            | ThemeAssetCatalogError::UnsafePath => Self::invalid_catalog(error.message()),
+        }
     }
 }
 
-/// Authoritative theme catalog backed by one atomically written JSON file.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LegacyCatalog {
+    schema: u32,
+    themes: Vec<LegacyTheme>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LegacyTheme {
+    /// Exact package source text as stored by schema 1.
+    source: String,
+}
+
+/// Authoritative theme catalog: one index engine plus its exact raw objects.
 ///
 /// Construction performs no I/O, so a settings problem never blocks launch.
 pub struct ThemeStore {
-    path: PathBuf,
-    /// Serializes every catalog read-modify-write.
-    lock: Mutex<()>,
-    temp_counter: AtomicU64,
-    /// Wakes the phone service after a successful catalog write. No I/O here.
+    root: PathBuf,
+    engine: Arc<ThemeAssetCatalog>,
+    /// Wakes the phone service after a successful commit. No I/O here.
     changed: watch::Sender<()>,
-    #[cfg(test)]
-    fail_next_write: std::sync::atomic::AtomicBool,
 }
 
 impl ThemeStore {
-    pub fn new(path: PathBuf) -> Self {
+    /// `root` is the native-owned app-data directory. Construction creates nothing.
+    pub fn new(root: PathBuf) -> Self {
         Self {
-            path,
-            lock: Mutex::new(()),
-            temp_counter: AtomicU64::new(0),
+            engine: Arc::new(ThemeAssetCatalog::new(root.clone())),
+            root,
             changed: watch::channel(()).0,
-            #[cfg(test)]
-            fail_next_write: std::sync::atomic::AtomicBool::new(false),
         }
     }
 
@@ -149,67 +157,29 @@ impl ThemeStore {
         self.changed.subscribe()
     }
 
-    /// Read and validate the persisted catalog, preserving its order.
+    /// Read and validate the persisted catalog, preserving its order. A non-empty schema-1 file
+    /// is migrated on this first read; an empty catalog writes no index.
     pub async fn list(&self) -> Result<Vec<InstalledTheme>, ThemeStoreError> {
-        let _guard = self.lock.lock().await;
-        self.load_catalog()?.themes.iter().map(installed).collect()
+        self.migrate().await?;
+        let engine = self.engine.clone();
+        blocking(move || list_blocking(&engine)).await
     }
 
     /// Validate and append a package. Exact duplicates succeed without writing.
     pub async fn install(&self, bytes: &[u8]) -> Result<InstalledTheme, ThemeStoreError> {
-        let source = std::str::from_utf8(bytes)
-            .map_err(|_| ThemeStoreError::invalid_package("The theme package must be UTF-8 text."))?;
-        if !source_within_budget(source) {
-            return Err(ThemeStoreError::invalid_package(
-                "This theme source exceeds its bounded size limit.",
-            ));
+        if bytes.len() > MAX_ARCHIVE_SOURCE_BYTES {
+            return Err(ThemeStoreError::invalid_package("This theme source exceeds its bounded size limit."));
         }
-        let (package, digest) = parse_source(source)
-            .map_err(|message| ThemeStoreError::invalid_package(message))?;
-        let reference = CustomThemeReference {
-            id: package.id.clone(),
-            version: package.version.clone(),
-            digest,
-        };
-        let incoming = InstalledTheme { package, reference, source: source.to_owned() };
-
-        let _guard = self.lock.lock().await;
-        let mut catalog = self.load_catalog()?;
-        if let Some(existing) = catalog
-            .themes
-            .iter()
-            .find(|entry| {
-                parse_source(&entry.source).is_ok_and(|(package, _)| {
-                    package.id == incoming.package.id
-                        && package.version == incoming.package.version
-                })
-            })
-        {
-            let existing = installed(existing)?;
-            if existing.reference.digest == incoming.reference.digest {
-                return Ok(existing);
-            }
-            return Err(ThemeStoreError::conflict(
-                "A different package is already installed with this id and version. Increment the package version.",
-            ));
-        }
-        if catalog.themes.len() >= MAX_INSTALLED_THEMES {
-            return Err(ThemeStoreError::limit(format!(
-                "At most {MAX_INSTALLED_THEMES} theme packages can be installed. Remove one first."
-            )));
-        }
-        catalog.themes.push(StoredTheme { source: source.to_owned() });
-        let encoded = serde_json::to_vec(&catalog).map_err(|_| {
-            ThemeStoreError::invalid_catalog("The theme catalog could not be encoded.")
-        })?;
-        if encoded.len() as u64 > MAX_THEME_CATALOG_BYTES {
-            return Err(ThemeStoreError::limit(format!(
-                "The theme catalog would exceed {MAX_THEME_CATALOG_BYTES} bytes. Remove a package first."
-            )));
-        }
-        self.write_atomic(&encoded)?;
-        let _ = self.changed.send(());
-        Ok(incoming)
+        self.migrate().await?;
+        let engine = self.engine.clone();
+        let changed = self.changed.clone();
+        let bytes = bytes.to_vec();
+        blocking(move || {
+            let (installed, committed) = install_blocking(&engine, &bytes)?;
+            // Blocking work can outlive a cancelled caller; its commit must still notify phones.
+            if committed { let _ = changed.send(()); }
+            Ok(installed)
+        }).await
     }
 
     /// Remove an exact installed reference. In-use references (including trash)
@@ -220,163 +190,204 @@ impl ThemeStore {
         in_use: &[CustomThemeReference],
     ) -> Result<(), ThemeStoreError> {
         if !reference.valid() {
-            return Err(ThemeStoreError::invalid_package(
-                "The theme reference is invalid.",
-            ));
+            return Err(ThemeStoreError::invalid_package("The theme reference is invalid."));
         }
-        let _guard = self.lock.lock().await;
-        let mut catalog = self.load_catalog()?;
-        let index = catalog
-            .themes
-            .iter()
-            .position(|entry| {
-                parse_source(&entry.source).is_ok_and(|(package, _)| {
-                    package.id == reference.id && package.version == reference.version
-                })
-            })
-            .ok_or_else(|| ThemeStoreError::not_found("That theme version is not installed."))?;
-        let installed = installed(&catalog.themes[index])?;
-        if installed.reference.digest != reference.digest {
-            return Err(ThemeStoreError::conflict(
-                "The installed theme changed since this reference was made. Reload before removing it.",
-            ));
-        }
-        if in_use.iter().any(|used| used.id == reference.id && used.version == reference.version) {
-            return Err(ThemeStoreError::in_use(
-                "This theme version is still used by a deck or Trash. Replace those references first.",
-            ));
-        }
-        catalog.themes.remove(index);
-        let encoded = serde_json::to_vec(&catalog).map_err(|_| {
-            ThemeStoreError::invalid_catalog("The theme catalog could not be encoded.")
-        })?;
-        self.write_atomic(&encoded)?;
-        let _ = self.changed.send(());
-        Ok(())
-    }
-
-    fn load_catalog(&self) -> Result<Catalog, ThemeStoreError> {
-        match std::fs::symlink_metadata(&self.path) {
-            Ok(meta) if meta.file_type().is_symlink() => {
-                return Err(ThemeStoreError::invalid_catalog(
-                    "The theme catalog must be a regular local file, not a symlink.",
-                ))
-            }
-            Ok(meta) if !meta.is_file() => {
-                return Err(ThemeStoreError::invalid_catalog(
-                    "The theme catalog path is not a regular file.",
-                ))
-            }
-            Ok(_) => {}
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                return Ok(Catalog::empty())
-            }
-            Err(error) => {
-                return Err(ThemeStoreError::io(format!(
-                    "Could not inspect the theme catalog ({:?}).",
-                    error.kind()
-                )))
-            }
-        }
-
-        let file = std::fs::File::open(&self.path).map_err(|error| {
-            ThemeStoreError::io(format!(
-                "Could not open the theme catalog ({:?}).",
-                error.kind()
-            ))
-        })?;
-        let size = file
-            .metadata()
-            .map_err(|error| {
-                ThemeStoreError::io(format!(
-                    "Could not stat the theme catalog ({:?}).",
-                    error.kind()
-                ))
-            })?
-            .len();
-        if size > MAX_THEME_CATALOG_BYTES {
-            return Err(ThemeStoreError::invalid_catalog(format!(
-                "The theme catalog is larger than {MAX_THEME_CATALOG_BYTES} bytes."
-            )));
-        }
-        let mut bytes = Vec::new();
-        file.take(MAX_THEME_CATALOG_BYTES + 1)
-            .read_to_end(&mut bytes)
-            .map_err(|error| {
-                ThemeStoreError::io(format!(
-                    "Could not read the theme catalog ({:?}).",
-                    error.kind()
-                ))
-            })?;
-        if bytes.len() as u64 > MAX_THEME_CATALOG_BYTES {
-            return Err(ThemeStoreError::invalid_catalog(format!(
-                "The theme catalog is larger than {MAX_THEME_CATALOG_BYTES} bytes."
-            )));
-        }
-        decode_catalog(&bytes)
-    }
-
-    fn write_atomic(&self, bytes: &[u8]) -> Result<(), ThemeStoreError> {
-        #[cfg(test)]
-        if self.fail_next_write.swap(false, Ordering::SeqCst) {
-            return Err(ThemeStoreError::io("simulated write failure"));
-        }
-
-        let parent = self.path.parent().ok_or_else(|| {
-            ThemeStoreError::io("The theme catalog file has no parent directory.")
-        })?;
-        std::fs::create_dir_all(parent).map_err(|error| {
-            ThemeStoreError::io(format!(
-                "Could not create the theme catalog directory ({:?}).",
-                error.kind()
-            ))
-        })?;
-        let file_name = self
-            .path
-            .file_name()
-            .and_then(|name| name.to_str())
-            .ok_or_else(|| ThemeStoreError::io("The theme catalog file name is invalid."))?;
-        let temp = parent.join(format!(
-            ".{file_name}.{}.{}.tmp",
-            std::process::id(),
-            self.temp_counter.fetch_add(1, Ordering::SeqCst)
-        ));
-
-        let mut created = false;
-        let result = (|| -> std::io::Result<()> {
-            // create_new refuses to follow a pre-existing symlink at the temp path.
-            let mut file = std::fs::OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(&temp)?;
-            created = true;
-            file.write_all(bytes)?;
-            file.flush()?;
-            file.sync_all()?;
-            drop(file);
-            std::fs::rename(&temp, &self.path)?;
-            // shortcut: ignore dir-sync failure, upgrade if power-loss durability is required.
-            if let Ok(dir) = std::fs::File::open(parent) {
-                let _ = dir.sync_all();
-            }
+        self.migrate().await?;
+        let engine = self.engine.clone();
+        let reference = reference.clone();
+        let in_use = in_use.to_vec();
+        let changed = self.changed.clone();
+        blocking(move || {
+            remove_blocking(&engine, &reference, &in_use)?;
+            let _ = changed.send(());
             Ok(())
-        })();
+        }).await
+    }
 
-        if result.is_err() && created {
-            let _ = std::fs::remove_file(&temp);
+    /// One bounded migration attempt, if the v2 index does not exist yet.
+    async fn migrate(&self) -> Result<(), ThemeStoreError> {
+        let root = self.root.clone();
+        let engine = self.engine.clone();
+        let changed = self.changed.clone();
+        blocking(move || {
+            if migrate_if_needed(&root, &engine)? { let _ = changed.send(()); }
+            Ok(())
+        }).await
+    }
+}
+
+async fn blocking<T, F>(work: F) -> Result<T, ThemeStoreError>
+where
+    F: FnOnce() -> Result<T, ThemeStoreError> + Send + 'static,
+    T: Send + 'static,
+{
+    tokio::task::spawn_blocking(work)
+        .await
+        .map_err(|_| ThemeStoreError::io("The theme catalog task did not complete."))?
+}
+
+fn list_blocking(engine: &ThemeAssetCatalog) -> Result<Vec<InstalledTheme>, ThemeStoreError> {
+    let mut installed = Vec::new();
+    for entry in engine.entries()? {
+        installed.push(installed_from_entry(engine, &entry)?);
+    }
+    Ok(installed)
+}
+
+fn install_blocking(
+    engine: &ThemeAssetCatalog,
+    source: &[u8],
+) -> Result<(InstalledTheme, bool), ThemeStoreError> {
+    let source = std::str::from_utf8(source)
+        .map_err(|_| ThemeStoreError::invalid_package("The theme package must be UTF-8 text."))?;
+    if !source_within_budget(source) {
+        return Err(ThemeStoreError::invalid_package(
+            "This theme source exceeds its bounded size limit.",
+        ));
+    }
+    let (package, reference, kind, raw) = decode_install_source(source)?;
+    let (entry, committed) = engine.import_raw(kind, &raw, package, reference)?;
+    Ok((installed_from_entry(engine, &entry)?, committed))
+}
+
+fn remove_blocking(
+    engine: &ThemeAssetCatalog,
+    reference: &CustomThemeReference,
+    in_use: &[CustomThemeReference],
+) -> Result<(), ThemeStoreError> {
+    match engine.remove(reference, in_use) {
+        Ok(true) => Ok(()),
+        Ok(false) => Err(ThemeStoreError::not_found("That theme version is not installed.")),
+        Err(ThemeAssetCatalogError::Stale) => Err(ThemeStoreError::conflict(
+            "The installed theme changed since this reference was made. Reload before removing it.",
+        )),
+        Err(error) => Err(error.into()),
+    }
+}
+
+/// Copy one schema-1 catalog into the v2 index and raw objects, once.
+fn migrate_if_needed(
+    root: &Path,
+    engine: &ThemeAssetCatalog,
+) -> Result<bool, ThemeStoreError> {
+    if engine.has_index()? {
+        return Ok(false);
+    }
+    let Some(legacy) = read_legacy_catalog(root)? else {
+        return Ok(false);
+    };
+    if legacy.themes.is_empty() {
+        return Ok(false);
+    }
+    let mut seen = HashSet::with_capacity(legacy.themes.len());
+    let mut imports = Vec::with_capacity(legacy.themes.len());
+    // Validate every row and stage nothing until the whole input is known good.
+    for entry in &legacy.themes {
+        let (package, reference, kind, raw) = decode_install_source(&entry.source).map_err(|_| {
+            ThemeStoreError::invalid_catalog(
+                "The saved theme catalog contains an invalid package. Repair or remove the legacy catalog file.",
+            )
+        })?;
+        if !seen.insert((package.id.clone(), package.version.clone())) {
+            return Err(ThemeStoreError::invalid_catalog(
+                "The saved theme catalog contains a duplicate package id and version.",
+            ));
         }
-        result.map_err(|error| {
+        imports.push(CatalogImport { kind, raw, package, reference });
+    }
+    Ok(engine.commit_migrated(&imports)?)
+}
+
+fn read_legacy_catalog(root: &Path) -> Result<Option<LegacyCatalog>, ThemeStoreError> {
+    let path = root.join(LEGACY_CATALOG_FILE_NAME);
+    let meta = match std::fs::symlink_metadata(&path) {
+        Ok(meta) => meta,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => {
+            return Err(ThemeStoreError::io(format!(
+                "Could not inspect the legacy theme catalog ({:?}).",
+                error.kind()
+            )))
+        }
+    };
+    if meta.file_type().is_symlink() || !meta.is_file() {
+        return Err(ThemeStoreError::invalid_catalog(
+            "The legacy theme catalog must be a regular local file, not a symlink or directory.",
+        ));
+    }
+    if meta.len() > MAX_LEGACY_CATALOG_BYTES {
+        return Err(ThemeStoreError::invalid_catalog(
+            "The legacy theme catalog exceeds its size limit.",
+        ));
+    }
+    let file = std::fs::File::open(&path).map_err(|error| {
+        ThemeStoreError::io(format!(
+            "Could not open the legacy theme catalog ({:?}).",
+            error.kind()
+        ))
+    })?;
+    let mut bytes = Vec::with_capacity(meta.len() as usize);
+    file.take(MAX_LEGACY_CATALOG_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|error| {
             ThemeStoreError::io(format!(
-                "Could not write the theme catalog ({:?}).",
+                "Could not read the legacy theme catalog ({:?}).",
                 error.kind()
             ))
-        })
+        })?;
+    if bytes.len() as u64 > MAX_LEGACY_CATALOG_BYTES {
+        return Err(ThemeStoreError::invalid_catalog(
+            "The legacy theme catalog exceeds its size limit.",
+        ));
     }
+    let catalog: LegacyCatalog = serde_json::from_slice(&bytes).map_err(|_| {
+        ThemeStoreError::invalid_catalog(
+            "The saved theme catalog is not a valid schema 1 catalog document.",
+        )
+    })?;
+    if catalog.schema != 1 {
+        return Err(ThemeStoreError::invalid_catalog(
+            "The saved theme catalog uses an unsupported schema version.",
+        ));
+    }
+    if catalog.themes.len() > MAX_LEGACY_ENTRIES {
+        return Err(ThemeStoreError::invalid_catalog(format!(
+            "The saved theme catalog holds more than {MAX_LEGACY_ENTRIES} packages."
+        )));
+    }
+    Ok(Some(catalog))
+}
 
-    #[cfg(test)]
-    fn fail_next_write(&self) {
-        self.fail_next_write.store(true, Ordering::SeqCst);
+/// Build the legacy wire row from the authoritative raw object and index metadata.
+fn installed_from_entry(
+    engine: &ThemeAssetCatalog,
+    entry: &CatalogEntry,
+) -> Result<InstalledTheme, ThemeStoreError> {
+    let raw = engine.read_entry_raw(entry)?;
+    let source = match entry.format {
+        crate::theme_asset_catalog::IndexFormat::Json => String::from_utf8(raw.clone())
+            .map_err(|_| ThemeStoreError::invalid_catalog(
+                "A stored theme package is not valid UTF-8 text.",
+            ))?,
+        crate::theme_asset_catalog::IndexFormat::Archive => {
+            format!("{SOURCE_PREFIX}{}", STANDARD.encode(&raw))
+        }
+    };
+    let (package, reference, kind, reparsed) = decode_install_source(&source).map_err(|_| {
+        ThemeStoreError::invalid_catalog(
+            "A stored theme package does not match the catalog. Repair or remove the catalog.",
+        )
+    })?;
+    if kind != entry.format.raw_kind()
+        || reparsed != raw
+        || package != entry.package
+        || reference != entry.reference
+    {
+        return Err(ThemeStoreError::invalid_catalog(
+            "A stored theme package does not match the catalog. Repair or remove the catalog.",
+        ));
     }
+    Ok(InstalledTheme { package, reference, source })
 }
 
 fn digest(bytes: &[u8]) -> String {
@@ -394,65 +405,43 @@ fn source_within_budget(source: &str) -> bool {
     source.len() <= limit
 }
 
-/// The single installed-source parser for installs, catalog reads, conflicts and removal.
-fn parse_source(source: &str) -> Result<(ThemePackage, String), &'static str> {
+/// The single installed-source decoder for installs, migration and every catalog read.
+///
+/// Returns the parsed package, its derived reference, the raw object kind and the exact bytes that
+/// must be stored. A JSON source keeps its exact UTF-8 bytes; an archive source is decoded from its
+/// canonical base64 to the exact ZIP bytes.
+fn decode_install_source(
+    source: &str,
+) -> Result<(ThemePackage, CustomThemeReference, RawKind, Vec<u8>), ThemeStoreError> {
     if source.starts_with(SOURCE_PREFIX) {
-        let prepared = inspect_style_theme_source(source)?;
-        Ok((prepared.package, prepared.digest))
+        let prepared = inspect_style_theme_source(source).map_err(ThemeStoreError::invalid_package)?;
+        let encoded = &source[SOURCE_PREFIX.len()..];
+        let raw = STANDARD.decode(encoded).map_err(|_| {
+            ThemeStoreError::invalid_package("The theme archive source is not valid base64.")
+        })?;
+        // Canonical spelling only, matching the parser's accepted source exactly.
+        if STANDARD.encode(&raw) != encoded {
+            return Err(ThemeStoreError::invalid_package(
+                "The theme archive source is not canonical base64.",
+            ));
+        }
+        let reference = CustomThemeReference {
+            id: prepared.package.id.clone(),
+            version: prepared.package.version.clone(),
+            digest: prepared.digest,
+        };
+        Ok((prepared.package, reference, RawKind::Zip, raw))
     } else {
-        let package = parse_theme_package(source.as_bytes()).ok_or(
-            "This file is not a valid theme package. Use a bounded schema 1 zdeck-theme JSON file or a supported Terminal theme archive.",
-        )?;
-        Ok((package, digest(source.as_bytes())))
+        let package = parse_theme_package(source.as_bytes())
+            .ok_or_else(|| ThemeStoreError::invalid_package(JSON_INVALID))?;
+        let raw = source.as_bytes().to_vec();
+        let reference = CustomThemeReference {
+            id: package.id.clone(),
+            version: package.version.clone(),
+            digest: digest(&raw),
+        };
+        Ok((package, reference, RawKind::Json, raw))
     }
-}
-
-fn installed(entry: &StoredTheme) -> Result<InstalledTheme, ThemeStoreError> {
-    let (package, digest) = parse_source(&entry.source).map_err(|_| {
-        ThemeStoreError::invalid_catalog(
-            "The theme catalog contains an invalid package. Repair or remove the catalog file.",
-        )
-    })?;
-    let reference = CustomThemeReference {
-        id: package.id.clone(),
-        version: package.version.clone(),
-        digest,
-    };
-    Ok(InstalledTheme { package, reference, source: entry.source.clone() })
-}
-
-fn decode_catalog(bytes: &[u8]) -> Result<Catalog, ThemeStoreError> {
-    let catalog: Catalog = serde_json::from_slice(bytes).map_err(|_| {
-        ThemeStoreError::invalid_catalog(
-            "The theme catalog is not a valid schema 1 catalog document.",
-        )
-    })?;
-    if catalog.schema != 1 {
-        return Err(ThemeStoreError::invalid_catalog(
-            "The theme catalog uses an unsupported schema version.",
-        ));
-    }
-    if catalog.themes.len() > MAX_INSTALLED_THEMES {
-        return Err(ThemeStoreError::invalid_catalog(format!(
-            "The theme catalog holds more than {MAX_INSTALLED_THEMES} packages."
-        )));
-    }
-    let mut seen: HashMap<(String, String), String> = HashMap::new();
-    for entry in &catalog.themes {
-        if !source_within_budget(&entry.source) {
-            return Err(ThemeStoreError::invalid_catalog(
-                "The theme catalog contains an oversized package.",
-            ));
-        }
-        let installed = installed(entry)?;
-        let key = (installed.package.id.clone(), installed.package.version.clone());
-        if seen.insert(key, installed.reference.digest).is_some() {
-            return Err(ThemeStoreError::invalid_catalog(
-                "The theme catalog contains a duplicate package id and version.",
-            ));
-        }
-    }
-    Ok(catalog)
 }
 
 #[cfg(test)]
@@ -581,7 +570,10 @@ pub(crate) mod test_support {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::theme_asset_catalog::{INDEX_FILE_NAME, MAX_CATALOG_ENTRIES, MAX_INDEX_BYTES};
     use serde_json::json;
+    use sha2::{Digest, Sha256};
+    use std::sync::atomic::{AtomicU64, Ordering};
 
     const FIXTURE: &[u8] = include_bytes!("../../tests/fixtures/theme-packages/midnight-maze.json");
 
@@ -600,8 +592,26 @@ mod tests {
             Self(path)
         }
 
-        fn file(&self) -> PathBuf {
-            self.0.join(THEME_CATALOG_FILE_NAME)
+        fn store(&self) -> ThemeStore {
+            ThemeStore::new(self.0.clone())
+        }
+
+        fn v1(&self) -> PathBuf {
+            self.0.join(LEGACY_CATALOG_FILE_NAME)
+        }
+
+        fn v2(&self) -> PathBuf {
+            self.0.join(INDEX_FILE_NAME)
+        }
+
+        fn raw(&self, kind: RawKind, digest: &str) -> PathBuf {
+            self.0
+                .join("theme-assets")
+                .join("raw")
+                .join(format!("{digest}.{}", match kind {
+                    RawKind::Json => "json",
+                    RawKind::Zip => "zip",
+                }))
         }
     }
 
@@ -624,63 +634,86 @@ mod tests {
         hash.finalize().iter().map(|byte| format!("{byte:02x}")).collect()
     }
 
-    fn catalog_with(sources: &[&str]) -> Vec<u8> {
+    fn legacy_catalog(sources: &[&str]) -> Vec<u8> {
         let themes: Vec<_> = sources.iter().map(|source| json!({ "source": source })).collect();
         serde_json::to_vec(&json!({ "schema": 1, "themes": themes })).unwrap()
+    }
+
+    fn v2_index(dir: &TempDir) -> serde_json::Value {
+        serde_json::from_slice(&std::fs::read(dir.v2()).unwrap()).unwrap()
+    }
+
+    #[tokio::test]
+    async fn constructor_and_missing_catalog_write_nothing() {
+        let dir = TempDir::new();
+        let store = dir.store();
+        assert!(store.list().await.unwrap().is_empty());
+        assert!(!dir.v2().exists());
+        assert!(!dir.v1().exists());
+        assert!(!dir.0.join("theme-assets").exists());
     }
 
     #[tokio::test]
     async fn restart_round_trip_keeps_exact_source_and_digest() {
         let dir = TempDir::new();
-        let store = ThemeStore::new(dir.file());
-        let installed = store.install(FIXTURE).await.unwrap();
+        let installed = dir.store().install(FIXTURE).await.unwrap();
         assert_eq!(installed.package.id, "midnight-maze");
         assert_eq!(installed.source.as_bytes(), FIXTURE);
         assert_eq!(installed.reference.digest, sha256_hex(FIXTURE));
 
-        let restarted = ThemeStore::new(dir.file());
-        let list = restarted.list().await.unwrap();
-        assert_eq!(list, vec![installed.clone()]);
+        let restarted = dir.store();
+        assert_eq!(restarted.list().await.unwrap(), vec![installed.clone()]);
 
-        let raw: serde_json::Value = serde_json::from_slice(&std::fs::read(dir.file()).unwrap()).unwrap();
-        assert_eq!(raw["themes"][0]["source"].as_str().unwrap().as_bytes(), FIXTURE);
+        let index = v2_index(&dir);
+        assert_eq!(index["schema"], 2);
+        assert_eq!(index["themes"][0]["format"], "json");
+        assert_eq!(index["themes"][0]["rawBytes"], FIXTURE.len());
+        assert!(index["themes"][0]["prepared"].is_null());
+        assert!(index["themes"][0].get("source").is_none());
+        assert_eq!(
+            std::fs::read(dir.raw(RawKind::Json, &installed.reference.digest)).unwrap(),
+            FIXTURE
+        );
+        assert!(!dir.v1().exists());
     }
 
     #[tokio::test]
     async fn exact_duplicate_install_is_idempotent_without_rewrite() {
         let dir = TempDir::new();
-        let store = ThemeStore::new(dir.file());
+        let store = dir.store();
         store.install(FIXTURE).await.unwrap();
-        let before = std::fs::read(dir.file()).unwrap();
+        let before = std::fs::read(dir.v2()).unwrap();
         let again = store.install(FIXTURE).await.unwrap();
-        assert_eq!(std::fs::read(dir.file()).unwrap(), before);
+        assert_eq!(std::fs::read(dir.v2()).unwrap(), before);
         assert_eq!(store.list().await.unwrap(), vec![again]);
     }
 
     #[tokio::test]
     async fn same_id_and_version_with_a_different_digest_is_a_visible_conflict() {
         let dir = TempDir::new();
-        let store = ThemeStore::new(dir.file());
+        let store = dir.store();
         store.install(&package("maze-one", "1.0.0")).await.unwrap();
-        let before = std::fs::read(dir.file()).unwrap();
-        let mut changed: serde_json::Value = serde_json::from_slice(&package("maze-one", "1.0.0")).unwrap();
+        let before = std::fs::read(dir.v2()).unwrap();
+        let mut changed: serde_json::Value =
+            serde_json::from_slice(&package("maze-one", "1.0.0")).unwrap();
         changed["name"] = json!("Changed Name");
         let changed = serde_json::to_vec(&changed).unwrap();
         assert!(matches!(
             store.install(&changed).await,
             Err(ThemeStoreError::Conflict { .. })
         ));
-        assert_eq!(std::fs::read(dir.file()).unwrap(), before);
+        assert_eq!(std::fs::read(dir.v2()).unwrap(), before);
         assert_eq!(store.list().await.unwrap().len(), 1);
     }
 
     #[tokio::test]
     async fn multiple_versions_of_one_id_coexist() {
         let dir = TempDir::new();
-        let store = ThemeStore::new(dir.file());
+        let store = dir.store();
         store.install(&package("maze", "1.0.0")).await.unwrap();
         store.install(&package("maze", "1.0.1")).await.unwrap();
-        let versions: Vec<_> = ThemeStore::new(dir.file())
+        let versions: Vec<_> = dir
+            .store()
             .list()
             .await
             .unwrap()
@@ -693,7 +726,7 @@ mod tests {
     #[tokio::test]
     async fn rejects_invalid_and_oversized_packages_without_writing() {
         let dir = TempDir::new();
-        let store = ThemeStore::new(dir.file());
+        let store = dir.store();
         let mut oversized = FIXTURE.to_vec();
         oversized.resize(MAX_THEME_PACKAGE_BYTES + 1, b' ');
         let mut wrong_id: serde_json::Value = serde_json::from_slice(FIXTURE).unwrap();
@@ -711,54 +744,59 @@ mod tests {
             ));
         }
         assert!(store.list().await.unwrap().is_empty());
-        assert!(!dir.file().exists());
+        assert!(!dir.v2().exists());
     }
 
     #[tokio::test]
-    async fn entry_limit_counts_installed_packages() {
+    async fn entry_limit_counts_both_formats_in_one_namespace() {
         let dir = TempDir::new();
-        let store = ThemeStore::new(dir.file());
-        for index in 0..MAX_INSTALLED_THEMES {
+        let store = dir.store();
+        store.install(test_support::valid_source().as_bytes()).await.unwrap();
+        for index in 0..(MAX_CATALOG_ENTRIES - 1) {
             store
                 .install(&package(&format!("maze-{index}"), "1.0.0"))
                 .await
                 .unwrap();
         }
-        let before = std::fs::read(dir.file()).unwrap();
+        let before = std::fs::read(dir.v2()).unwrap();
         assert!(matches!(
             store.install(&package("one-too-many", "1.0.0")).await,
             Err(ThemeStoreError::LimitReached { .. })
         ));
-        assert_eq!(std::fs::read(dir.file()).unwrap(), before);
-        assert_eq!(store.list().await.unwrap().len(), MAX_INSTALLED_THEMES);
+        assert_eq!(std::fs::read(dir.v2()).unwrap(), before);
+        assert_eq!(store.list().await.unwrap().len(), MAX_CATALOG_ENTRIES);
     }
 
     #[tokio::test]
-    async fn whole_catalog_byte_limit_rejects_without_corrupting() {
+    async fn index_metadata_fits_while_raw_bytes_are_separate_objects() {
         let dir = TempDir::new();
-        let store = ThemeStore::new(dir.file());
-        let mut installed = 0;
-        let error = loop {
-            let mut bytes = package(&format!("maze-{installed}"), "1.0.0");
+        let store = dir.store();
+        for index in 0..MAX_CATALOG_ENTRIES {
+            let mut bytes = package(&format!("maze-{index}"), "1.0.0");
             bytes.resize(MAX_THEME_PACKAGE_BYTES, b' ');
-            match store.install(&bytes).await {
-                Ok(_) => installed += 1,
-                Err(error) => break error,
-            }
-        };
-        assert!(matches!(error, ThemeStoreError::LimitReached { .. }));
-        // JSON overhead means 16 maximal sources cannot all fit under the catalog budget.
-        assert_eq!(installed, MAX_INSTALLED_THEMES - 1);
-        assert_eq!(store.list().await.unwrap().len(), installed);
-        assert!(std::fs::metadata(dir.file()).unwrap().len() <= MAX_THEME_CATALOG_BYTES);
+            store.install(&bytes).await.unwrap();
+        }
+        let index = std::fs::metadata(dir.v2()).unwrap().len() as usize;
+        assert!(index <= MAX_INDEX_BYTES, "index metadata must stay bounded");
+        assert!(index < MAX_THEME_PACKAGE_BYTES * MAX_CATALOG_ENTRIES);
+        assert_eq!(
+            std::fs::read_dir(dir.0.join("theme-assets").join("raw"))
+                .unwrap()
+                .count(),
+            MAX_CATALOG_ENTRIES
+        );
+        assert!(matches!(
+            store.install(&package("one-too-many", "1.0.0")).await,
+            Err(ThemeStoreError::LimitReached { .. })
+        ));
     }
 
     #[tokio::test]
-    async fn oversized_catalog_is_rejected_and_preserved() {
+    async fn oversized_v2_is_rejected_and_preserved() {
         let dir = TempDir::new();
-        let bytes = vec![b' '; MAX_THEME_CATALOG_BYTES as usize + 1];
-        std::fs::write(dir.file(), &bytes).unwrap();
-        let store = ThemeStore::new(dir.file());
+        let bytes = vec![b' '; MAX_INDEX_BYTES + 1];
+        std::fs::write(dir.v2(), &bytes).unwrap();
+        let store = dir.store();
         assert!(matches!(
             store.list().await,
             Err(ThemeStoreError::InvalidCatalog { .. })
@@ -767,15 +805,15 @@ mod tests {
             store.install(FIXTURE).await,
             Err(ThemeStoreError::InvalidCatalog { .. })
         ));
-        assert_eq!(std::fs::read(dir.file()).unwrap(), bytes);
+        assert_eq!(std::fs::read(dir.v2()).unwrap(), bytes);
     }
 
     #[tokio::test]
-    async fn malformed_catalog_is_preserved_and_never_treated_as_empty() {
+    async fn malformed_v2_is_preserved_and_never_treated_as_empty() {
         let dir = TempDir::new();
         let bytes = b"{ this is not a catalog".to_vec();
-        std::fs::write(dir.file(), &bytes).unwrap();
-        let store = ThemeStore::new(dir.file());
+        std::fs::write(dir.v2(), &bytes).unwrap();
+        let store = dir.store();
         assert!(matches!(
             store.list().await,
             Err(ThemeStoreError::InvalidCatalog { .. })
@@ -784,47 +822,24 @@ mod tests {
             store.install(FIXTURE).await,
             Err(ThemeStoreError::InvalidCatalog { .. })
         ));
-        assert_eq!(std::fs::read(dir.file()).unwrap(), bytes);
+        assert_eq!(std::fs::read(dir.v2()).unwrap(), bytes);
     }
 
     #[tokio::test]
-    async fn invalid_catalog_entries_unknown_fields_and_schema_fail_visibly() {
-        for bytes in [catalog_with(&["{}"])] {
-            let dir = TempDir::new();
-            std::fs::write(dir.file(), &bytes).unwrap();
-            assert!(matches!(
-                ThemeStore::new(dir.file()).list().await,
-                Err(ThemeStoreError::InvalidCatalog { .. })
-            ));
-            assert_eq!(std::fs::read(dir.file()).unwrap(), bytes);
-        }
-
+    async fn invalid_v2_entries_unknown_fields_and_schema_fail_visibly() {
         for bytes in [
-            serde_json::to_vec(&json!({ "schema": 2, "themes": [] })).unwrap(),
-            serde_json::to_vec(&json!({ "schema": 1, "themes": [], "extra": true })).unwrap(),
-            serde_json::to_vec(&json!({ "schema": 1, "themes": [{ "source": std::str::from_utf8(FIXTURE).unwrap(), "digest": "a".repeat(64) }] })).unwrap(),
-            catalog_with(&["not json"]),
+            serde_json::to_vec(&json!({ "schema": 1, "themes": [] })).unwrap(),
+            serde_json::to_vec(&json!({ "schema": 2, "themes": [], "extra": true })).unwrap(),
+            serde_json::to_vec(&json!({ "schema": 2, "themes": [{ "package": {}, "reference": {}, "format": "json", "rawBytes": 1, "prepared": null, "source": "x" }] })).unwrap(),
         ] {
             let dir = TempDir::new();
-            std::fs::write(dir.file(), &bytes).unwrap();
+            std::fs::write(dir.v2(), &bytes).unwrap();
             assert!(matches!(
-                ThemeStore::new(dir.file()).list().await,
+                dir.store().list().await,
                 Err(ThemeStoreError::InvalidCatalog { .. })
             ));
-            assert_eq!(std::fs::read(dir.file()).unwrap(), bytes);
+            assert_eq!(std::fs::read(dir.v2()).unwrap(), bytes);
         }
-
-        let duplicate = catalog_with(&[
-            std::str::from_utf8(FIXTURE).unwrap(),
-            std::str::from_utf8(FIXTURE).unwrap(),
-        ]);
-        let dir = TempDir::new();
-        std::fs::write(dir.file(), &duplicate).unwrap();
-        assert!(matches!(
-            ThemeStore::new(dir.file()).list().await,
-            Err(ThemeStoreError::InvalidCatalog { .. })
-        ));
-        assert_eq!(std::fs::read(dir.file()).unwrap(), duplicate);
     }
 
     #[cfg(unix)]
@@ -834,41 +849,41 @@ mod tests {
         let dir = TempDir::new();
         let target = dir.0.join("target.json");
         std::fs::write(&target, b"{}").unwrap();
-        symlink(&target, dir.file()).unwrap();
-        let store = ThemeStore::new(dir.file());
+        symlink(&target, dir.v2()).unwrap();
+        let store = dir.store();
         assert!(matches!(
             store.list().await,
             Err(ThemeStoreError::InvalidCatalog { .. })
         ));
         assert!(store.install(FIXTURE).await.is_err());
         assert_eq!(std::fs::read(&target).unwrap(), b"{}");
-        assert!(std::fs::symlink_metadata(dir.file()).unwrap().file_type().is_symlink());
+        assert!(std::fs::symlink_metadata(dir.v2()).unwrap().file_type().is_symlink());
     }
 
     #[tokio::test]
     async fn directory_at_the_catalog_path_is_rejected() {
         let dir = TempDir::new();
-        std::fs::create_dir(dir.file()).unwrap();
-        let store = ThemeStore::new(dir.file());
+        std::fs::create_dir(dir.v2()).unwrap();
+        let store = dir.store();
         assert!(matches!(
             store.list().await,
             Err(ThemeStoreError::InvalidCatalog { .. })
         ));
         assert!(store.install(FIXTURE).await.is_err());
-        assert!(dir.file().is_dir());
+        assert!(dir.v2().is_dir());
     }
 
     #[tokio::test]
     async fn removal_is_refused_while_a_trusted_reference_is_in_use() {
         let dir = TempDir::new();
-        let store = ThemeStore::new(dir.file());
+        let store = dir.store();
         let installed = store.install(FIXTURE).await.unwrap();
-        let before = std::fs::read(dir.file()).unwrap();
+        let before = std::fs::read(dir.v2()).unwrap();
         assert!(matches!(
             store.remove(&installed.reference, std::slice::from_ref(&installed.reference)).await,
             Err(ThemeStoreError::InUse { .. })
         ));
-        assert_eq!(std::fs::read(dir.file()).unwrap(), before);
+        assert_eq!(std::fs::read(dir.v2()).unwrap(), before);
         assert_eq!(store.list().await.unwrap().len(), 1);
 
         let mut stale = installed.reference.clone();
@@ -881,13 +896,17 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn successful_removal_persists_across_restart() {
+    async fn successful_removal_persists_and_retains_raw_objects() {
         let dir = TempDir::new();
-        let store = ThemeStore::new(dir.file());
+        let store = dir.store();
         let installed = store.install(FIXTURE).await.unwrap();
         store.remove(&installed.reference, &[]).await.unwrap();
         assert!(store.list().await.unwrap().is_empty());
-        assert!(ThemeStore::new(dir.file()).list().await.unwrap().is_empty());
+        assert!(dir.store().list().await.unwrap().is_empty());
+        assert!(
+            dir.raw(RawKind::Json, &installed.reference.digest).is_file(),
+            "removal never deletes reachable raw bytes"
+        );
         assert!(matches!(
             store.remove(&installed.reference, &[]).await,
             Err(ThemeStoreError::NotFound { .. })
@@ -895,17 +914,17 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn failed_write_leaves_the_previous_catalog_untouched() {
+    async fn failed_index_commit_leaves_the_previous_catalog_healthy() {
         let dir = TempDir::new();
-        let store = ThemeStore::new(dir.file());
+        let store = dir.store();
         store.install(&package("maze", "1.0.0")).await.unwrap();
-        let before = std::fs::read(dir.file()).unwrap();
-        store.fail_next_write();
+        let before = std::fs::read(dir.v2()).unwrap();
+        store.engine.fail_next_index_commit();
         assert!(matches!(
             store.install(&package("maze", "1.0.1")).await,
             Err(ThemeStoreError::Io { .. })
         ));
-        assert_eq!(std::fs::read(dir.file()).unwrap(), before);
+        assert_eq!(std::fs::read(dir.v2()).unwrap(), before);
         assert_eq!(store.list().await.unwrap().len(), 1);
 
         store.install(&package("maze", "1.0.1")).await.unwrap();
@@ -913,17 +932,9 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn missing_catalog_lists_empty_without_creating_a_file() {
+    async fn archive_install_round_trips_exact_zip_and_canonical_source() {
         let dir = TempDir::new();
-        let store = ThemeStore::new(dir.file());
-        assert!(store.list().await.unwrap().is_empty());
-        assert!(!dir.file().exists());
-    }
-
-    #[tokio::test]
-    async fn archive_install_round_trips_a_source_above_the_legacy_budget() {
-        let dir = TempDir::new();
-        let store = ThemeStore::new(dir.file());
+        let store = dir.store();
         let css = format!("/*{}*/\n.deck {{ color: red; }}\n", "x".repeat(20 * 1024));
         let bytes = test_support::archive(css.as_bytes(), b"MIT\n");
         let source = test_support::source(css.as_bytes(), b"MIT\n");
@@ -935,71 +946,200 @@ mod tests {
         assert_eq!(installed.reference.digest, sha256_hex(&bytes));
         assert_ne!(installed.reference.digest, sha256_hex(source.as_bytes()));
 
-        let restarted = ThemeStore::new(dir.file());
+        let restarted = dir.store();
         assert_eq!(restarted.list().await.unwrap(), vec![installed.clone()]);
-        let raw: serde_json::Value = serde_json::from_slice(&std::fs::read(dir.file()).unwrap()).unwrap();
-        assert_eq!(raw["themes"][0]["source"].as_str(), Some(source.as_str()));
+        let index = v2_index(&dir);
+        assert_eq!(index["themes"][0]["format"], "archive");
+        assert!(index["themes"][0].get("source").is_none());
+        assert_eq!(
+            std::fs::read(dir.raw(RawKind::Zip, &installed.reference.digest)).unwrap(),
+            bytes
+        );
     }
 
     #[tokio::test]
     async fn archive_duplicate_is_idempotent_and_content_change_is_a_conflict() {
         let dir = TempDir::new();
-        let store = ThemeStore::new(dir.file());
+        let store = dir.store();
         let first = test_support::source(b".deck { color: red; }\n", b"MIT\n");
         let second = test_support::source(b".deck { color: blue; }\n", b"MIT\n");
         store.install(first.as_bytes()).await.unwrap();
-        let before = std::fs::read(dir.file()).unwrap();
+        let before = std::fs::read(dir.v2()).unwrap();
 
         let again = store.install(first.as_bytes()).await.unwrap();
         assert_eq!(again.source, first);
-        assert_eq!(std::fs::read(dir.file()).unwrap(), before);
+        assert_eq!(std::fs::read(dir.v2()).unwrap(), before);
 
         assert!(matches!(
             store.install(second.as_bytes()).await,
             Err(ThemeStoreError::Conflict { .. })
         ));
-        assert_eq!(std::fs::read(dir.file()).unwrap(), before);
+        assert_eq!(std::fs::read(dir.v2()).unwrap(), before);
         assert_eq!(store.list().await.unwrap().len(), 1);
     }
 
     #[tokio::test]
-    async fn archive_removal_uses_the_shared_parser_and_archive_digest() {
+    async fn corrupt_raw_object_is_visible_and_never_falls_back_to_an_old_source() {
         let dir = TempDir::new();
-        let store = ThemeStore::new(dir.file());
-        let installed = store.install(test_support::valid_source().as_bytes()).await.unwrap();
-        let before = std::fs::read(dir.file()).unwrap();
-        assert!(matches!(
-            store.remove(&installed.reference, std::slice::from_ref(&installed.reference)).await,
-            Err(ThemeStoreError::InUse { .. })
-        ));
-        assert_eq!(std::fs::read(dir.file()).unwrap(), before);
+        let store = dir.store();
+        let installed = store.install(FIXTURE).await.unwrap();
+        let raw = dir.raw(RawKind::Json, &installed.reference.digest);
+        let mut corrupt = FIXTURE.to_vec();
+        corrupt[0] ^= 0xff;
+        std::fs::write(&raw, &corrupt).unwrap();
 
-        let mut stale = installed.reference.clone();
-        stale.digest = "0".repeat(64);
-        assert!(matches!(
-            store.remove(&stale, &[]).await,
-            Err(ThemeStoreError::Conflict { .. })
-        ));
-
-        store.remove(&installed.reference, &[]).await.unwrap();
-        assert!(ThemeStore::new(dir.file()).list().await.unwrap().is_empty());
-    }
-
-    #[tokio::test]
-    async fn malformed_archive_source_in_the_catalog_is_rejected_and_preserved() {
-        let dir = TempDir::new();
-        let source = format!("{}=", test_support::valid_source());
-        let bytes = catalog_with(&[&source]);
-        std::fs::write(dir.file(), &bytes).unwrap();
-        let store = ThemeStore::new(dir.file());
         assert!(matches!(
             store.list().await,
             Err(ThemeStoreError::InvalidCatalog { .. })
         ));
         assert!(matches!(
-            store.install(test_support::valid_source().as_bytes()).await,
+            store.install(FIXTURE).await,
             Err(ThemeStoreError::InvalidCatalog { .. })
         ));
-        assert_eq!(std::fs::read(dir.file()).unwrap(), bytes);
+        assert_eq!(std::fs::read(&raw).unwrap(), corrupt);
+    }
+
+    #[tokio::test]
+    async fn migration_preserves_v1_exact_and_keeps_json_and_zip_raw_bytes() {
+        let dir = TempDir::new();
+        let archive = test_support::archive(b".deck { color: red; }\n", b"MIT\n");
+        let archive_source = test_support::source(b".deck { color: red; }\n", b"MIT\n");
+        let json = package("maze-json", "1.0.0");
+        let json_source = std::str::from_utf8(&json).unwrap();
+        let legacy = legacy_catalog(&[json_source, &archive_source]);
+        std::fs::write(dir.v1(), &legacy).unwrap();
+
+        let rows = dir.store().list().await.unwrap();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].source.as_bytes(), json.as_slice());
+        assert_eq!(rows[1].source, archive_source);
+        assert_eq!(std::fs::read(dir.v1()).unwrap(), legacy, "v1 must stay byte-exact");
+        assert!(dir.v2().is_file());
+        assert_eq!(
+            std::fs::read(dir.raw(RawKind::Json, &rows[0].reference.digest)).unwrap(),
+            json
+        );
+        assert_eq!(
+            std::fs::read(dir.raw(RawKind::Zip, &rows[1].reference.digest)).unwrap(),
+            archive
+        );
+        let index = std::fs::read(dir.v2()).unwrap();
+
+        // A fresh store reads only v2 now; a second pass never rewrites the index.
+        assert_eq!(dir.store().list().await.unwrap(), rows);
+        assert_eq!(std::fs::read(dir.v2()).unwrap(), index);
+        let v2 = v2_index(&dir);
+        assert_eq!(v2["schema"], 2);
+        assert_eq!(v2["themes"].as_array().unwrap().len(), 2);
+        assert!(v2["themes"].as_array().unwrap().iter().all(|row| row["prepared"].is_null()));
+    }
+
+    #[tokio::test]
+    async fn invalid_v1_commits_nothing_and_preserves_the_source() {
+        let dir = TempDir::new();
+        let legacy = legacy_catalog(&["not json"]);
+        std::fs::write(dir.v1(), &legacy).unwrap();
+        let store = dir.store();
+        assert!(matches!(
+            store.list().await,
+            Err(ThemeStoreError::InvalidCatalog { .. })
+        ));
+        assert!(matches!(
+            store.install(FIXTURE).await,
+            Err(ThemeStoreError::InvalidCatalog { .. })
+        ));
+        assert!(!dir.v2().exists());
+        assert_eq!(std::fs::read(dir.v1()).unwrap(), legacy);
+    }
+
+    #[tokio::test]
+    async fn malformed_or_oversized_legacy_inputs_never_commit_migration() {
+        let source = std::str::from_utf8(FIXTURE).unwrap();
+        for legacy in [
+            legacy_catalog(&["zdeck-archive:abc="]),
+            legacy_catalog(&[source, source]),
+            legacy_catalog(&vec![source; 17]),
+            vec![b' '; MAX_LEGACY_CATALOG_BYTES as usize + 1],
+        ] {
+            let dir = TempDir::new();
+            std::fs::write(dir.v1(), &legacy).unwrap();
+            assert!(matches!(dir.store().list().await, Err(ThemeStoreError::InvalidCatalog { .. })));
+            assert!(!dir.v2().exists());
+            assert_eq!(std::fs::read(dir.v1()).unwrap(), legacy);
+        }
+    }
+
+    #[tokio::test]
+    async fn empty_v1_lists_empty_without_writing_v2() {
+        let dir = TempDir::new();
+        let legacy = legacy_catalog(&[]);
+        std::fs::write(dir.v1(), &legacy).unwrap();
+        assert!(dir.store().list().await.unwrap().is_empty());
+        assert!(!dir.v2().exists());
+        assert_eq!(std::fs::read(dir.v1()).unwrap(), legacy);
+    }
+
+    #[tokio::test]
+    async fn v2_is_authoritative_even_when_v1_changes() {
+        let dir = TempDir::new();
+        let installed = dir.store().install(FIXTURE).await.unwrap();
+        let legacy = legacy_catalog(&[std::str::from_utf8(&package("maze-legacy", "1.0.0")).unwrap()]);
+        std::fs::write(dir.v1(), &legacy).unwrap();
+        assert_eq!(dir.store().list().await.unwrap(), vec![installed]);
+    }
+
+    #[tokio::test]
+    async fn corrupt_v2_never_falls_back_to_a_valid_v1() {
+        let dir = TempDir::new();
+        let legacy = legacy_catalog(&[std::str::from_utf8(FIXTURE).unwrap()]);
+        std::fs::write(dir.v1(), &legacy).unwrap();
+        let corrupt = b"{ not a v2 index".to_vec();
+        std::fs::write(dir.v2(), &corrupt).unwrap();
+        let store = dir.store();
+        assert!(matches!(
+            store.list().await,
+            Err(ThemeStoreError::InvalidCatalog { .. })
+        ));
+        assert!(matches!(
+            store.install(FIXTURE).await,
+            Err(ThemeStoreError::InvalidCatalog { .. })
+        ));
+        assert_eq!(std::fs::read(dir.v2()).unwrap(), corrupt);
+        assert_eq!(std::fs::read(dir.v1()).unwrap(), legacy);
+    }
+
+    #[tokio::test]
+    async fn failed_migration_commit_leaves_v1_authoritative_and_retries() {
+        let dir = TempDir::new();
+        let legacy = legacy_catalog(&[std::str::from_utf8(FIXTURE).unwrap()]);
+        std::fs::write(dir.v1(), &legacy).unwrap();
+        let store = dir.store();
+        store.engine.fail_next_index_commit();
+        assert!(matches!(
+            store.list().await,
+            Err(ThemeStoreError::Io { .. })
+        ));
+        assert!(!dir.v2().exists());
+        assert_eq!(std::fs::read(dir.v1()).unwrap(), legacy);
+
+        let rows = store.list().await.unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].source.as_bytes(), FIXTURE);
+        assert!(dir.v2().is_file());
+        assert_eq!(std::fs::read(dir.v1()).unwrap(), legacy);
+    }
+
+    #[tokio::test]
+    async fn same_id_and_version_across_formats_is_one_namespace() {
+        let dir = TempDir::new();
+        let store = dir.store();
+        let json = package("midnight-maze", "0.1.0");
+        store.install(&json).await.unwrap();
+        assert_eq!(store.list().await.unwrap()[0].package.id, "midnight-maze");
+        assert!(matches!(
+            store.install(test_support::valid_source().as_bytes()).await,
+            Err(ThemeStoreError::Conflict { .. })
+        ));
+        assert_eq!(store.list().await.unwrap().len(), 1);
     }
 }

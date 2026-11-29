@@ -1,31 +1,30 @@
-//! Standalone catalog for prepared schema-3 asset archives.
+//! Internal index engine for the app's one theme catalog.
 //!
 //! ```text
-//! <app-data>/themes.assets.v1.json        # sole commit point of this catalog
-//! <app-data>/theme-assets/raw/<sourceDigest>.zip
-//! <app-data>/theme-assets/prepared/<sourceDigest>/<validatorVersion>.<descriptorDigest>/
+//! <app-data>/themes.v2.json                          # sole commit point, schema 2
+//! <app-data>/theme-assets/raw/<digest>.json          # exact JSON theme source bytes
+//! <app-data>/theme-assets/raw/<digest>.zip           # exact archive ZIP bytes
+//! <app-data>/theme-assets/prepared/<digest>/<version>.<descriptorDigest>/   # batch 2 only
 //! <app-data>/.index-<32 lowercase hex>.tmp
 //! ```
 //!
-//! The index is a strict schema-1 document whose entries carry only derived metadata (package,
-//! exact reference, descriptor/raw/prepared byte counts, validator version). It names no archive
-//! path, so a renderer, reference or digest cannot address a file directly: every read goes
-//! through an entry this module validated, and the object layer verifies hashes again.
+//! This is the engine `ThemeStore` owns; it is not a second authority. The index is a strict
+//! schema-2 document with one mixed row per installed package (`format`, `rawBytes`, and an
+//! optional prepared generation). It names no path, so a renderer, reference or digest cannot
+//! address a file directly: every read goes through an entry this module validated, and the
+//! object layer verifies hashes again.
 //!
-//! `install` is one bounded transaction: cheap count/size quota checks happen before any disk
-//! work, the exact original archive and its prepared generation are published in the object layer
-//! first (which revalidates the pair), the stored objects are read back and checked against the
-//! entry, and only then is the index replaced atomically. A failure before the index commit leaves
-//! the previous index bytes untouched and adds only unreachable objects; there is no immediate
-//! object deletion, so this layer has no garbage collection yet.
+//! `import_raw` and `install` are each one bounded transaction under the single mutation lock:
+//! count/size quota checks happen before any disk work, raw (and for schema-3 prepared) objects
+//! are published first, stored objects are read back and checked against the entry, and only then
+//! is the index replaced atomically. `commit_migrated` does the same for the first schema-1 to
+//! schema-2 migration. A failure before the index commit leaves the previous index bytes
+//! untouched and adds only unreachable objects; there is no immediate object deletion, so this
+//! layer has no garbage collection yet.
 //!
-//! This is deliberately not the legacy schema-1/schema-2 `ThemeStore` and it does not migrate it.
-//! Nothing here activates a theme, registers IPC commands, touches the remote service, or writes
-//! `themes.v1.json`. Activation needs one later step that unifies both catalogs — one index, one
-//! count limit (16 user themes) and one id+version namespace shared by legacy JSON/schema-2 themes
-//! and these schema-3 entries — committed atomically together. Until that step exists, a package
-//! installed here is invisible to the app and `themes.v1.json` keeps sole authority for the
-//! currently rendered catalog.
+//! `install` (a prepared schema-3 archive) stays compiled and tested but is not reachable from a
+//! command in this batch: the installed-theme wire shape has no descriptor field yet. Schema-3
+//! activation arrives with the DTO transition.
 //!
 //! All methods are synchronous and do file I/O; callers must run them on `spawn_blocking`, never
 //! on the GUI thread. Mutations take an in-process mutex; it is never held across an `.await`
@@ -51,14 +50,14 @@ use zdeck_plugin_host::theme_asset_archive::{inspect_asset_theme_archive, MAX_AR
 use zdeck_schema::theme_package::{CustomThemeReference, ThemePackage};
 
 use crate::theme_asset_prepare::{PreparedThemeArchive, VALIDATOR_VERSION};
-use crate::theme_asset_store::{ThemeAssetBytes, ThemeAssetObjects, ThemeAssetStoreError};
+use crate::theme_asset_store::{RawKind, ThemeAssetBytes, ThemeAssetObjects, ThemeAssetStoreError};
 
 /// Exact index file name below the native-owned app-data root.
-pub const INDEX_FILE_NAME: &str = "themes.assets.v1.json";
+pub const INDEX_FILE_NAME: &str = "themes.v2.json";
 /// Object layer directory name below the same root.
 pub const OBJECTS_DIR_NAME: &str = "theme-assets";
 /// Exact index schema this module reads and writes.
-pub const CATALOG_SCHEMA: u32 = 1;
+pub const CATALOG_SCHEMA: u32 = 2;
 /// User theme count and catalog index budget from the plan (§3 fixed limits).
 pub const MAX_CATALOG_ENTRIES: usize = 16;
 pub const MAX_INDEX_BYTES: usize = 256 * 1024;
@@ -162,6 +161,34 @@ impl From<ThemeAssetStoreError> for ThemeAssetCatalogError {
     }
 }
 
+/// Which authoritative raw format an index row stores.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum IndexFormat {
+    Json,
+    Archive,
+}
+
+impl IndexFormat {
+    /// Object-layer kind and therefore the raw extension and per-object bound.
+    pub fn raw_kind(self) -> RawKind {
+        match self {
+            Self::Json => RawKind::Json,
+            Self::Archive => RawKind::Zip,
+        }
+    }
+}
+
+/// Prepared generation metadata. Batch 2 only; batch 1 rows carry `prepared: null`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CatalogPrepared {
+    pub validator_version: String,
+    pub descriptor_digest: String,
+    pub descriptor_bytes: usize,
+    pub asset_bytes: usize,
+}
+
 /// One committed catalog entry. Field order is serialization order; unknown and duplicate keys
 /// are refused on read, and metadata types are the existing strict schema types.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -169,11 +196,17 @@ impl From<ThemeAssetStoreError> for ThemeAssetCatalogError {
 pub struct CatalogEntry {
     pub package: ThemePackage,
     pub reference: CustomThemeReference,
-    pub descriptor_digest: String,
-    pub descriptor_bytes: usize,
+    pub format: IndexFormat,
     pub raw_bytes: usize,
-    pub asset_bytes: usize,
-    pub validator_version: String,
+    pub prepared: Option<CatalogPrepared>,
+}
+
+/// One validated raw row for the first schema-1 to schema-2 migration.
+pub struct CatalogImport {
+    pub kind: RawKind,
+    pub raw: Vec<u8>,
+    pub package: ThemePackage,
+    pub reference: CustomThemeReference,
 }
 
 /// Per-package readiness, so one bad package never hides the good rows.
@@ -194,12 +227,12 @@ pub struct CatalogSummary {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct CatalogIndex {
     schema: u32,
-    entries: Vec<CatalogEntry>,
+    themes: Vec<CatalogEntry>,
 }
 
 impl CatalogIndex {
     fn empty() -> Self {
-        Self { schema: CATALOG_SCHEMA, entries: Vec::new() }
+        Self { schema: CATALOG_SCHEMA, themes: Vec::new() }
     }
 }
 
@@ -240,10 +273,14 @@ impl ThemeAssetCatalog {
         let _guard = self.write_lock.lock().map_err(|_| ThemeAssetCatalogError::Locked)?;
         let index = self.read_index()?;
 
-        if let Some(existing) = index.entries.iter().find(|stored| {
+        if let Some(existing) = index.themes.iter().find(|stored| {
             stored.reference.id == entry.reference.id && stored.reference.version == entry.reference.version
         }) {
-            if existing.reference != entry.reference || existing.package != entry.package || existing.raw_bytes != entry.raw_bytes {
+            if existing.reference != entry.reference
+                || existing.package != entry.package
+                || existing.raw_bytes != entry.raw_bytes
+                || existing.format != IndexFormat::Archive
+            {
                 return Err(ThemeAssetCatalogError::Conflict);
             }
             if *existing == entry {
@@ -253,10 +290,10 @@ impl ThemeAssetCatalog {
                 return Ok(existing.clone());
             }
             // A new validator generation changes the descriptor, never the original identity.
-            let mut next = index.entries.clone();
+            let mut next = index.themes.clone();
             *next.iter_mut().find(|stored| stored.reference == entry.reference).unwrap() = entry.clone();
             within_limits(&next)?;
-            let next = CatalogIndex { schema: CATALOG_SCHEMA, entries: next };
+            let next = CatalogIndex { schema: CATALOG_SCHEMA, themes: next };
             if serde_json::to_vec(&next).map_err(|_| ThemeAssetCatalogError::InvalidInput)?.len() > MAX_INDEX_BYTES {
                 return Err(ThemeAssetCatalogError::TooLarge);
             }
@@ -266,10 +303,10 @@ impl ThemeAssetCatalog {
             return Ok(entry);
         }
 
-        let mut next = index.entries;
+        let mut next = index.themes;
         next.push(entry.clone());
         within_limits(&next)?;
-        let next_index = CatalogIndex { schema: CATALOG_SCHEMA, entries: next };
+        let next_index = CatalogIndex { schema: CATALOG_SCHEMA, themes: next };
         // The serialized index budget is also checked before any disk work, so an oversized index
         // cannot leave new objects behind.
         if serde_json::to_vec(&next_index).map_err(|_| ThemeAssetCatalogError::InvalidInput)?.len()
@@ -284,6 +321,143 @@ impl ThemeAssetCatalog {
         Ok(entry)
     }
 
+    /// Register one exact raw source row (JSON or ZIP). This is the batch-1 install path.
+    ///
+    /// The caller owns format policy and has already parsed and bounded the source; this method
+    /// re-derives the digest, checks the one id+version namespace and quota, publishes and verifies
+    /// the raw object, then commits the index last. An exact duplicate verifies without an index
+    /// rewrite; a different digest for the same id+version is `Conflict`.
+    pub fn import_raw(
+        &self,
+        kind: RawKind,
+        raw: &[u8],
+        package: ThemePackage,
+        reference: CustomThemeReference,
+    ) -> Result<(CatalogEntry, bool), ThemeAssetCatalogError> {
+        let format = match kind {
+            RawKind::Json => IndexFormat::Json,
+            RawKind::Zip => IndexFormat::Archive,
+        };
+        if raw.is_empty() || raw.len() > kind.max_bytes() {
+            return Err(ThemeAssetCatalogError::TooLarge);
+        }
+        if hex64_of(raw) != reference.digest {
+            return Err(ThemeAssetCatalogError::InvalidInput);
+        }
+        let entry = CatalogEntry { package, reference, format, raw_bytes: raw.len(), prepared: None };
+        validate_entry(&entry)?;
+
+        let _guard = self.write_lock.lock().map_err(|_| ThemeAssetCatalogError::Locked)?;
+        let index = self.read_index()?;
+        if let Some(existing) = index.themes.iter().find(|stored| {
+            stored.reference.id == entry.reference.id && stored.reference.version == entry.reference.version
+        }) {
+            if existing.reference == entry.reference
+                && existing.package == entry.package
+                && existing.format == entry.format
+                && existing.raw_bytes == entry.raw_bytes
+            {
+                self.objects.publish_raw(kind, raw)?;
+                self.verify_raw_stored(&entry, raw)?;
+                return Ok((existing.clone(), false));
+            }
+            return Err(ThemeAssetCatalogError::Conflict);
+        }
+
+        let mut themes = index.themes;
+        themes.push(entry.clone());
+        within_limits(&themes)?;
+        let next = CatalogIndex { schema: CATALOG_SCHEMA, themes };
+        // Checked before any disk work so an oversized index leaves no new object behind.
+        if serde_json::to_vec(&next).map_err(|_| ThemeAssetCatalogError::InvalidInput)?.len() > MAX_INDEX_BYTES {
+            return Err(ThemeAssetCatalogError::TooLarge);
+        }
+        self.objects.publish_raw(kind, raw)?;
+        self.verify_raw_stored(&entry, raw)?;
+        self.commit_index(&next)?;
+        Ok((entry, true))
+    }
+
+    /// Commit the first migration from schema 1 in one transaction.
+    ///
+    /// Every row is validated and the next index bounded before any object is published, all raw
+    /// objects are published and read back byte-exact, and the index is written last. If an index
+    /// already exists this is a no-op (`Ok(false)`): the older migration input is never merged into
+    /// it. Used only by `ThemeStore`'s legacy adapter.
+    pub fn commit_migrated(
+        &self,
+        imports: &[CatalogImport],
+    ) -> Result<bool, ThemeAssetCatalogError> {
+        let mut themes = Vec::with_capacity(imports.len());
+        let mut references = std::collections::HashSet::with_capacity(imports.len());
+        for import in imports {
+            let format = match import.kind {
+                RawKind::Json => IndexFormat::Json,
+                RawKind::Zip => IndexFormat::Archive,
+            };
+            if import.raw.is_empty() || import.raw.len() > import.kind.max_bytes() {
+                return Err(ThemeAssetCatalogError::TooLarge);
+            }
+            if hex64_of(&import.raw) != import.reference.digest {
+                return Err(ThemeAssetCatalogError::InvalidInput);
+            }
+            let entry = CatalogEntry {
+                package: import.package.clone(),
+                reference: import.reference.clone(),
+                format,
+                raw_bytes: import.raw.len(),
+                prepared: None,
+            };
+            validate_entry(&entry)?;
+            if !references.insert((entry.reference.id.clone(), entry.reference.version.clone())) {
+                return Err(ThemeAssetCatalogError::Corrupt);
+            }
+            themes.push(entry);
+        }
+        within_limits(&themes)?;
+        let next = CatalogIndex { schema: CATALOG_SCHEMA, themes };
+        if serde_json::to_vec(&next).map_err(|_| ThemeAssetCatalogError::InvalidInput)?.len() > MAX_INDEX_BYTES {
+            return Err(ThemeAssetCatalogError::TooLarge);
+        }
+
+        let _guard = self.write_lock.lock().map_err(|_| ThemeAssetCatalogError::Locked)?;
+        if self.index_present()? {
+            return Ok(false);
+        }
+        for import in imports {
+            self.objects.publish_raw(import.kind, &import.raw)?;
+        }
+        for entry in &next.themes {
+            let import = imports
+                .iter()
+                .find(|import| import.reference == entry.reference)
+                .ok_or(ThemeAssetCatalogError::Corrupt)?;
+            self.verify_raw_stored(entry, &import.raw)?;
+        }
+        self.commit_index(&next)?;
+        Ok(true)
+    }
+
+    /// Every authoritative entry, validated as one index.
+    pub fn entries(&self) -> Result<Vec<CatalogEntry>, ThemeAssetCatalogError> {
+        Ok(self.read_index()?.themes)
+    }
+
+    /// Whether the schema-2 index exists, independent of its contents. A corrupt index still
+    /// counts as existing so a migration never falls back to the legacy file.
+    pub fn has_index(&self) -> Result<bool, ThemeAssetCatalogError> {
+        self.index_present()
+    }
+
+    /// Exact raw source bytes of one entry, verified against its committed byte count.
+    pub fn read_entry_raw(&self, entry: &CatalogEntry) -> Result<Vec<u8>, ThemeAssetCatalogError> {
+        let bytes = self.objects.read_raw(entry.format.raw_kind(), &entry.reference.digest)?;
+        if bytes.len() != entry.raw_bytes {
+            return Err(ThemeAssetCatalogError::Corrupt);
+        }
+        Ok(bytes)
+    }
+
     /// Every authoritative entry with a per-package availability row.
     ///
     /// An unreadable or corrupt index is a visible error, never an empty catalog. A ready row
@@ -292,7 +466,7 @@ impl ThemeAssetCatalog {
     pub fn list(&self) -> Result<Vec<CatalogSummary>, ThemeAssetCatalogError> {
         let index = self.read_index()?;
         Ok(index
-            .entries
+            .themes
             .into_iter()
             .map(|entry| CatalogSummary {
                 availability: match self.check_ready(&entry) {
@@ -317,15 +491,16 @@ impl ThemeAssetCatalog {
         }
         let index = self.read_index()?;
         let entry = index
-            .entries
+            .themes
             .iter()
             .find(|stored| stored.reference == *reference)
             .cloned()
             .ok_or(ThemeAssetCatalogError::Unavailable)?;
-        if entry.validator_version != VALIDATOR_VERSION || validator_version != entry.validator_version {
+        let prepared = entry.prepared.as_ref().ok_or(ThemeAssetCatalogError::Unavailable)?;
+        if prepared.validator_version != VALIDATOR_VERSION || validator_version != prepared.validator_version {
             return Err(ThemeAssetCatalogError::Stale);
         }
-        if entry.descriptor_digest != descriptor_digest {
+        if prepared.descriptor_digest != descriptor_digest {
             return Err(ThemeAssetCatalogError::Unavailable);
         }
         Ok(entry)
@@ -338,11 +513,14 @@ impl ThemeAssetCatalog {
     /// call-scoped read lease, never permission for activation or a subsequent request.
     pub fn read_descriptor(&self, entry: &CatalogEntry) -> Result<Vec<u8>, ThemeAssetCatalogError> {
         self.require_current(entry)?;
-        if entry.validator_version != VALIDATOR_VERSION {
+        let prepared = entry.prepared.as_ref().ok_or(ThemeAssetCatalogError::Unavailable)?;
+        if prepared.validator_version != VALIDATOR_VERSION {
             return Err(ThemeAssetCatalogError::Stale);
         }
-        let bytes = self.objects.read_descriptor(&entry.reference.digest, &entry.descriptor_digest)?;
-        if bytes.len() != entry.descriptor_bytes {
+        let bytes = self
+            .objects
+            .read_descriptor(&entry.reference.digest, &prepared.descriptor_digest)?;
+        if bytes.len() != prepared.descriptor_bytes {
             return Err(ThemeAssetCatalogError::Corrupt);
         }
         Ok(bytes)
@@ -355,25 +533,22 @@ impl ThemeAssetCatalog {
         asset_digest: &str,
     ) -> Result<ThemeAssetBytes, ThemeAssetCatalogError> {
         self.require_current(entry)?;
-        if entry.validator_version != VALIDATOR_VERSION {
+        let prepared = entry.prepared.as_ref().ok_or(ThemeAssetCatalogError::Unavailable)?;
+        if prepared.validator_version != VALIDATOR_VERSION {
             return Err(ThemeAssetCatalogError::Stale);
         }
         Ok(self.objects.read_asset(
             &entry.reference.digest,
-            &entry.descriptor_digest,
+            &prepared.descriptor_digest,
             asset_digest,
         )?)
     }
 
-    /// Exact original archive bytes for export: no decode, decompression, repack or inspection.
+    /// Exact raw source bytes for export: no decode, decompression, repack or inspection.
     /// The digest and the committed byte count are still verified first.
     pub fn read_original(&self, entry: &CatalogEntry) -> Result<Vec<u8>, ThemeAssetCatalogError> {
         self.require_current(entry)?;
-        let bytes = self.objects.read_original(&entry.reference.digest)?;
-        if bytes.len() != entry.raw_bytes {
-            return Err(ThemeAssetCatalogError::Corrupt);
-        }
-        Ok(bytes)
+        self.read_entry_raw(entry)
     }
 
     /// Remove the index entry first, then leave its objects unreachable for a future GC stage.
@@ -398,9 +573,9 @@ impl ThemeAssetCatalog {
         }
         let _guard = self.write_lock.lock().map_err(|_| ThemeAssetCatalogError::Locked)?;
         let index = self.read_index()?;
-        let Some(position) = index.entries.iter().position(|stored| stored.reference == *reference) else {
+        let Some(position) = index.themes.iter().position(|stored| stored.reference == *reference) else {
             return if index
-                .entries
+                .themes
                 .iter()
                 .any(|stored| stored.reference.id == reference.id && stored.reference.version == reference.version)
             {
@@ -409,27 +584,27 @@ impl ThemeAssetCatalog {
                 Ok(false)
             };
         };
-        let mut entries = index.entries;
-        entries.remove(position);
-        self.commit_index(&CatalogIndex { schema: CATALOG_SCHEMA, entries })?;
+        let mut themes = index.themes;
+        themes.remove(position);
+        self.commit_index(&CatalogIndex { schema: CATALOG_SCHEMA, themes })?;
         Ok(true)
     }
 
     /// Test-only fault injection: fail the next index commit after its temporary file is written.
     #[cfg(test)]
-    fn fail_next_index_commit(&self) {
+    pub(crate) fn fail_next_index_commit(&self) {
         self.fail_index_commit.store(true, std::sync::atomic::Ordering::SeqCst);
     }
 
     fn require_current(&self, entry: &CatalogEntry) -> Result<(), ThemeAssetCatalogError> {
         let index = self.read_index()?;
-        if index.entries.iter().any(|stored| stored == entry) {
+        if index.themes.iter().any(|stored| stored == entry) {
             return Ok(());
         }
         // An entry the caller still holds from an older commit: the package is still installed but
         // this generation is no longer current, so ask for a re-prepared descriptor instead of
         // reporting a missing package.
-        if index.entries.iter().any(|stored| stored.reference == entry.reference) {
+        if index.themes.iter().any(|stored| stored.reference == entry.reference) {
             return Err(ThemeAssetCatalogError::Stale);
         }
         Err(ThemeAssetCatalogError::Unavailable)
@@ -437,7 +612,12 @@ impl ThemeAssetCatalog {
 
     /// Original source validation plus prepared-cache verification, without decoding any asset.
     fn check_ready(&self, entry: &CatalogEntry) -> Result<(), ThemeAssetCatalogError> {
-        if entry.validator_version != VALIDATOR_VERSION {
+        let Some(prepared) = entry.prepared.as_ref() else {
+            // Batch-1 rows have no prepared generation; only their raw object is authoritative.
+            self.read_entry_raw(entry)?;
+            return Ok(());
+        };
+        if prepared.validator_version != VALIDATOR_VERSION {
             // No older generation is served as a fallback; a worker re-preparation is required.
             return Err(ThemeAssetCatalogError::Stale);
         }
@@ -449,8 +629,10 @@ impl ThemeAssetCatalog {
         if inspected.digest != entry.reference.digest || inspected.package != entry.package {
             return Err(ThemeAssetCatalogError::Corrupt);
         }
-        let descriptor = self.objects.read_descriptor(&entry.reference.digest, &entry.descriptor_digest)?;
-        if descriptor.len() != entry.descriptor_bytes {
+        let descriptor = self
+            .objects
+            .read_descriptor(&entry.reference.digest, &prepared.descriptor_digest)?;
+        if descriptor.len() != prepared.descriptor_bytes {
             return Err(ThemeAssetCatalogError::Corrupt);
         }
         // Declared asset count and the descriptor's normalized rows must agree.
@@ -460,7 +642,7 @@ impl ThemeAssetCatalog {
         let value: Value = serde_json::from_slice(&descriptor).map_err(|_| ThemeAssetCatalogError::Corrupt)?;
         for row in value["assets"].as_array().ok_or(ThemeAssetCatalogError::Corrupt)? {
             let digest = row["digest"].as_str().ok_or(ThemeAssetCatalogError::Corrupt)?;
-            self.objects.read_asset(&entry.reference.digest, &entry.descriptor_digest, digest)?;
+            self.objects.read_asset(&entry.reference.digest, &prepared.descriptor_digest, digest)?;
         }
         Ok(())
     }
@@ -471,15 +653,44 @@ impl ThemeAssetCatalog {
         entry: &CatalogEntry,
         original_zip: &[u8],
     ) -> Result<(), ThemeAssetCatalogError> {
-        let original = self.objects.read_original(&entry.reference.digest)?;
-        if original != original_zip || original.len() != entry.raw_bytes {
-            return Err(ThemeAssetCatalogError::Corrupt);
-        }
-        let descriptor = self.objects.read_descriptor(&entry.reference.digest, &entry.descriptor_digest)?;
-        if descriptor.len() != entry.descriptor_bytes {
+        self.verify_raw_stored(entry, original_zip)?;
+        let prepared = entry.prepared.as_ref().ok_or(ThemeAssetCatalogError::Corrupt)?;
+        let descriptor = self
+            .objects
+            .read_descriptor(&entry.reference.digest, &prepared.descriptor_digest)?;
+        if descriptor.len() != prepared.descriptor_bytes {
             return Err(ThemeAssetCatalogError::Corrupt);
         }
         verify_descriptor(entry, &descriptor).map(|_| ())
+    }
+
+    fn verify_raw_stored(
+        &self,
+        entry: &CatalogEntry,
+        raw: &[u8],
+    ) -> Result<(), ThemeAssetCatalogError> {
+        let stored = self.read_entry_raw(entry)?;
+        if stored != raw {
+            return Err(ThemeAssetCatalogError::Corrupt);
+        }
+        Ok(())
+    }
+
+    /// Existing index path, refusing links and non-files. Missing root or index is `false`.
+    fn index_present(&self) -> Result<bool, ThemeAssetCatalogError> {
+        match std::fs::symlink_metadata(&self.root) {
+            Ok(meta) => require_real_dir(&meta)?,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+            Err(_) => return Err(ThemeAssetCatalogError::Io),
+        }
+        match std::fs::symlink_metadata(&self.index_path) {
+            Ok(meta) if is_link_like(&meta) || !meta.is_file() => {
+                Err(ThemeAssetCatalogError::UnsafePath)
+            }
+            Ok(_) => Ok(true),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+            Err(_) => Err(ThemeAssetCatalogError::Io),
+        }
     }
 
     fn read_index(&self) -> Result<CatalogIndex, ThemeAssetCatalogError> {
@@ -500,8 +711,9 @@ impl ThemeAssetCatalog {
         if is_link_like(&meta) || !meta.is_file() {
             return Err(ThemeAssetCatalogError::UnsafePath);
         }
+        // A committed index must fit its own budget; an oversized file is corrupt, not a quota.
         if meta.len() > MAX_INDEX_BYTES as u64 {
-            return Err(ThemeAssetCatalogError::TooLarge);
+            return Err(ThemeAssetCatalogError::Corrupt);
         }
         let file = File::open(&self.index_path).map_err(|_| ThemeAssetCatalogError::Io)?;
         let mut bytes = Vec::with_capacity(meta.len() as usize);
@@ -509,16 +721,16 @@ impl ThemeAssetCatalog {
             .read_to_end(&mut bytes)
             .map_err(|_| ThemeAssetCatalogError::Io)?;
         if bytes.len() > MAX_INDEX_BYTES {
-            return Err(ThemeAssetCatalogError::TooLarge);
+            return Err(ThemeAssetCatalogError::Corrupt);
         }
         let index: CatalogIndex =
             serde_json::from_slice(&bytes).map_err(|_| ThemeAssetCatalogError::Corrupt)?;
         if index.schema != CATALOG_SCHEMA {
             return Err(ThemeAssetCatalogError::Corrupt);
         }
-        let mut references = std::collections::HashSet::with_capacity(index.entries.len());
-        let mut digests = std::collections::HashSet::with_capacity(index.entries.len());
-        for entry in &index.entries {
+        let mut references = std::collections::HashSet::with_capacity(index.themes.len());
+        let mut digests = std::collections::HashSet::with_capacity(index.themes.len());
+        for entry in &index.themes {
             validate_entry(entry)?;
             if !references.insert((entry.reference.id.clone(), entry.reference.version.clone()))
                 || !digests.insert(entry.reference.digest.clone())
@@ -526,7 +738,7 @@ impl ThemeAssetCatalog {
                 return Err(ThemeAssetCatalogError::Corrupt);
             }
         }
-        within_limits(&index.entries)?;
+        within_limits(&index.themes)?;
         Ok(index)
     }
 
@@ -642,11 +854,14 @@ fn entry_from(
     Ok(CatalogEntry {
         package: descriptor.package.clone(),
         reference: descriptor.reference.clone(),
-        descriptor_digest: prepared.descriptor_digest.clone(),
-        descriptor_bytes: prepared.descriptor_bytes.len(),
+        format: IndexFormat::Archive,
         raw_bytes: original_zip.len(),
-        asset_bytes: usize::try_from(asset_bytes).map_err(|_| ThemeAssetCatalogError::TooLarge)?,
-        validator_version: descriptor.validator_version.to_string(),
+        prepared: Some(CatalogPrepared {
+            validator_version: descriptor.validator_version.to_string(),
+            descriptor_digest: prepared.descriptor_digest.clone(),
+            descriptor_bytes: prepared.descriptor_bytes.len(),
+            asset_bytes: usize::try_from(asset_bytes).map_err(|_| ThemeAssetCatalogError::TooLarge)?,
+        }),
     })
 }
 
@@ -654,23 +869,27 @@ fn entry_from(
 fn validate_entry(entry: &CatalogEntry) -> Result<(), ThemeAssetCatalogError> {
     if !entry.reference.valid()
         || !entry.package.valid()
-        || entry.package.appearance.base != zdeck_schema::deck::Theme::Dark
         || entry.reference.id != entry.package.id
         || entry.reference.version != entry.package.version
-        || !is_hex64(&entry.descriptor_digest)
-        || entry.validator_version.is_empty()
-        || entry.validator_version.len() > MAX_VALIDATOR_VERSION_BYTES
-        || !entry.validator_version.bytes().all(|byte| byte.is_ascii_graphic())
     {
         return Err(ThemeAssetCatalogError::Corrupt);
     }
-    if entry.raw_bytes == 0
-        || entry.raw_bytes > MAX_ARCHIVE_BYTES
-        || entry.descriptor_bytes == 0
-        || entry.descriptor_bytes > MAX_DESCRIPTOR_BYTES
-        || entry.asset_bytes as u64 > MAX_TOTAL_ASSET_BYTES
-    {
+    if entry.raw_bytes == 0 || entry.raw_bytes > entry.format.raw_kind().max_bytes() {
         return Err(ThemeAssetCatalogError::Corrupt);
+    }
+    if let Some(prepared) = &entry.prepared {
+        if entry.format != IndexFormat::Archive
+            || entry.package.appearance.base != zdeck_schema::deck::Theme::Dark
+            || !is_hex64(&prepared.descriptor_digest)
+            || prepared.validator_version.is_empty()
+            || prepared.validator_version.len() > MAX_VALIDATOR_VERSION_BYTES
+            || !prepared.validator_version.bytes().all(|byte| byte.is_ascii_graphic())
+            || prepared.descriptor_bytes == 0
+            || prepared.descriptor_bytes > MAX_DESCRIPTOR_BYTES
+            || prepared.asset_bytes as u64 > MAX_TOTAL_ASSET_BYTES
+        {
+            return Err(ThemeAssetCatalogError::Corrupt);
+        }
     }
     Ok(())
 }
@@ -685,12 +904,14 @@ fn within_limits(entries: &[CatalogEntry]) -> Result<(), ThemeAssetCatalogError>
         raw = raw
             .checked_add(u64::try_from(entry.raw_bytes).map_err(|_| ThemeAssetCatalogError::TooLarge)?)
             .ok_or(ThemeAssetCatalogError::TooLarge)?;
-        prepared = prepared
-            .checked_add(u64::try_from(entry.asset_bytes).map_err(|_| ThemeAssetCatalogError::TooLarge)?)
-            .ok_or(ThemeAssetCatalogError::TooLarge)?;
-        descriptor = descriptor
-            .checked_add(u64::try_from(entry.descriptor_bytes).map_err(|_| ThemeAssetCatalogError::TooLarge)?)
-            .ok_or(ThemeAssetCatalogError::TooLarge)?;
+        if let Some(row) = &entry.prepared {
+            prepared = prepared
+                .checked_add(u64::try_from(row.asset_bytes).map_err(|_| ThemeAssetCatalogError::TooLarge)?)
+                .ok_or(ThemeAssetCatalogError::TooLarge)?;
+            descriptor = descriptor
+                .checked_add(u64::try_from(row.descriptor_bytes).map_err(|_| ThemeAssetCatalogError::TooLarge)?)
+                .ok_or(ThemeAssetCatalogError::TooLarge)?;
+        }
     }
     if raw > MAX_RAW_BYTES || prepared > MAX_PREPARED_BYTES || descriptor > MAX_DESCRIPTOR_CACHE_BYTES {
         return Err(ThemeAssetCatalogError::TooLarge);
@@ -704,10 +925,11 @@ fn verify_descriptor(
     entry: &CatalogEntry,
     descriptor_bytes: &[u8],
 ) -> Result<usize, ThemeAssetCatalogError> {
+    let prepared = entry.prepared.as_ref().ok_or(ThemeAssetCatalogError::Corrupt)?;
     let value: Value =
         serde_json::from_slice(descriptor_bytes).map_err(|_| ThemeAssetCatalogError::Corrupt)?;
     if value.get("schema").and_then(Value::as_u64) != Some(1)
-        || value.get("validatorVersion").and_then(Value::as_str) != Some(entry.validator_version.as_str())
+        || value.get("validatorVersion").and_then(Value::as_str) != Some(prepared.validator_version.as_str())
     {
         return Err(ThemeAssetCatalogError::Corrupt);
     }
@@ -732,7 +954,7 @@ fn verify_descriptor(
         }
         asset_bytes = asset_bytes.checked_add(bytes).ok_or(ThemeAssetCatalogError::TooLarge)?;
     }
-    if asset_bytes != entry.asset_bytes as u64 {
+    if asset_bytes != prepared.asset_bytes as u64 {
         return Err(ThemeAssetCatalogError::Corrupt);
     }
     Ok(rows.len())
@@ -917,7 +1139,11 @@ mod tests {
         assert_eq!(rows[0].availability, Availability::Ready);
         assert_eq!(rows[0].entry.reference, reference_of(&prepared));
         assert_eq!(rows[0].entry.raw_bytes, ORIGINAL.len());
-        assert_eq!(rows[0].entry.validator_version, VALIDATOR_VERSION);
+        assert_eq!(rows[0].entry.format, IndexFormat::Archive);
+        assert_eq!(
+            rows[0].entry.prepared.as_ref().unwrap().validator_version,
+            VALIDATOR_VERSION
+        );
         let index = std::fs::read(root.0.join(INDEX_FILE_NAME)).unwrap();
         assert!(index.len() <= MAX_INDEX_BYTES);
         assert!(root.0.join(OBJECTS_DIR_NAME).join("raw").is_dir());
@@ -963,12 +1189,12 @@ mod tests {
     fn corrupt_index_is_visible_and_never_overwritten() {
         let root = TempRoot::new("corrupt").create();
         let path = root.0.join(INDEX_FILE_NAME);
-        std::fs::write(&path, b"{\"schema\":1,\"entries\":[}").unwrap();
+        std::fs::write(&path, b"{\"schema\":2,\"themes\":[}").unwrap();
         let catalog = ThemeAssetCatalog::new(root.0.clone());
         let prepared = prepared_from(ORIGINAL);
         assert_eq!(catalog.list(), Err(ThemeAssetCatalogError::Corrupt));
         assert_eq!(catalog.install(ORIGINAL, &prepared), Err(ThemeAssetCatalogError::Corrupt));
-        assert_eq!(std::fs::read(&path).unwrap(), b"{\"schema\":1,\"entries\":[}");
+        assert_eq!(std::fs::read(&path).unwrap(), b"{\"schema\":2,\"themes\":[}");
     }
 
     #[test]
@@ -977,17 +1203,17 @@ mod tests {
         let prepared = prepared_from(ORIGINAL);
         let entry = entry_from(ORIGINAL, &prepared).unwrap();
         let entry_json = serde_json::to_string(&entry).unwrap();
-        let valid = format!("{{\"schema\":1,\"entries\":[{entry_json}]}}");
+        let valid = format!("{{\"schema\":2,\"themes\":[{entry_json}]}}");
         let path = root.0.join(INDEX_FILE_NAME);
         let catalog = ThemeAssetCatalog::new(root.0.clone());
         std::fs::write(&path, &valid).unwrap();
         assert_eq!(catalog.list().unwrap().len(), 1);
 
         for rejected in [
-            valid.replace("\"schema\":1", "\"schema\":1,\"extra\":1"),
+            valid.replace("\"schema\":2", "\"schema\":2,\"extra\":1"),
             valid.replace("\"rawBytes\":", "\"rawBytes\":1,\"rawBytes\":"),
             valid.replace("\"descriptorDigest\":\"", "\"descriptorDigest\":\"0\",\"descriptorDigest\":\""),
-            valid.replace("\"schema\":1", "\"schema\":2"),
+            valid.replace("\"schema\":2", "\"schema\":1"),
         ] {
             std::fs::write(&path, rejected.as_bytes()).unwrap();
             assert_eq!(catalog.list(), Err(ThemeAssetCatalogError::Corrupt), "accepted {rejected}");
@@ -1013,7 +1239,7 @@ mod tests {
 
         // 5 x 32 MiB prepared declarations exceed the 128 MiB aggregate prepared budget.
         let mut heavy = base;
-        heavy.asset_bytes = MAX_TOTAL_ASSET_BYTES as usize;
+        heavy.prepared.as_mut().unwrap().asset_bytes = MAX_TOTAL_ASSET_BYTES as usize;
         assert_eq!(within_limits(&vec![heavy; 5]), Err(ThemeAssetCatalogError::TooLarge));
 
         // An over-budget declaration is refused before anything is written to disk.
@@ -1054,7 +1280,7 @@ mod tests {
         // A validator bump marks the entry stale; no older generation is served.
         let path = root.0.join(INDEX_FILE_NAME);
         let mut index: CatalogIndex = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
-        index.entries[0].validator_version = "theme-assets-0".into();
+        index.themes[0].prepared.as_mut().unwrap().validator_version = "theme-assets-0".into();
         std::fs::write(&path, serde_json::to_vec(&index).unwrap()).unwrap();
         let rows = catalog.list().unwrap();
         assert_eq!(rows[0].availability, Availability::Unavailable(ThemeAssetCatalogError::Stale));
@@ -1071,8 +1297,9 @@ mod tests {
         let prepared = prepared_from(ORIGINAL);
         let catalog = ThemeAssetCatalog::new(root.0.clone());
         let entry = catalog.install(ORIGINAL, &prepared).unwrap();
+        let descriptor_digest = prepared.descriptor_digest.clone();
         let path = root.0.join(OBJECTS_DIR_NAME).join("prepared").join(&entry.reference.digest)
-            .join(format!("{VALIDATOR_VERSION}.{}", entry.descriptor_digest))
+            .join(format!("{VALIDATOR_VERSION}.{descriptor_digest}"))
             .join(&prepared.descriptor.assets[0].digest);
         std::fs::remove_file(&path).unwrap();
         assert_eq!(catalog.list().unwrap()[0].availability, Availability::Unavailable(ThemeAssetCatalogError::Unavailable));
@@ -1164,7 +1391,7 @@ mod tests {
         assert_eq!(catalog.install(ORIGINAL, &prepared), Err(ThemeAssetCatalogError::UnsafePath));
 
         // A symlinked index file is refused even below a real root, and the target is untouched.
-        let empty = b"{\"schema\":1,\"entries\":[]}";
+        let empty = b"{\"schema\":2,\"themes\":[]}";
         let target = root.0.join("target.json");
         std::fs::write(&target, empty).unwrap();
         let index = real.join(INDEX_FILE_NAME);
@@ -1173,6 +1400,102 @@ mod tests {
         assert_eq!(real_catalog.list(), Err(ThemeAssetCatalogError::UnsafePath));
         assert_eq!(real_catalog.install(ORIGINAL, &prepared), Err(ThemeAssetCatalogError::UnsafePath));
         assert_eq!(std::fs::read(&target).unwrap(), empty);
+    }
+
+    fn json_row(package: &ThemePackage, raw: &[u8]) -> CatalogImport {
+        CatalogImport {
+            kind: RawKind::Json,
+            raw: raw.to_vec(),
+            package: package.clone(),
+            reference: CustomThemeReference {
+                id: package.id.clone(),
+                version: package.version.clone(),
+                digest: hex64_of(raw),
+            },
+        }
+    }
+
+    #[test]
+    fn imports_mixed_json_and_archive_rows_without_prepared_generation() {
+        let root = TempRoot::new("mixed").create();
+        let catalog = ThemeAssetCatalog::new(root.0.clone());
+        let prepared = prepared_from(ORIGINAL);
+        let archive = catalog.install(ORIGINAL, &prepared).unwrap();
+        let mut package = prepared.descriptor.package.clone();
+        package.id = "maze-json".into();
+        let raw = serde_json::to_vec(&package).unwrap();
+        let reference = CustomThemeReference {
+            id: package.id.clone(),
+            version: package.version.clone(),
+            digest: hex64_of(&raw),
+        };
+        let json = catalog.import_raw(RawKind::Json, &raw, package.clone(), reference.clone()).unwrap().0;
+        assert_eq!(json.format, IndexFormat::Json);
+        assert_eq!(json.raw_bytes, raw.len());
+        assert_eq!(json.prepared, None);
+
+        let index: Value = serde_json::from_slice(&std::fs::read(root.0.join(INDEX_FILE_NAME)).unwrap()).unwrap();
+        assert_eq!(index["schema"], 2);
+        assert_eq!(index["themes"].as_array().unwrap().len(), 2);
+        let rows = index["themes"].as_array().unwrap();
+        let json_row = rows.iter().find(|row| row["format"] == "json").unwrap();
+        assert!(json_row["prepared"].is_null());
+        assert_eq!(json_row["rawBytes"], raw.len());
+        assert!(root.0.join(OBJECTS_DIR_NAME).join("raw").join(format!("{}.json", reference.digest)).is_file());
+        assert!(root.0.join(OBJECTS_DIR_NAME).join("raw").join(format!("{}.zip", archive.reference.digest)).is_file());
+        assert_eq!(catalog.read_entry_raw(&json).unwrap(), raw);
+
+        // Exact duplicate is idempotent; a different digest for the id+version conflicts.
+        let before = std::fs::read(root.0.join(INDEX_FILE_NAME)).unwrap();
+        assert_eq!(
+            catalog.import_raw(RawKind::Json, &raw, package.clone(), reference.clone()),
+            Ok((json.clone(), false))
+        );
+        assert_eq!(std::fs::read(root.0.join(INDEX_FILE_NAME)).unwrap(), before);
+        let mut changed = package;
+        changed.name.push_str(" changed");
+        let changed_raw = serde_json::to_vec(&changed).unwrap();
+        assert_eq!(
+            catalog.import_raw(RawKind::Json, &changed_raw, changed, CustomThemeReference {
+                id: reference.id.clone(),
+                version: reference.version.clone(),
+                digest: hex64_of(&changed_raw),
+            }),
+            Err(ThemeAssetCatalogError::Conflict)
+        );
+        assert_eq!(std::fs::read(root.0.join(INDEX_FILE_NAME)).unwrap(), before);
+    }
+
+    #[test]
+    fn migration_commits_once_and_never_merges_into_an_existing_index() {
+        let root = TempRoot::new("migration").create();
+        let catalog = ThemeAssetCatalog::new(root.0.clone());
+        let prepared = prepared_from(ORIGINAL);
+        let mut package = prepared.descriptor.package.clone();
+        package.id = "maze-json".into();
+        let json_raw = serde_json::to_vec(&package).unwrap();
+        let imports = vec![
+            json_row(&package, &json_raw),
+            CatalogImport {
+                kind: RawKind::Zip,
+                raw: ORIGINAL.to_vec(),
+                package: prepared.descriptor.package.clone(),
+                reference: prepared.descriptor.reference.clone(),
+            },
+        ];
+        assert!(!catalog.has_index().unwrap());
+        assert_eq!(catalog.commit_migrated(&imports), Ok(true));
+        assert!(catalog.has_index().unwrap());
+        let entries = catalog.entries().unwrap();
+        assert_eq!(entries.len(), 2);
+        for (entry, import) in entries.iter().zip(&imports) {
+            assert_eq!(entry.prepared, None);
+            assert_eq!(catalog.read_entry_raw(entry).unwrap(), import.raw);
+        }
+        let index = std::fs::read(root.0.join(INDEX_FILE_NAME)).unwrap();
+        // A second migration pass is a no-op and never merges older input.
+        assert_eq!(catalog.commit_migrated(&imports), Ok(false));
+        assert_eq!(std::fs::read(root.0.join(INDEX_FILE_NAME)).unwrap(), index);
     }
 
     #[test]
