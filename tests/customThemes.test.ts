@@ -5,6 +5,9 @@ import { terminalStyleTheme } from "../src/lib/builtinStyleThemes";
 import { setSectionCustomTheme, setSectionTheme } from "../src/lib/sections";
 import { applyTheme } from "../src/lib/theme";
 import { parseThemePackageBytes, validateThemePackage } from "../src/lib/themePackage";
+import { VALIDATOR_VERSION } from "../src/lib/themeAssetDescriptor";
+import { presentationProfiles, validateThemePresentation } from "../src/lib/themePresentation";
+import type { PreparedRuntimeTheme } from "../src/lib/runtimeThemes";
 import type { CustomThemeReference, ThemePackage } from "../src/lib/themePackage";
 import {
   appearanceTokens,
@@ -25,6 +28,23 @@ const source = readFileSync(new URL("./fixtures/theme-packages/midnight-maze.jso
 const pkg = parseThemePackageBytes(new TextEncoder().encode(source)) as ThemePackage;
 const reference: CustomThemeReference = { id: pkg.id, version: pkg.version, digest: "a".repeat(64) };
 const installed: InstalledTheme = { package: pkg, reference, source };
+const prepared: PreparedRuntimeTheme = {
+  kind: "prepared",
+  package: pkg,
+  reference,
+  descriptor: {
+    schema: 1,
+    reference,
+    validatorVersion: VALIDATOR_VERSION,
+    package: pkg,
+    presentation: validateThemePresentation(structuredClone(presentationProfiles.glass))!,
+    css: ".deck { color: #f1f4ff; }",
+    urls: [],
+    assets: [],
+    licenseText: "MIT\n",
+  },
+  load: async () => new Uint8Array(),
+};
 const PAGE = "page_stream";
 const FIRST = "page_stream_section";
 
@@ -72,6 +92,23 @@ describe("external theme resolution and safe host tokens", () => {
     expect(resolveSectionTheme(deck, section, [installed])).toMatchObject({
       appearance: "dark", missing: false, motif: "maze",
     });
+  });
+
+  it("resolves a prepared runtime theme through its verified descriptor and presentation", () => {
+    const deck = setCustomTheme(createDefaultDeck(), reference, "glass");
+    const resolved = resolveDeckTheme(deck, [prepared]);
+    expect(resolved.custom).toMatchObject(prepared);
+    expect(resolved.appearance).toBe(pkg.appearance.base);
+    expect(resolved.missing).toBe(false);
+    expect(resolved.surface).toEqual({
+      descriptor: prepared.descriptor,
+      load: prepared.load,
+      presentation: prepared.descriptor.presentation,
+    });
+    expect(resolved.surface && "css" in resolved.surface).toBe(false);
+    expect(findInstalledTheme([prepared], reference)).toMatchObject(prepared);
+    const section = deck.pages[0].sections[0];
+    expect(resolveSectionTheme(deck, section, [prepared]).surface).toEqual(resolved.surface);
   });
 
   it("keeps an explicit built-in section free of the deck's custom overlay", () => {
@@ -138,6 +175,8 @@ describe("external theme resolution and safe host tokens", () => {
     );
     expect(editorThemeStyle(builtin)).not.toBeNull();
     expect(editorThemeStyle(imported)).toEqual(editorThemeStyle(builtin));
+    expect(imported.surface && "css" in imported.surface ? imported.surface.presentation : null)
+      .toBe(terminalStyleTheme!.style!.presentation);
   });
 
   it("exposes only package background and motif for the editor backdrop", () => {

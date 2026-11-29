@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import appCss from "../styles.css?inline";
+import { ACCENTS, type Accent } from "../lib/types";
 import type { ValidatedThemeAssetDescriptor } from "../lib/themeAssetDescriptor";
 import { prepareThemeResources } from "../lib/themeAssetResources";
 import type { PreparedThemeResources, ThemeAssetLoader } from "../lib/themeAssetResources";
@@ -12,10 +13,12 @@ import { IsolatedThemeSurface } from "./IsolatedThemeSurface";
  * While pending or after a failure, trusted host children (or the caller's `fallback`) render in a
  * plain host container without package CSS, stylesheets or fonts.
  */
-export function PreparedThemeSurface({ title, descriptor, load, fallback, children, className, style }: {
+export function PreparedThemeSurface({ title, descriptor, load, accent, fallback, children, className, style }: {
   title: string;
   descriptor: ValidatedThemeAssetDescriptor;
   load: ThemeAssetLoader;
+  /** Narrow accent allowlist only; arbitrary stylesheet input stays unsupported. */
+  accent?: Accent;
   fallback?: ReactNode;
   children?: ReactNode;
   className?: string;
@@ -59,9 +62,15 @@ export function PreparedThemeSurface({ title, descriptor, load, fallback, childr
       <div className={className} style={style}>{trusted}</div>
     </>;
   }
+  const safeAccent = accent && ACCENTS.some(item => item.value === accent) ? accent : undefined;
   return <IsolatedThemeSurface
     title={title}
-    stylesheets={[appCss, ":root { font-family: system-ui, sans-serif; }", resources.css]}
+    stylesheets={[
+      appCss,
+      ":root { font-family: system-ui, sans-serif; }",
+      resources.css,
+      ...(safeAccent ? [`:root { --accent: ${safeAccent}; }`] : []),
+    ]}
     className={className}
     style={style}
   >{children}</IsolatedThemeSurface>;

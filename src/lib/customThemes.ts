@@ -20,6 +20,13 @@ import type {
   ThemeColorKey,
   ThemeMotif,
 } from "./themePackage";
+import { isPreparedRuntimeTheme } from "./runtimeThemes";
+import type { RuntimeTheme } from "./runtimeThemes";
+import type { ThemeAssetLoader } from "./themeAssetResources";
+import type { ValidatedThemeAssetDescriptor } from "./themeAssetDescriptor";
+import type { ThemePresentation } from "./themePresentation";
+
+export type { RuntimeTheme } from "./runtimeThemes";
 
 /** Injectable seam: App uses native IPC, Storybook uses a local fake. */
 export interface ThemeAdapter {
@@ -46,9 +53,9 @@ export function referenceKey(reference: CustomThemeReference): string {
 }
 
 export function findInstalledTheme(
-  themes: readonly InstalledTheme[],
+  themes: readonly RuntimeTheme[],
   reference: CustomThemeReference | undefined,
-): InstalledTheme | null {
+): RuntimeTheme | null {
   const valid = reference ? validateCustomThemeReference(reference) : null;
   if (!valid) return null;
   const found = themes.find((theme) =>
@@ -118,7 +125,7 @@ export function customThemeStyle(pkg: ThemePackage): CSSProperties | null {
 }
 
 /** Deck-area backdrop only: never paint behind trusted editor chrome or expose its palette. */
-export function customBackdropStyle(custom: InstalledTheme | null): CSSProperties | null {
+export function customBackdropStyle(custom: RuntimeTheme | null): CSSProperties | null {
   if (!custom) return null;
   const tokens = appearanceTokens(custom.package.appearance);
   return {
@@ -127,16 +134,25 @@ export function customBackdropStyle(custom: InstalledTheme | null): CSSPropertie
   } as CSSProperties;
 }
 
+/** Prepared surface resources stay owned by PreparedThemeSurface, not the host document. */
+export interface PreparedThemeSurfaceSpec {
+  descriptor: ValidatedThemeAssetDescriptor;
+  load: ThemeAssetLoader;
+  presentation: ThemePresentation;
+}
+
+export type ResolvedThemeSurface = NonNullable<InstalledTheme["style"]> | PreparedThemeSurfaceSpec;
+
 export interface ResolvedTheme {
   /** Built-in base that keeps control geometry and focus behavior. */
   appearance: Theme;
-  custom: InstalledTheme | null;
+  custom: RuntimeTheme | null;
   /** A reference exists but no exact installed package was found. */
   missing: boolean;
   style: CSSProperties;
   motif: ThemeMotif | null;
   /** Full CSS stays inside an isolated document; never apply it to the host. */
-  surface?: NonNullable<InstalledTheme["style"]>;
+  surface?: ResolvedThemeSurface;
 }
 
 const BUILTIN_STYLE = {} as CSSProperties;
@@ -148,7 +164,21 @@ function resolvedBuiltin(appearance: Theme): ResolvedTheme {
   return { appearance, custom: null, missing: appearance === "terminal", style: BUILTIN_STYLE, motif: null };
 }
 
-function resolvedCustom(custom: InstalledTheme): ResolvedTheme {
+function resolvedCustom(custom: RuntimeTheme): ResolvedTheme {
+  if (isPreparedRuntimeTheme(custom)) {
+    return {
+      appearance: custom.package.appearance.base,
+      custom,
+      missing: false,
+      style: customThemeStyle(custom.package) ?? BUILTIN_STYLE,
+      motif: custom.package.appearance.motif,
+      surface: {
+        descriptor: custom.descriptor,
+        load: custom.load,
+        presentation: custom.descriptor.presentation,
+      },
+    };
+  }
   return {
     appearance: custom.package.appearance.base,
     custom,
@@ -159,7 +189,7 @@ function resolvedCustom(custom: InstalledTheme): ResolvedTheme {
   };
 }
 
-export function resolveDeckTheme(deck: Deck, themes: readonly InstalledTheme[]): ResolvedTheme {
+export function resolveDeckTheme(deck: Deck, themes: readonly RuntimeTheme[]): ResolvedTheme {
   if (!deck.customTheme) {
     return resolvedBuiltin(deck.theme);
   }
@@ -172,7 +202,7 @@ export function resolveDeckTheme(deck: Deck, themes: readonly InstalledTheme[]):
 export function resolveSectionTheme(
   deck: Deck,
   section: Section,
-  themes: readonly InstalledTheme[],
+  themes: readonly RuntimeTheme[],
 ): ResolvedTheme {
   const surface = sectionAppearance(deck, section);
   if (!surface.customTheme) {

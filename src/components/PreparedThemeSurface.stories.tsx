@@ -8,6 +8,11 @@ import type { ThemeAssetLoader } from "../lib/themeAssetResources";
 import { validateThemePackage, type CustomThemeReference } from "../lib/themePackage";
 import { presentationProfiles, validateThemePresentation } from "../lib/themePresentation";
 import { PreparedThemeSurface } from "./PreparedThemeSurface";
+import { StyledControlSurface } from "./StyledControlSurface";
+import { createDefaultDeck, setCustomTheme } from "../lib/deck";
+import { resolveDeckTheme } from "../lib/customThemes";
+import type { PreparedRuntimeTheme } from "../lib/runtimeThemes";
+import { ACCENTS } from "../lib/types";
 
 // Fixed literal: the frame document is static, so the test pins its CSP exactly.
 const FRAME_CSP =
@@ -513,5 +518,67 @@ export const ExplicitFallbackReplacesChildren: Story = {
     expect(canvasElement.querySelector("[data-testid='theme-child']")).toBeNull();
     expect(canvasElement.querySelector("iframe")).toBeNull();
     canvasElement.dataset.preparedFallbackReady = "true";
+  },
+};
+
+const ACCENT_CSS = ":root { --accent: rgb(255, 0, 0); }\n.accent-probe { color: var(--accent); }";
+const accentDescriptor: ValidatedThemeAssetDescriptor = {
+  ...descriptor,
+  css: descriptor.css + "\n" + ACCENT_CSS,
+};
+const accentDeck = setCustomTheme(createDefaultDeck(), accentDescriptor.reference, accentDescriptor.package.appearance.base);
+
+function StyledPreparedFixture() {
+  const [load, setLoad] = useState<ThemeAssetLoader>(() => loadPng);
+  const runtime: PreparedRuntimeTheme = {
+    kind: "prepared",
+    package: accentDescriptor.package,
+    reference: accentDescriptor.reference,
+    descriptor: accentDescriptor,
+    load,
+  };
+  const theme = resolveDeckTheme(accentDeck, [runtime]);
+  return <div style={{ width: 390, maxWidth: "100%" }}>
+    <button type="button" data-testid="break-styled-load" onClick={() => setLoad(() => loadCorrupt)}>Break load</button>
+    <StyledControlSurface theme={theme} title="Prepared styled surface" accent={ACCENTS[0].value}>
+      <section className="prepared-surface accent-probe" data-testid="styled-surface">
+        <h2>Prepared styled surface</h2>
+        <button type="button" data-testid="styled-action">Styled action</button>
+      </section>
+    </StyledControlSurface>
+  </div>;
+}
+
+export const StyledSurfaceUsesPreparedResourcesAndSafeAccent: Story = {
+  render: () => <StyledPreparedFixture />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    let iframe: HTMLIFrameElement | null = null;
+    await waitFor(() => {
+      iframe = canvasElement.querySelector<HTMLIFrameElement>('iframe[title="Prepared styled surface"]');
+      expect(iframe?.contentDocument?.querySelector("[data-testid='styled-surface']")).toBeTruthy();
+    });
+    const doc = iframe!.contentDocument!;
+    // Same phone-section wrapper as the legacy path.
+    expect(doc.querySelector(".phone-section [data-testid='styled-surface']")).toBeTruthy();
+    // The validated accent override comes after the package's own root rule.
+    const css = stylesOf(doc);
+    expect(css.lastIndexOf("--accent: #4cc9f0")).toBeGreaterThan(css.lastIndexOf("--accent: rgb(255, 0, 0)"));
+    const surface = doc.querySelector<HTMLElement>("[data-testid='styled-surface']")!;
+    expect(iframe!.contentWindow!.getComputedStyle(surface).color).toBe("rgb(76, 201, 240)");
+    expect(css).not.toContain(PNG_PLACEHOLDER);
+
+    await userEvent.click(canvas.getByTestId("break-styled-load"));
+    await waitFor(() => expect(canvasElement.querySelector('[role="alert"]')?.textContent)
+      .toBe(FALLBACK_ALERT));
+    expect(canvasElement.querySelector("iframe")).toBeNull();
+    // Trusted fallback keeps the current host controls and receives no package CSS or accent.
+    const fallback = canvasElement.querySelector(".phone-section [data-testid='styled-surface']");
+    expect(fallback).toBeTruthy();
+    expect(fallback?.querySelector("[data-testid='styled-action']")).toBeTruthy();
+    expect(canvasElement.querySelector("style[data-isolated-surface-styles]")).toBeNull();
+    expect(Array.from(canvasElement.ownerDocument.querySelectorAll("style"))
+      .some(node => (node.textContent ?? "").includes("--accent: rgb(255, 0, 0)"))).toBe(false);
+    canvasElement.dataset.preparedStyledReady = "true";
   },
 };
