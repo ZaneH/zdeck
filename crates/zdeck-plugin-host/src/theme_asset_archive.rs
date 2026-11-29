@@ -5,10 +5,9 @@
 //! original whole-ZIP identity plus each declared asset's still-encoded bytes. It never decodes
 //! or normalizes an image/font, never writes a cache, and never installs or activates a theme.
 //!
-//! Deliberately not implemented here: checking that a static URL sits in an `@font-face` source
-//! versus an image property, rejecting `local()` font sources, and rejecting incompatible
-//! `format()` hints. `prepare_stylesheet` only binds exact declared paths and rejects imports and
-//! external/undeclared URLs, so those resource-context rules remain an activation gate.
+//! Static CSS references are checked against declared image/font kinds, including `@font-face`
+//! format hints and rejection of `local()` sources. Dynamic CSS resources still depend on the
+//! isolated renderer's CSP; this inspection is not a complete resource sandbox.
 //! License text is preserved, not legally verified: declaration labels and nonempty notices do
 //! not prove that every required asset notice or redistribution permission is present.
 use std::collections::{HashMap, HashSet};
@@ -22,7 +21,7 @@ use zdeck_schema::theme_package::ThemePackage;
 
 use crate::archive_container::{portable_path, preflight, Limits};
 use crate::theme_archive::{validate_fallback, Presentation};
-use crate::theme_css::{prepare_stylesheet, PreparedStylesheet};
+use crate::theme_css::{prepare_asset_stylesheet, PreparedStylesheet, StylesheetAssetKind};
 
 pub const MAX_ARCHIVE_BYTES: usize = 16 * 1024 * 1024;
 const MAX_MANIFEST_BYTES: usize = 16 * 1024;
@@ -277,9 +276,15 @@ pub fn inspect_asset_theme_archive(bytes: &[u8]) -> Result<InspectedAssetTheme, 
         return Err(INVALID);
     }
 
-    let declared_paths: HashSet<String> =
-        manifest.assets.iter().map(|asset| asset.path.clone()).collect();
-    let stylesheet = prepare_stylesheet(css.as_bytes(), &declared_paths).map_err(|_| INVALID)?;
+    let declared_kinds = manifest.assets.iter().map(|asset| {
+        let kind = match asset.kind {
+            AssetKind::Ttf => StylesheetAssetKind::TrueType,
+            AssetKind::Otf => StylesheetAssetKind::OpenType,
+            _ => StylesheetAssetKind::Image,
+        };
+        (asset.path.clone(), kind)
+    }).collect();
+    let stylesheet = prepare_asset_stylesheet(css.as_bytes(), &declared_kinds).map_err(|_| INVALID)?;
 
     let mut assets = Vec::with_capacity(manifest.assets.len());
     let mut read_bytes = 0usize;
@@ -674,6 +679,23 @@ mod tests {
         let mut directory = entries(b".deck { color: red; }\n", b"MIT\n", manifest(serde_json::json!([])), vec![]);
         directory.push(("assets/".into(), Vec::new()));
         rejected(&zip_entries(&directory, CompressionMethod::Stored));
+    }
+
+    #[test]
+    fn archive_enforces_declared_css_resource_kinds() {
+        for css in [
+            ".deck { background: url('assets/body.otf'); }",
+            "@font-face { font-family: Test; src: url('assets/paper.png'); }",
+            "@font-face { font-family: Test; src: local('Test'), url('assets/body.otf'); }",
+            "@font-face { font-family: Test; src: url('assets/body.otf') format('woff2'); }",
+        ] {
+            let declarations = serde_json::json!([
+                asset("assets/paper.png", "png", "MIT"),
+                asset("assets/body.otf", "otf", "MIT"),
+            ]);
+            rejected(&zip_entries(&entries(css.as_bytes(), b"MIT\n", manifest(declarations),
+                vec![("assets/paper.png", PNG), ("assets/body.otf", OTF)]), CompressionMethod::Stored));
+        }
     }
 
     #[test]

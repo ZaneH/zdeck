@@ -6,14 +6,17 @@
 //! asset URLs to host-substitutable placeholders.
 //!
 //! CSS variables and `image-set()` strings can still synthesize resource URLs at runtime, so this
-//! is not a complete dynamic-URL sandbox; the CSP does that job.
+//! is not a complete dynamic-URL sandbox; the CSP does that job. Static relative URLs in custom
+//! properties currently fail closed because dependency analysis cannot assign their base URL.
 use std::collections::{HashMap, HashSet};
 use crate::archive_container::portable_path;
 
 use cssparser::{ParseError, ParseErrorKind, Parser, ParserInput, Token};
 use lightningcss::dependencies::{Dependency, DependencyOptions};
+use lightningcss::rules::font_face::{FontFaceProperty, FontFormat, Source};
 use lightningcss::rules::CssRule;
 use lightningcss::stylesheet::{ParserOptions, PrinterOptions, StyleSheet};
+use lightningcss::values::image::Image;
 use lightningcss::visitor::{Visit, VisitTypes, Visitor};
 use serde::Serialize;
 
@@ -36,6 +39,17 @@ const UNDECLARED_ASSET: &str = "Stylesheet resources must be declared portable a
 const TOO_MANY_ASSETS: &str = "Stylesheet exceeds the asset reference limit.";
 const PLACEHOLDER_CONFLICT: &str = "Stylesheet asset placeholders conflict.";
 const TOO_LARGE_OUTPUT: &str = "Prepared stylesheet exceeds the 512 KiB limit.";
+const LOCAL_FONT: &str = "Stylesheet @font-face sources cannot use local().";
+const FONT_FORMAT: &str = "Stylesheet @font-face format hints must match the declared font kind.";
+const ASSET_KIND: &str = "Stylesheet resource does not match its declared asset kind.";
+
+/// The declared container kind of a stylesheet resource.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StylesheetAssetKind {
+    Image,
+    TrueType,
+    OpenType,
+}
 
 /// A prepared stylesheet and the exact asset paths its generated placeholders stand for.
 #[derive(Debug, Serialize)]
@@ -60,6 +74,26 @@ pub fn prepare_stylesheet(
     bytes: &[u8],
     assets: &HashSet<String>,
 ) -> Result<PreparedStylesheet, &'static str> {
+    prepare(bytes, assets, None)
+}
+
+/// Converts bounded theme CSS while checking each static resource against its declared kind.
+///
+/// Font sources in `@font-face` must be TTF/OTF with a compatible or omitted `format()` hint, and
+/// `local()` is rejected. Every other static URL must name an image. Runtime-composed URLs remain
+/// the iframe CSP's responsibility; this is not a claim that all dynamic resources are validated.
+pub fn prepare_asset_stylesheet(
+    bytes: &[u8],
+    assets: &HashMap<String, StylesheetAssetKind>,
+) -> Result<PreparedStylesheet, &'static str> {
+    prepare(bytes, &HashSet::new(), Some(assets))
+}
+
+fn prepare(
+    bytes: &[u8],
+    assets: &HashSet<String>,
+    kinds: Option<&HashMap<String, StylesheetAssetKind>>,
+) -> Result<PreparedStylesheet, &'static str> {
     if bytes.len() > INPUT_BYTES {
         return Err(TOO_LARGE_INPUT);
     }
@@ -72,7 +106,7 @@ pub fn prepare_stylesheet(
     let mut input = ParserInput::new(code);
     let mut parser = Parser::new(&mut input);
     let mut tokens = 0usize;
-    prepass(&mut parser, 0, &mut tokens)?;
+    prepass(&mut parser, 0, &mut tokens, kinds.is_some())?;
 
     let mut stylesheet = StyleSheet::parse(
         code,
@@ -84,7 +118,11 @@ pub fn prepare_stylesheet(
     )
     .map_err(|_| INVALID_CSS)?;
 
-    let mut policy = Policy { rules: 0 };
+    let mut policy = Policy {
+        rules: 0,
+        kinds,
+        occurrences: HashMap::new(),
+    };
     stylesheet.visit(&mut policy)?;
 
     let result = stylesheet
@@ -99,14 +137,20 @@ pub fn prepare_stylesheet(
 
     let mut seen: HashMap<String, String> = HashMap::new();
     let mut urls = Vec::new();
+    let mut dependency_counts: HashMap<String, usize> = HashMap::new();
     for dependency in result.dependencies.unwrap_or_default() {
         let dependency = match dependency {
             Dependency::Import(_) => return Err(IMPORTED),
             Dependency::Url(url) => url,
         };
-        if portable_path(&dependency.url, false).is_err() || !assets.contains(dependency.url.as_str()) {
+        let declared = match kinds {
+            Some(kinds) => kinds.contains_key(dependency.url.as_str()),
+            None => assets.contains(dependency.url.as_str()),
+        };
+        if portable_path(&dependency.url, false).is_err() || !declared {
             return Err(UNDECLARED_ASSET);
         }
+        *dependency_counts.entry(dependency.url.clone()).or_default() += 1;
         if let Some(existing) = seen.get(&dependency.placeholder) {
             if existing != &dependency.url {
                 return Err(PLACEHOLDER_CONFLICT);
@@ -123,6 +167,14 @@ pub fn prepare_stylesheet(
         });
     }
 
+    if kinds.is_some() {
+        // Every printed URL must have been checked in its AST context, and every checked URL must
+        // be printed; a mismatch means a resource site escaped policy and is rejected.
+        if dependency_counts != policy.occurrences {
+            return Err(ASSET_KIND);
+        }
+    }
+
     Ok(PreparedStylesheet { css: result.code, urls })
 }
 
@@ -131,11 +183,19 @@ fn prepass<'i>(
     parser: &mut Parser<'i, '_>,
     depth: u32,
     tokens: &mut usize,
+    typed_assets: bool,
 ) -> Result<(), &'static str> {
     while let Ok(token) = parser.next_including_whitespace_and_comments() {
         *tokens += 1;
         if *tokens > MAX_TOKENS {
             return Err(TOO_COMPLEX);
+        }
+        if typed_assets {
+            if let Token::Function(name) = &token {
+                if name.eq_ignore_ascii_case("local") {
+                    return Err(LOCAL_FONT);
+                }
+            }
         }
         let nested = matches!(
             token,
@@ -149,7 +209,7 @@ fn prepass<'i>(
                 return Err(TOO_DEEP);
             }
             let result = parser.parse_nested_block(|nested| {
-                prepass(nested, depth + 1, tokens).map_err(|message| ParseError {
+                prepass(nested, depth + 1, tokens, typed_assets).map_err(|message| ParseError {
                     kind: ParseErrorKind::Custom(message),
                     location: nested.current_source_location(),
                 })
@@ -168,15 +228,75 @@ fn prepass<'i>(
     Ok(())
 }
 
-struct Policy {
+struct Policy<'a> {
     rules: usize,
+    kinds: Option<&'a HashMap<String, StylesheetAssetKind>>,
+    occurrences: HashMap<String, usize>,
 }
 
-impl<'i> Visitor<'i> for Policy {
+impl Policy<'_> {
+    fn kind(&self, path: &str) -> Result<StylesheetAssetKind, &'static str> {
+        self.kinds
+            .and_then(|kinds| kinds.get(path).copied())
+            .ok_or(UNDECLARED_ASSET)
+    }
+
+    fn count(&mut self, path: &str) {
+        *self.occurrences.entry(path.to_string()).or_default() += 1;
+    }
+
+    fn check_font_source(&mut self, source: &Source<'_>) -> Result<(), &'static str> {
+        let source = match source {
+            Source::Local(_) => return Err(LOCAL_FONT),
+            Source::Url(source) => source,
+        };
+        let kind = self.kind(&source.url.url)?;
+        let compatible = match (kind, &source.format) {
+            (StylesheetAssetKind::TrueType, None) => true,
+            (StylesheetAssetKind::TrueType, Some(FontFormat::TrueType)) => true,
+            (StylesheetAssetKind::OpenType, None) => true,
+            (StylesheetAssetKind::OpenType, Some(FontFormat::OpenType)) => true,
+            _ => false,
+        };
+        if !compatible {
+            return Err(if kind == StylesheetAssetKind::Image {
+                ASSET_KIND
+            } else {
+                FONT_FORMAT
+            });
+        }
+        self.count(&source.url.url);
+        Ok(())
+    }
+
+    fn check_image(&mut self, image: &Image<'_>) -> Result<(), &'static str> {
+        match image {
+            Image::Url(url) => {
+                if self.kind(&url.url)? != StylesheetAssetKind::Image {
+                    return Err(ASSET_KIND);
+                }
+                self.count(&url.url);
+            }
+            Image::ImageSet(set) => {
+                for option in &set.options {
+                    self.check_image(&option.image)?;
+                }
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+}
+
+impl<'i> Visitor<'i> for Policy<'_> {
     type Error = &'static str;
 
     fn visit_types(&self) -> VisitTypes {
-        VisitTypes::RULES
+        if self.kinds.is_some() {
+            VisitTypes::RULES | VisitTypes::URLS | VisitTypes::IMAGES
+        } else {
+            VisitTypes::RULES
+        }
     }
 
     fn visit_rule(&mut self, rule: &mut CssRule<'i>) -> Result<(), Self::Error> {
@@ -187,9 +307,45 @@ impl<'i> Visitor<'i> for Policy {
         match rule {
             CssRule::Import(_) => return Err(IMPORTED),
             CssRule::Unknown(_) => return Err(UNKNOWN_RULE),
+            CssRule::FontFace(font_face) if self.kinds.is_some() => {
+                for property in &font_face.properties {
+                    if let FontFaceProperty::Source(sources) = property {
+                        for source in sources {
+                            self.check_font_source(source)?;
+                        }
+                    }
+                }
+                return Ok(());
+            }
             _ => {}
         }
         rule.visit_children(self)
+    }
+
+    fn visit_url(
+        &mut self,
+        url: &mut lightningcss::values::url::Url<'i>,
+    ) -> Result<(), Self::Error> {
+        if self.kinds.is_some() {
+            if self.kind(&url.url)? != StylesheetAssetKind::Image {
+                return Err(ASSET_KIND);
+            }
+            self.count(&url.url);
+        }
+        Ok(())
+    }
+
+    fn visit_image(&mut self, image: &mut Image<'i>) -> Result<(), Self::Error> {
+        if self.kinds.is_some() {
+            if let Image::ImageSet(set) = image {
+                for option in &set.options {
+                    self.check_image(&option.image)?;
+                }
+            }
+            // `image-set()` options skip the derived URL walk, so they were checked above.
+            image.visit_children(self)?;
+        }
+        Ok(())
     }
 }
 
@@ -207,6 +363,14 @@ mod tests {
 
     fn assert_rejected(css: &str, paths: &[&str], expected: &'static str) {
         assert_eq!(prepare(css, paths).unwrap_err(), expected, "css: {css}");
+    }
+
+    #[test]
+    fn rejects_static_relative_urls_in_custom_properties() {
+        let kinds = HashMap::from([("assets/paper.png".to_string(), StylesheetAssetKind::Image)]);
+        assert!(prepare_asset_stylesheet(
+            b".deck { --paper: url('assets/paper.png'); background: var(--paper); }", &kinds
+        ).is_err());
     }
 
     #[test]
@@ -347,6 +511,169 @@ mod tests {
         let prepared = prepare(css, &[]).unwrap();
         assert!(prepared.urls.is_empty());
         assert!(prepared.css.contains("url(https://evil.example/x.png)"));
+    }
+
+    fn kinds(entries: &[(&str, StylesheetAssetKind)]) -> HashMap<String, StylesheetAssetKind> {
+        entries.iter().map(|(path, kind)| ((*path).to_string(), *kind)).collect()
+    }
+
+    fn prepare_typed(
+        css: &str,
+        entries: &[(&str, StylesheetAssetKind)],
+    ) -> Result<PreparedStylesheet, &'static str> {
+        prepare_asset_stylesheet(css.as_bytes(), &kinds(entries))
+    }
+
+    fn assert_typed_rejected(
+        css: &str,
+        entries: &[(&str, StylesheetAssetKind)],
+        expected: &'static str,
+    ) {
+        assert_eq!(prepare_typed(css, entries).unwrap_err(), expected, "css: {css}");
+    }
+
+    #[test]
+    fn accepts_compatible_static_font_and_image_kinds() {
+        let css = r#"
+            @font-face {
+                font-family: "Body";
+                src: url("fonts/body.ttf") format(truetype), url("fonts/body2.ttf") format("truetype");
+            }
+            @font-face {
+                font-family: "Display";
+                src: url("fonts/display.otf") format("opentype");
+            }
+            @font-face {
+                font-family: "Plain";
+                src: url("fonts/plain.otf");
+            }
+            .a { background-image: url("images/a.png"); }
+            .b { background-image: image-set("images/a.png" 1x, url("images/b.png") 2x); }
+        "#;
+        let prepared = prepare_typed(
+            css,
+            &[
+                ("fonts/body.ttf", StylesheetAssetKind::TrueType),
+                ("fonts/body2.ttf", StylesheetAssetKind::TrueType),
+                ("fonts/display.otf", StylesheetAssetKind::OpenType),
+                ("fonts/plain.otf", StylesheetAssetKind::OpenType),
+                ("images/a.png", StylesheetAssetKind::Image),
+                ("images/b.png", StylesheetAssetKind::Image),
+            ],
+        )
+        .unwrap();
+        assert_eq!(prepared.urls.len(), 6);
+        assert!(prepared.urls.iter().any(|u| u.path == "images/a.png"));
+        assert!(!prepared.css.contains(".ttf") && !prepared.css.contains(".png"));
+    }
+
+    #[test]
+    fn rejects_local_font_sources_including_escapes_and_fallbacks() {
+        assert_typed_rejected(
+            r#"@font-face { src: local("Theme"), url("fonts/body.ttf") format("truetype"); }"#,
+            &[("fonts/body.ttf", StylesheetAssetKind::TrueType)],
+            LOCAL_FONT,
+        );
+        assert_typed_rejected(
+            r#"@font-face { src: loc\61 l(Theme); }"#,
+            &[],
+            LOCAL_FONT,
+        );
+        assert_typed_rejected(
+            r#"@font-face { src: url("fonts/body.ttf"), local(Theme); }"#,
+            &[("fonts/body.ttf", StylesheetAssetKind::TrueType)],
+            LOCAL_FONT,
+        );
+    }
+
+    #[test]
+    fn rejects_resource_kind_mismatches() {
+        assert_typed_rejected(
+            r#"@font-face { src: url("images/a.png"); }"#,
+            &[("images/a.png", StylesheetAssetKind::Image)],
+            ASSET_KIND,
+        );
+        assert_typed_rejected(
+            r#".a { background-image: url("fonts/body.ttf"); }"#,
+            &[("fonts/body.ttf", StylesheetAssetKind::TrueType)],
+            ASSET_KIND,
+        );
+        assert_typed_rejected(
+            r#".a { background-image: image-set("fonts/body.otf" 1x); }"#,
+            &[("fonts/body.otf", StylesheetAssetKind::OpenType)],
+            ASSET_KIND,
+        );
+        assert_typed_rejected(
+            r#".a { background-image: url("images/a.png"); }"#,
+            &[("images/a.png", StylesheetAssetKind::TrueType)],
+            ASSET_KIND,
+        );
+    }
+
+    #[test]
+    fn rejects_incompatible_or_unknown_font_format_hints() {
+        let ttf = [("fonts/body.ttf", StylesheetAssetKind::TrueType)];
+        assert_typed_rejected(
+            r#"@font-face { src: url("fonts/body.ttf") format("woff2"); }"#,
+            &ttf,
+            FONT_FORMAT,
+        );
+        assert_typed_rejected(
+            r#"@font-face { src: url("fonts/body.ttf") format(woff); }"#,
+            &ttf,
+            FONT_FORMAT,
+        );
+        assert_typed_rejected(
+            r#"@font-face { src: url("fonts/body.ttf") format("opentype"); }"#,
+            &ttf,
+            FONT_FORMAT,
+        );
+        assert_typed_rejected(
+            r#"@font-face { src: url("fonts/body.ttf") format("mystery"); }"#,
+            &ttf,
+            FONT_FORMAT,
+        );
+    }
+
+    #[test]
+    fn preserves_bounded_repeated_and_escaped_asset_references() {
+        let css = r#"
+            @font-face { font-family: "Body"; src: url("fonts/bo\64 y.ttf") format("truetype"); }
+            .a { background: url("images/a.png"); }
+            .b { background: url("images/a.png"), url("images/a.png"); }
+            .c { background-image: image-set("images/a.png" 1x); }
+        "#;
+        let prepared = prepare_typed(
+            css,
+            &[
+                ("fonts/body.ttf", StylesheetAssetKind::TrueType),
+                ("images/a.png", StylesheetAssetKind::Image),
+            ],
+        )
+        .unwrap();
+        assert_eq!(prepared.urls.len(), 2);
+        let image = prepared.urls.iter().find(|u| u.path == "images/a.png").unwrap();
+        assert_eq!(prepared.css.matches(&image.placeholder).count(), 4);
+    }
+
+    #[test]
+    fn typed_entry_rejects_undeclared_and_external_resources() {
+        let entries = [("images/a.png", StylesheetAssetKind::Image)];
+        assert_typed_rejected(
+            r#"a { background: url("images/missing.png"); }"#,
+            &entries,
+            UNDECLARED_ASSET,
+        );
+        assert_typed_rejected(
+            r#"@font-face { src: url("https://evil.example/body.ttf"); }"#,
+            &entries,
+            UNDECLARED_ASSET,
+        );
+        assert_typed_rejected(
+            r#"@font-face { src: url("images/missing.ttf") format("truetype"); }"#,
+            &entries,
+            UNDECLARED_ASSET,
+        );
     }
 
     #[test]
