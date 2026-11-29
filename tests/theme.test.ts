@@ -91,7 +91,7 @@ describe("theme-owned control geometry", () => {
             .toEqual({ columns, rows, shape: "module" });
           for (const theme of ["dark", "light", "terminal"] as const) {
             expect(controlGeometry(control, "dial", theme))
-              .toEqual({ columns: columnSpan ?? 1, rows: rowSpan ?? 1, shape: "tile" });
+              .toEqual({ columns: Math.max(2, columnSpan ?? 1), rows: rowSpan ?? 1, shape: "tile" });
           }
           expect(controlGeometry(control, "button", "glass").columns).toBe(columnSpan ?? 1);
           expect(control).toEqual(saved);

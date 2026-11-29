@@ -205,3 +205,38 @@ export const ControlsAndState: Story = {
     expect(phoneSection.querySelectorAll(".control-tile")).toHaveLength(controls.length);
   },
 };
+
+
+export const TwoSectionDialLayout: Story = {
+  render: () => <div style={{ width: 600 }} data-appearance="terminal">
+    {["First", "Second"].map((name) => <section key={name} className="deck-section" data-appearance="terminal">
+      <h2 className="section-heading">{name}</h2>
+      <div className="control-grid">
+        {name === "First" ? <ControlTile control={controls[0]} variant="editor" appearance="terminal" volume={0} /> : <>
+          <ControlTile control={{ id: "dial", action: "volume", label: "Volume", volume: 50, presentation: "dial", columnSpan: 1, rowSpan: 1 }} variant="editor" appearance="terminal" volume={50} />
+          <ControlTile control={{ id: "power", action: "mic-mute", label: "Power" }} variant="editor" appearance="terminal" volume={0} />
+        </>}
+      </div>
+    </section>)}
+    <div className="control-grid" data-testid="single-column" style={{ gridTemplateColumns: "minmax(0, 1fr)", "--grid-columns": 1 } as React.CSSProperties}>
+      <ControlTile control={{ id: "single", action: "volume", label: "Volume", volume: 50, presentation: "dial", columnSpan: 1 }} variant="editor" appearance="terminal" volume={50} />
+    </div>
+  </div>,
+  play: async ({ canvasElement }) => {
+    const sections = canvasElement.querySelectorAll("section");
+    const tile = sections[1].querySelector<HTMLElement>('[data-presentation="dial"]')!;
+    expect(getComputedStyle(tile).gridColumnStart).toBe("span 2");
+    expect(getComputedStyle(tile).gridRowStart).toBe("span 1");
+    const box = tile.getBoundingClientRect();
+    for (const selector of [".tile-label", ".dial-face", ".volume-readout"]) {
+      const part = tile.querySelector(selector)!.getBoundingClientRect();
+      expect(part.left).toBeGreaterThanOrEqual(box.left - 1);
+      expect(part.right).toBeLessThanOrEqual(box.right + 1);
+      expect(part.top).toBeGreaterThanOrEqual(box.top - 1);
+      expect(part.bottom).toBeLessThanOrEqual(box.bottom + 1);
+    }
+    const single = canvasElement.querySelector<HTMLElement>('[data-testid="single-column"] .control-tile')!;
+    expect(getComputedStyle(single).gridColumnStart).toBe("span 1");
+    expect(single.getBoundingClientRect().right).toBeLessThanOrEqual(single.parentElement!.getBoundingClientRect().right + 1);
+  },
+};

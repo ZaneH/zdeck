@@ -97,7 +97,8 @@ export function resolveGeometry(
     (match.action === undefined || match.action === control.action)
     && (match.presentation === undefined || match.presentation === presentation))
     ?? profile.rules[profile.rules.length - 1];
-  const columns = Math.min(rule.maxColumns, Math.max(rule.minColumns, control.columnSpan ?? rule.defaultColumns));
+  // Dials need two columns even when an imported profile permits only one; the grid clamps narrower layouts.
+  const columns = Math.max(presentation === "dial" ? 2 : 1, Math.min(rule.maxColumns, Math.max(rule.minColumns, control.columnSpan ?? rule.defaultColumns)));
   const rows = Math.min(rule.maxRows, Math.max(rule.minRows, control.rowSpan ?? rule.defaultRows));
   const shape = rule.shape !== "auto" ? rule.shape
     : columns === 1 && rows === 1 && presentation === "button" ? "circle"

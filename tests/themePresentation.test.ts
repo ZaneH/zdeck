@@ -24,7 +24,7 @@ function legacyGeometry(control: Control, presentation: Presentation, theme: The
   const verticalSlider = glass && presentation === "slider";
   const dial = glass && presentation === "dial";
   const columns = verticalSlider ? 1 : dial ? Math.max(2, control.columnSpan ?? 2)
-    : control.columnSpan ?? (module || wide ? 2 : 1);
+    : presentation === "dial" ? Math.max(2, control.columnSpan ?? 1) : control.columnSpan ?? (module || wide ? 2 : 1);
   const rows = verticalSlider || dial ? Math.max(2, control.rowSpan ?? 2) : control.rowSpan ?? (module ? 2 : 1);
   const shape = !glass ? "tile" : verticalSlider ? "slider" : dial ? "module"
     : columns === 1 && rows === 1 && presentation === "button" ? "circle"
@@ -117,7 +117,15 @@ describe("profile geometry resolution", () => {
     expect(resolveGeometry(custom, other, "button"))
       .toEqual({ columns: 4, rows: 1, shape: "tile" });
     expect(resolveGeometry(custom, other, "dial"))
-      .toEqual({ columns: 1, rows: 1, shape: "tile" });
+      .toEqual({ columns: 2, rows: 1, shape: "tile" });
+  });
+
+  it("enforces the dial minimum even for a one-column custom rule", () => {
+    const custom = validateThemePresentation(profile([rule({ maxColumns: 1 })]))!;
+    const saved = { ...play, columnSpan: 1, rowSpan: 1 };
+    expect(resolveGeometry(custom, saved, "dial")).toEqual({ columns: 2, rows: 1, shape: "tile" });
+    expect(resolveGeometry(custom, saved, "button")).toEqual({ columns: 1, rows: 1, shape: "tile" });
+    expect(saved.columnSpan).toBe(1);
   });
 
   it("prefers saved spans, then defaults, clamped to the rule bounds", () => {
@@ -137,7 +145,7 @@ describe("profile geometry resolution", () => {
       rule({ defaultColumns: 2, defaultRows: 2, maxColumns: 4, shape: "auto" }),
     ]))!;
     expect(resolveGeometry(custom, { ...play, columnSpan: 1, rowSpan: 1 }, "button").shape).toBe("circle");
-    expect(resolveGeometry(custom, { ...play, columnSpan: 1, rowSpan: 1 }, "dial").shape).toBe("module");
+    expect(resolveGeometry(custom, { ...play, columnSpan: 1, rowSpan: 1 }, "dial").shape).toBe("capsule");
     expect(resolveGeometry(custom, play, "button").shape).toBe("module");
     const wide = { ...play, columnSpan: 3, rowSpan: 1 };
     const saved = structuredClone(wide);
