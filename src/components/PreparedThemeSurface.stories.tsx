@@ -193,6 +193,42 @@ function Fixture({ load = loadPng }: { load?: ThemeAssetLoader }) {
   </div>;
 }
 
+const FALLBACK_ALERT = "Theme assets could not be loaded. Using the base appearance.";
+
+function InteractiveFallback({ label }: { label: string }) {
+  const [count, setCount] = useState(0);
+  return <section data-testid="trusted-fallback" aria-label={label}>
+    <button type="button" aria-label={`${label} action`} onClick={() => setCount(value => value + 1)}>
+      {label}: {count}
+    </button>
+  </section>;
+}
+
+// Held open until the story settles it: proves the trusted fallback while the loader is pending.
+function deferredPng() {
+  let resolve!: (bytes: Uint8Array<ArrayBuffer>) => void;
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<Uint8Array<ArrayBuffer>>((settle, fail) => {
+    resolve = settle;
+    reject = fail;
+  });
+  return { promise, resolve, reject };
+}
+
+const loadNever: ThemeAssetLoader = () => new Promise(() => {});
+
+function PendingFixture() {
+  const [deferred] = useState(deferredPng);
+  const [load, setLoad] = useState<ThemeAssetLoader>(() => () => deferred.promise);
+  return <div style={{ width: 390, maxWidth: "100%" }}>
+    <button type="button" data-testid="defer-load" onClick={() => setLoad(() => loadNever)}>Defer load</button>
+    <PreparedThemeSurface title="Prepared pending surface" descriptor={descriptor} load={load}>
+      <InteractiveFallback label="Pending theme" />
+    </PreparedThemeSurface>
+    <button type="button" data-testid="finish-load" onClick={() => deferred.resolve(pngBytes())}>Finish load</button>
+  </div>;
+}
+
 const meta = {
   title: "Themes/Prepared asset surface",
   component: Fixture,
@@ -238,7 +274,7 @@ export const DigestMismatchFailsClosed: Story = {
   render: () => <Fixture load={loadCorrupt} />,
   play: async ({ canvasElement }) => {
     await waitFor(() => expect(canvasElement.querySelector('[role="alert"]')?.textContent)
-      .toBe("Theme assets could not be prepared."));
+      .toBe(FALLBACK_ALERT));
     expect(canvasElement.querySelector("iframe")).toBeNull();
     canvasElement.dataset.preparedSurfaceReady = "true";
   },
@@ -353,7 +389,7 @@ export const DescriptorAndLoaderChangeRestartCleanup: Story = {
 
     await userEvent.click(canvas.getByTestId("break-load"));
     await waitFor(() => expect(canvasElement.querySelector('[role="alert"]')?.textContent)
-      .toBe("Theme assets could not be prepared."));
+      .toBe(FALLBACK_ALERT));
     expect(iframe()).toBeNull();
     await waitFor(async () => expect(await urlRevoked(secondUrl)).toBe(true));
 
@@ -365,5 +401,117 @@ export const DescriptorAndLoaderChangeRestartCleanup: Story = {
     expect(await imageLoads(thirdUrl)).toBe(true);
     expect(await urlRevoked(secondUrl)).toBe(true);
     canvasElement.dataset.preparedLifecycleReady = "true";
+  },
+};
+
+export const PendingShowsTrustedControls: Story = {
+  render: () => <PendingFixture />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const control = () => canvas.getByRole("button", { name: "Pending theme action" });
+    expect(canvasElement.querySelector("iframe")).toBeNull();
+    expect(canvasElement.querySelector('[role="alert"]')).toBeNull();
+    // Routine pending is silent: no loading copy users could not read in time.
+    expect(canvasElement.textContent).not.toMatch(/loading|preparing/i);
+    await userEvent.click(control());
+    await userEvent.click(control());
+    expect(control().textContent).toBe("Pending theme: 2");
+
+    await userEvent.click(canvas.getByTestId("finish-load"));
+    let iframe: HTMLIFrameElement | null = null;
+    await waitFor(() => {
+      iframe = canvasElement.querySelector<HTMLIFrameElement>('iframe[title="Prepared pending surface"]');
+      expect(iframe?.contentDocument?.querySelector("[data-testid='trusted-fallback']")).toBeTruthy();
+    });
+    // The trusted controls moved into the frame; the host keeps no second copy.
+    expect(canvasElement.querySelector("[data-testid='trusted-fallback']")).toBeNull();
+    expect(firstBlobUrl(iframe!.contentDocument!)).not.toBe("");
+    canvasElement.dataset.preparedPendingReady = "true";
+  },
+};
+
+export const ReadyToPendingFallsBackImmediately: Story = {
+  render: () => <PendingFixture />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByTestId("finish-load"));
+    let iframe: HTMLIFrameElement | null = null;
+    await waitFor(() => {
+      iframe = canvasElement.querySelector<HTMLIFrameElement>('iframe[title="Prepared pending surface"]');
+      expect(iframe?.contentDocument?.querySelector("[data-testid='trusted-fallback']")).toBeTruthy();
+    });
+    const staleUrl = firstBlobUrl(iframe!.contentDocument!);
+    expect(staleUrl).not.toBe("");
+
+    // The loader change drops the frame before the next load settles: no stale package paint.
+    await userEvent.click(canvas.getByTestId("defer-load"));
+    expect(canvasElement.querySelector("iframe")).toBeNull();
+    expect(canvasElement.querySelector('[role="alert"]')).toBeNull();
+    const control = canvas.getByRole("button", { name: "Pending theme action" });
+    await userEvent.click(control);
+    expect(control.textContent).toBe("Pending theme: 1");
+    await waitFor(async () => expect(await urlRevoked(staleUrl)).toBe(true));
+    canvasElement.dataset.preparedPendingReady = "true";
+  },
+};
+
+export const FailureShowsTrustedControls: Story = {
+  render: () => <div style={{ width: 390, maxWidth: "100%" }}>
+    <PreparedThemeSurface title="Prepared failure surface" descriptor={descriptor} load={loadCorrupt}>
+      <InteractiveFallback label="Failed theme" />
+    </PreparedThemeSurface>
+  </div>,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await waitFor(() => expect(canvasElement.querySelector('[role="alert"]')?.textContent)
+      .toBe(FALLBACK_ALERT));
+    expect(canvasElement.querySelector("iframe")).toBeNull();
+    const control = canvas.getByRole("button", { name: "Failed theme action" });
+    await userEvent.click(control);
+    expect(control.textContent).toBe("Failed theme: 1");
+    // No package CSS, stylesheet or font reaches the host fallback.
+    expect(canvasElement.querySelector("style[data-isolated-surface-styles]")).toBeNull();
+    expect(Array.from(canvasElement.ownerDocument.querySelectorAll("style"))
+      .some(node => (node.textContent ?? "").includes(PNG_PLACEHOLDER))).toBe(false);
+    canvasElement.dataset.preparedFallbackReady = "true";
+  },
+};
+
+function ExplicitFallbackFixture() {
+  const [deferred] = useState(deferredPng);
+  const [load] = useState<ThemeAssetLoader>(() => () => deferred.promise);
+  return <div style={{ width: 390, maxWidth: "100%" }}>
+    <button type="button" data-testid="fail-explicit" onClick={() => deferred.reject(new Error("fixture failure"))}>
+      Fail load
+    </button>
+    <PreparedThemeSurface
+      title="Prepared explicit fallback surface"
+      descriptor={descriptor}
+      load={load}
+      fallback={<InteractiveFallback label="Explicit fallback" />}
+    >
+      <p data-testid="theme-child">Theme child</p>
+    </PreparedThemeSurface>
+  </div>;
+}
+
+export const ExplicitFallbackReplacesChildren: Story = {
+  render: () => <ExplicitFallbackFixture />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    // Caller-supplied fallback wins while pending, and theme children are not rendered.
+    expect(canvasElement.querySelector("[data-testid='theme-child']")).toBeNull();
+    const control = canvas.getByRole("button", { name: "Explicit fallback action" });
+    await userEvent.click(control);
+    expect(control.textContent).toBe("Explicit fallback: 1");
+
+    await userEvent.click(canvas.getByTestId("fail-explicit"));
+    await waitFor(() => expect(canvasElement.querySelector('[role="alert"]')?.textContent)
+      .toBe(FALLBACK_ALERT));
+    // Same fallback node on failure; the theme children still never enter the host.
+    expect(canvas.getByRole("button", { name: "Explicit fallback action" })).toBeTruthy();
+    expect(canvasElement.querySelector("[data-testid='theme-child']")).toBeNull();
+    expect(canvasElement.querySelector("iframe")).toBeNull();
+    canvasElement.dataset.preparedFallbackReady = "true";
   },
 };

@@ -9,11 +9,14 @@ import { IsolatedThemeSurface } from "./IsolatedThemeSurface";
 /**
  * Renders host children inside IsolatedThemeSurface after the caller's loader supplies every
  * descriptor asset. The component owns the prepared Blob URLs and revokes them on change/unmount.
+ * While pending or after a failure, trusted host children (or the caller's `fallback`) render in a
+ * plain host container without package CSS, stylesheets or fonts.
  */
-export function PreparedThemeSurface({ title, descriptor, load, children, className, style }: {
+export function PreparedThemeSurface({ title, descriptor, load, fallback, children, className, style }: {
   title: string;
   descriptor: ValidatedThemeAssetDescriptor;
   load: ThemeAssetLoader;
+  fallback?: ReactNode;
   children?: ReactNode;
   className?: string;
   style?: CSSProperties;
@@ -23,7 +26,6 @@ export function PreparedThemeSurface({ title, descriptor, load, children, classN
     descriptor: ValidatedThemeAssetDescriptor;
     load: ThemeAssetLoader;
     resources: PreparedThemeResources | null;
-    failed: boolean;
   } | null>(null);
 
   useEffect(() => {
@@ -35,8 +37,8 @@ export function PreparedThemeSurface({ title, descriptor, load, children, classN
       .then((result) => {
         if (!active) { result.dispose(); return; }
         prepared = result;
-        setState({ descriptor, load, resources: result, failed: false });
-      }, () => { if (active) setState({ descriptor, load, resources: null, failed: true }); });
+        setState({ descriptor, load, resources: result });
+      }, () => { if (active) setState({ descriptor, load, resources: null }); });
     return () => {
       active = false;
       controller.abort();
@@ -45,10 +47,18 @@ export function PreparedThemeSurface({ title, descriptor, load, children, classN
   }, [descriptor, load]);
 
   // Never paint previous-package resources during the render before effect cleanup.
-  if (!state || state.descriptor !== descriptor || state.load !== load) return null;
-  if (state.failed) return <p role="alert">Theme assets could not be prepared.</p>;
+  const trusted = fallback ?? children;
+  if (!state || state.descriptor !== descriptor || state.load !== load) {
+    return <div className={className} style={style}>{trusted}</div>;
+  }
+  // Null resources after a settled descriptor/loader pair is a failed preparation.
   const resources = state.resources;
-  if (!resources) return null;
+  if (!resources) {
+    return <>
+      <p role="alert">Theme assets could not be loaded. Using the base appearance.</p>
+      <div className={className} style={style}>{trusted}</div>
+    </>;
+  }
   return <IsolatedThemeSurface
     title={title}
     stylesheets={[appCss, ":root { font-family: system-ui, sans-serif; }", resources.css]}
