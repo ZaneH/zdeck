@@ -127,19 +127,29 @@ Validate formats by parsing, not extensions. Preserve font and asset licenses.
 The existing plugin ZIP metadata checks are now shared internally through
 `crates/zdeck-plugin-host/src/archive_container.rs`. Archive bytes and entry count bound index
 allocation; file/total size caps are checked before decompression. This is container preflight,
-**not** CRC/content, CSS, font or image validation, and no theme archive caller exists yet.
-Plugin extraction still performs its mandatory bounded EOF/CRC read before accepting files.
+**not** CRC/content, CSS, font or image validation. The CSS-only theme archive inspector now
+also uses it; both callers still perform mandatory bounded EOF/CRC reads before accepting files.
 
 Serve assets through a bounded, read-only host resolver. Phone access must be authenticated and
 must not expose filesystem paths. Validate declarations and content identities on restore and
 receipt. CSP changes should name only necessary host sources; never add broad `https:` or `*`.
 Expose failures without blocking launch or silently substituting another package digest.
 
-## Asset preparation decision — research, not import support
+## Asset preparation — native boundaries, not import support
 
 The focused asset probes established a feasible normalization path on Darwin arm64 with Rust
-1.100.0. No asset dependencies or runtime behavior have been changed. These are implementation
-candidates, not a completed validator or proof of native/three-OS support:
+1.100.0. Native raster preparation is now implemented in `theme_image.rs` using pinned
+`image 0.25.10` with only PNG/JPEG/WebP features. Its 13 tests cover real static decodes,
+alpha/16-bit conversion, declared-format mismatches, metadata removal, animation rejection,
+header-based JPEG/WebP/PNG limits and output-writer overflow. Fixed limits are 8 MiB input,
+4096 per axis, 4,194,304 pixels, 64 MiB decoder output and 32 MiB canonical PNG output.
+It preserves stored pixel orientation (ignores EXIF orientation), keeps high bytes of 16-bit
+channels and applies no color-management transform. These are explicit initial policies,
+not a claim of photographic color/orientation fidelity.
+
+This API is **not wired to hostile archive imports**: archives still require `assets: []`.
+Aggregate budgets, crash/timeout containment, authenticated delivery and cross-platform/native
+verification remain activation gates. The remaining design decisions are:
 
 - **Static rasters:** `image 0.25.10`, with only PNG/JPEG/WebP enabled. Apply encoded-byte,
   dimension, checked pixel-product, decoded/output and aggregate budgets, reject animation,

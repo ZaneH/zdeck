@@ -19,6 +19,7 @@ serde_json = "1"
 sha2 = "0.10"
 tempfile = "3"
 cssparser = "0.37"
+image = { version = "=0.25.10", default-features = false, features = ["png", "jpeg", "webp"] }
 # shortcut: parser is a pinned prerelease; reassess when an upstream stable release is available.
 lightningcss = { version = "=1.0.0-alpha.72", default-features = false, features = ["visitor"] }
 zip = { version = "9.8.2", default-features = false, features = ["deflate-flate2-zlib-rs"] }
@@ -32,6 +33,7 @@ libc = "0.2"
 windows-sys = { version = "0.60", features = ["Win32_Storage_FileSystem"] }
 
 [dev-dependencies]
+crc32fast = "1"
 http = "1"
 futures-util = "0.3"
 reqwest = { version = "0.12", default-features = false, features = ["stream"] }
