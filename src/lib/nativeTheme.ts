@@ -139,6 +139,22 @@ export async function listNativeThemes(): Promise<InstalledTheme[]> {
   return themes;
 }
 
+/** Exact legacy source for one committed reference; prepared archives never resolve here. */
+export async function readNativeThemeSource(reference: CustomThemeReference): Promise<InstalledTheme> {
+  const valid = validateCustomThemeReference(reference);
+  if (!valid) {
+    throw { kind: "invalid_arguments", message: FALLBACK_MESSAGES.invalid_arguments } satisfies ThemeError;
+  }
+  const requested = { ...valid };
+  const theme = parseInstalledTheme(await invokeNative("theme_legacy_source", { reference: requested }));
+  if (!theme || theme.reference.id !== requested.id
+    || theme.reference.version !== requested.version
+    || theme.reference.digest !== requested.digest) {
+    throw { kind: "protocol", message: FALLBACK_MESSAGES.protocol } satisfies ThemeError;
+  }
+  return theme;
+}
+
 /** Native picker; returns the exact validated source text, or null when cancelled. */
 export async function pickNativeTheme(): Promise<string | null> {
   const value = await invokeNative("theme_pick");

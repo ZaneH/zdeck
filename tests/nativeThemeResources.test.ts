@@ -17,6 +17,7 @@ import {
   type NativeThemeDescriptorHint,
   type NativeThemeSummary,
 } from "../src/lib/nativeThemeResources";
+import { parseNativeThemeDescriptorHint } from "../src/lib/themeResourceHint";
 import { prepareThemeResources } from "../src/lib/themeAssetResources";
 import { validateThemePackage, type CustomThemeReference } from "../src/lib/themePackage";
 import { presentationProfiles } from "../src/lib/themePresentation";
@@ -154,6 +155,19 @@ describe("theme catalog summary", () => {
       expect(parse(summaryOf([{ ...readyArchive, descriptorHint: bad as never }]))).toBeNull();
     }
     expect(parse(summaryOf([{ ...readyJson, descriptorHint: hint }]))).toBeNull();
+  });
+
+  it("exposes the strict shared hint parser independently of row readiness", () => {
+    expect(parseNativeThemeDescriptorHint({ ...hint })).toEqual(hint);
+    for (const bad of [null, {}, { ...hint, extra: true },
+      { ...hint, validatorVersion: "theme-assets-2" },
+      { ...hint, descriptorDigest: "A".repeat(64) },
+      { ...hint, descriptorDigest: "a".repeat(63) },
+      { ...hint, descriptorBytes: 0 },
+      { ...hint, descriptorBytes: 1.5 },
+      { ...hint, descriptorBytes: MAX_THEME_DESCRIPTOR_BYTES + 1 }]) {
+      expect(parseNativeThemeDescriptorHint(bad)).toBeNull();
+    }
   });
 
   it("lists through the native command and maps bad replies and failures", async () => {

@@ -6,6 +6,7 @@ import {
   nativeThemeAvailable,
   parseInstalledThemes,
   pickNativeTheme,
+  readNativeThemeSource,
   removeNativeTheme,
 } from "../src/lib/nativeTheme";
 import { validateThemePackage } from "../src/lib/themePackage";
@@ -44,6 +45,41 @@ describe("native external theme bridge", () => {
       mocks.invoke.mockResolvedValue(bad);
       await expect(listNativeThemes()).rejects.toMatchObject({ kind: "protocol" });
     }
+  });
+
+  it("reads the exact legacy source for a pinned reference without accepting substitutes", async () => {
+    const mutable = { ...reference };
+    let resolveInvoke: (value: unknown) => void = () => {};
+    mocks.invoke.mockImplementation(() => new Promise((resolve) => { resolveInvoke = resolve; }));
+    const pending = readNativeThemeSource(mutable);
+    mutable.digest = "b".repeat(64);
+    resolveInvoke(installed);
+    expect(await pending).toEqual(installed);
+    expect(mocks.invoke).toHaveBeenCalledWith("theme_legacy_source", { reference });
+
+    mocks.invoke.mockReset();
+    for (const bad of [
+      { ...installed, reference: { ...reference, digest: "b".repeat(64) } },
+      { ...installed, reference: { ...reference, version: "9.9.9" } },
+      { ...installed, source: "{}" },
+      null,
+    ]) {
+      mocks.invoke.mockResolvedValue(bad);
+      await expect(readNativeThemeSource(reference)).rejects.toMatchObject({ kind: "protocol" });
+    }
+
+    mocks.invoke.mockReset();
+    for (const bad of [null, {}, { ...reference, digest: "A".repeat(64) }, { ...reference, extra: true }]) {
+      await expect(readNativeThemeSource(bad as never)).rejects.toMatchObject({ kind: "invalid_arguments" });
+    }
+    expect(mocks.invoke).not.toHaveBeenCalled();
+
+    mocks.invoke.mockRejectedValue({ kind: "not_found", message: "That theme version is not installed." });
+    await expect(readNativeThemeSource(reference)).rejects.toEqual({
+      kind: "not_found", message: "That theme version is not installed.",
+    });
+    mocks.invoke.mockRejectedValue(new Error("secret"));
+    await expect(readNativeThemeSource(reference)).rejects.toMatchObject({ kind: "io" });
   });
 
   it("returns exact picked source, treats a cancelled picker as null, and rejects invalid text", async () => {

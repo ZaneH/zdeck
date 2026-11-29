@@ -219,6 +219,14 @@ Twenty focused client tests and the complete 600-test unit suite pass; this is n
 evidence. Snapshot hints and runtime/rendering integration remain separate from these transport
 helpers; the routes do not activate schema-3 installation.
 
+Mixed catalogs now have exact-reference legacy reads plus metadata-only `preparedThemes` snapshot
+hints. A corrupt or missing row leaves other usable definitions available; overall appearance
+budgets and final-snapshot overflow clear both optional arrays without losing deck/revision data.
+The TypeScript wire layer validates shared hints, rejects cross-format identity collisions and
+clears obsolete hints on hintless snapshots or authorization loss. Descriptor hydration and the
+runtime/selection/renderer transition are still outstanding. The wire batch passes typecheck and
+605 unit tests; this does not demonstrate end-to-end prepared rendering.
+
 Next integration keeps original ZIPs in native storage and serves separate normalized resources;
 it must not enlarge base64 catalog entries or send fonts/images in deck/socket snapshots.
 Original whole-ZIP identity remains distinct from normalized resource hashes. Resource serving

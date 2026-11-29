@@ -4,10 +4,12 @@ import type { Control, Deck } from "./types";
 import { parsePluginSnapshots } from "./plugin";
 import type { PluginSnapshots } from "./plugin";
 import { effectivePresentation, presentationCompatible, validControlValue } from "./presentations";
-import { missingThemeWarning } from "./customThemes";
+import { deckThemeReferences, findInstalledTheme, referenceKey } from "./customThemes";
 import type { InstalledTheme } from "./customThemes";
 import { validateCustomThemeReference } from "./themePackage";
 import { parseThemeSource } from "./nativeTheme";
+import { parseNativeThemeDescriptorHint } from "./themeResourceHint";
+import type { PreparedThemeHint } from "./themeResourceHint";
 
 /**
  * Authenticated phone client for the private desktop service.
@@ -23,6 +25,11 @@ export const MAX_SNAPSHOT_CHARS = 512 * 1024;
 /** Exact serialized externalThemes budget on the authenticated snapshot. */
 export const MAX_EXTERNAL_THEMES_BYTES = 128 * 1024;
 export const MAX_EXTERNAL_THEMES = 16;
+/** Exact serialized preparedThemes hint budget. */
+export const MAX_PREPARED_THEMES_BYTES = 16 * 1024;
+/** Both optional appearance arrays together, measured as sent on the wire. */
+export const MAX_APPEARANCE_THEMES_BYTES = 144 * 1024;
+export const MAX_APPEARANCE_THEMES = 16;
 export const POLL_INTERVAL_MS = 2000;
 /** Bounded in-memory history of completed action outcomes. */
 export const MAX_ACTIVITY = 10;
@@ -73,6 +80,8 @@ export interface RemotePhoneSnapshot {
   plugins: PluginSnapshots;
   /** Validated packages named by the deck; absent definitions keep references + a warning. */
   externalThemes: InstalledTheme[];
+  /** Metadata-only hints named by the deck; pending descriptor hydration. */
+  preparedThemes: PreparedThemeHint[];
   themeError: string | null;
   revision: number | null;
   pageId: string | null;
@@ -214,6 +223,7 @@ export interface RemoteSnapshot {
   deck: Deck;
   plugins?: PluginSnapshots;
   externalThemes?: InstalledTheme[];
+  preparedThemes?: PreparedThemeHint[];
   themeError?: string;
 }
 
@@ -241,10 +251,39 @@ export function parseExternalThemes(value: unknown): InstalledTheme[] | null {
     if (!reference) return null;
     const decoded = parseThemeSource(entry.source);
     if (!decoded || decoded.package.id !== reference.id || decoded.package.version !== reference.version) return null;
-    const key = `${reference.id}@${reference.version}#${reference.digest}`;
-    if (seen.has(key)) return null;
-    seen.add(key);
+    const identity = `${reference.id}@${reference.version}`;
+    if (seen.has(identity)) return null;
+    seen.add(identity);
     themes.push({ ...decoded, reference });
+  }
+  return themes;
+}
+
+/** Strict wire parse for metadata-only prepared hints; no source, CSS or asset bytes. */
+export function parsePreparedThemes(value: unknown): PreparedThemeHint[] | null {
+  if (!Array.isArray(value) || value.length > MAX_APPEARANCE_THEMES) return null;
+  let bytes: number;
+  try {
+    bytes = new TextEncoder().encode(JSON.stringify(value)).byteLength;
+  } catch {
+    return null;
+  }
+  if (bytes > MAX_PREPARED_THEMES_BYTES) return null;
+  const identities = new Set<string>();
+  const references = new Set<string>();
+  const themes: PreparedThemeHint[] = [];
+  for (const entry of value) {
+    if (!isRecord(entry) || Object.keys(entry).length !== 2
+      || !["reference", "descriptorHint"].every((key) => Object.hasOwn(entry, key))) return null;
+    const reference = validateCustomThemeReference(entry.reference);
+    const descriptorHint = parseNativeThemeDescriptorHint(entry.descriptorHint);
+    if (!reference || !descriptorHint) return null;
+    const identity = `${reference.id}@${reference.version}`;
+    const exactReference = `${identity}#${reference.digest}`;
+    if (identities.has(identity) || references.has(exactReference)) return null;
+    identities.add(identity);
+    references.add(exactReference);
+    themes.push({ reference, descriptorHint });
   }
   return themes;
 }
@@ -265,12 +304,44 @@ export function parseSnapshot(payload: unknown): RemoteSnapshot | null {
     ? undefined
     : parseExternalThemes(payload.externalThemes);
   if (externalThemes === null) return null;
+  const preparedThemes = payload.preparedThemes === undefined
+    ? undefined
+    : parsePreparedThemes(payload.preparedThemes);
+  if (preparedThemes === null) return null;
+  // The combined budget is measured on the raw wire values, before anything is derived.
+  if (payload.externalThemes !== undefined || payload.preparedThemes !== undefined) {
+    let bytes: number;
+    try {
+      bytes = new TextEncoder().encode(JSON.stringify({
+        externalThemes: payload.externalThemes ?? [],
+        preparedThemes: payload.preparedThemes ?? [],
+      })).byteLength;
+    } catch {
+      return null;
+    }
+    if (bytes > MAX_APPEARANCE_THEMES_BYTES) return null;
+  }
+  const appearanceReferences = [
+    ...(externalThemes ?? []).map((theme) => theme.reference),
+    ...(preparedThemes ?? []).map((theme) => theme.reference),
+  ];
+  if (appearanceReferences.length > MAX_APPEARANCE_THEMES) return null;
+  const identities = new Set<string>();
+  const references = new Set<string>();
+  for (const reference of appearanceReferences) {
+    const identity = `${reference.id}@${reference.version}`;
+    const exactReference = `${identity}#${reference.digest}`;
+    if (identities.has(identity) || references.has(exactReference)) return null;
+    identities.add(identity);
+    references.add(exactReference);
+  }
   const themeError = payload.themeError === undefined ? undefined : sanitizeMessage(payload.themeError);
   if (payload.themeError !== undefined && themeError === null) return null;
   return {
     revision, deck: payload.deck,
     ...(plugins ? { plugins } : {}),
     ...(externalThemes ? { externalThemes } : {}),
+    ...(preparedThemes ? { preparedThemes } : {}),
     ...(themeError ? { themeError } : {}),
   };
 }
@@ -348,6 +419,7 @@ function initialSnapshot(): RemotePhoneSnapshot {
     deck: null,
     plugins: {},
     externalThemes: [],
+    preparedThemes: [],
     themeError: null,
     revision: null,
     pageId: null,
@@ -360,6 +432,19 @@ function initialSnapshot(): RemotePhoneSnapshot {
     activity: [],
     warning: null,
   };
+}
+
+/** Warn only for a reference with neither a legacy definition nor a prepared hint. */
+function missingActualThemeWarning(
+  deck: Deck,
+  externalThemes: readonly InstalledTheme[],
+  preparedThemes: readonly PreparedThemeHint[],
+): string | null {
+  const hinted = new Set(preparedThemes.map((theme) => referenceKey(theme.reference)));
+  const missing = deckThemeReferences(deck).find((reference) =>
+    !findInstalledTheme(externalThemes, reference) && !hinted.has(referenceKey(reference)));
+  if (!missing) return null;
+  return `This deck uses the installed theme ${missing.id} ${missing.version}, which is not available here. Import the exact package or choose a built-in theme.`;
 }
 
 /** Label for a command target, searched across every saved page. */
@@ -785,11 +870,13 @@ export class RemotePhoneConnection {
     } finally { this.reading = false; }
   }
 
-  private themeState(snapshot: RemoteSnapshot): Pick<RemotePhoneSnapshot, "externalThemes" | "themeError"> {
+  private themeState(snapshot: RemoteSnapshot): Pick<RemotePhoneSnapshot, "externalThemes" | "preparedThemes" | "themeError"> {
     const externalThemes = snapshot.externalThemes ?? [];
+    const preparedThemes = snapshot.preparedThemes ?? [];
     return {
       externalThemes,
-      themeError: snapshot.themeError ?? missingThemeWarning(snapshot.deck, externalThemes),
+      preparedThemes,
+      themeError: snapshot.themeError ?? missingActualThemeWarning(snapshot.deck, externalThemes, preparedThemes),
     };
   }
 
@@ -952,6 +1039,7 @@ export class RemotePhoneConnection {
       phase,
       invite: null,
       busyControlId: null,
+      preparedThemes: [],
       statusText: "",
     });
   }

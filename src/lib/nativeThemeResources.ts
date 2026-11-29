@@ -10,6 +10,9 @@ import type { ThemeAsset, ValidatedThemeAssetDescriptor } from "./themeAssetDesc
 import type { ThemeAssetLoader } from "./themeAssetResources";
 import { validateCustomThemeReference, validateThemePackage } from "./themePackage";
 import type { CustomThemeReference, ThemePackage } from "./themePackage";
+import { parseNativeThemeDescriptorHint } from "./themeResourceHint";
+export type { NativeThemeDescriptorHint, PreparedThemeHint } from "./themeResourceHint";
+import type { NativeThemeDescriptorHint } from "./themeResourceHint";
 
 /** Native serialized catalog budget, checked before any row is trusted. */
 export const MAX_THEME_SUMMARY_BYTES = 128 * 1024;
@@ -17,12 +20,6 @@ export const MAX_THEME_SUMMARY_BYTES = 128 * 1024;
 export const MAX_THEME_SUMMARIES = 16;
 /** One row's sanitized native error text. */
 export const MAX_THEME_SUMMARY_ERROR_BYTES = 512;
-
-export interface NativeThemeDescriptorHint {
-  validatorVersion: typeof VALIDATOR_VERSION;
-  descriptorDigest: string;
-  descriptorBytes: number;
-}
 
 /** One bounded installed-theme row. Never carries source or asset bytes. */
 export interface NativeThemeSummary {
@@ -40,7 +37,6 @@ export interface NativeThemeCatalogSummary {
 }
 
 const SUMMARY_KEYS = ["package", "reference", "format", "availability", "error", "descriptorHint"] as const;
-const HINT_KEYS = ["validatorVersion", "descriptorDigest", "descriptorBytes"] as const;
 
 const encoder = new TextEncoder();
 const record = (value: unknown): value is Record<string, unknown> =>
@@ -91,12 +87,8 @@ async function invokeNative(command: string, args: Record<string, unknown> = {})
 function parseHint(value: unknown, format: "json" | "archive", ready: boolean): NativeThemeDescriptorHint | null | undefined {
   if (value === null) return null;
   // Only a ready archive row may publish a usable descriptor hint.
-  if (!ready || format !== "archive" || !record(value) || !exact(value, HINT_KEYS)) return undefined;
-  const { validatorVersion, descriptorDigest, descriptorBytes } = value;
-  if (validatorVersion !== VALIDATOR_VERSION || !digestText(descriptorDigest)
-    || typeof descriptorBytes !== "number" || !Number.isSafeInteger(descriptorBytes)
-    || descriptorBytes < 1 || descriptorBytes > MAX_THEME_DESCRIPTOR_BYTES) return undefined;
-  return { validatorVersion: VALIDATOR_VERSION, descriptorDigest, descriptorBytes };
+  if (!ready || format !== "archive") return undefined;
+  return parseNativeThemeDescriptorHint(value) ?? undefined;
 }
 
 function parseSummary(value: unknown): NativeThemeSummary | null {

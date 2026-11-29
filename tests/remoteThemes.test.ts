@@ -1,7 +1,14 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { createDefaultDeck, setCustomTheme } from "../src/lib/deck";
-import { parseExternalThemes, parseSnapshot, RemotePhoneConnection } from "../src/lib/remotePhone";
+import {
+  MAX_APPEARANCE_THEMES,
+  MAX_PREPARED_THEMES_BYTES,
+  parseExternalThemes,
+  parsePreparedThemes,
+  parseSnapshot,
+  RemotePhoneConnection,
+} from "../src/lib/remotePhone";
 import type { RemoteFetch, RemotePhoneDeps, RemoteResponse, RemoteWebSocket } from "../src/lib/remotePhone";
 import { parseThemePackageBytes } from "../src/lib/themePackage";
 import type { CustomThemeReference, ThemePackage } from "../src/lib/themePackage";
@@ -14,6 +21,8 @@ const reference: CustomThemeReference = { id: pkg.id, version: pkg.version, dige
 // Matches the native wire format; the client derives the validated package from source.
 const externalTheme = { reference, source };
 const installedTheme: InstalledTheme = { package: pkg, ...externalTheme };
+const hint = { validatorVersion: "theme-assets-1" as const, descriptorDigest: "c".repeat(64), descriptorBytes: 1024 };
+const preparedTheme = { reference, descriptorHint: hint };
 const ORIGIN = "https://host.ts.net";
 const EVENTS_URL = "wss://host.ts.net/api/v1/events";
 
@@ -65,6 +74,50 @@ describe("authenticated external theme payload", () => {
     })))).toBeNull();
   });
 
+  it("strictly parses prepared hints without source, CSS or asset bytes", () => {
+    expect(parsePreparedThemes([preparedTheme])).toEqual([preparedTheme]);
+    expect(parsePreparedThemes([])).toEqual([]);
+    for (const bad of [
+      null,
+      {},
+      [{ ...preparedTheme, source }],
+      [{ ...preparedTheme, reference: { ...reference, digest: "A".repeat(64) } }],
+      [{ ...preparedTheme, reference: { ...reference, extra: true } }],
+      [{ ...preparedTheme, descriptorHint: { ...hint, validatorVersion: "theme-assets-2" } }],
+      [{ ...preparedTheme, descriptorHint: { ...hint, descriptorDigest: "C".repeat(64) } }],
+      [{ ...preparedTheme, descriptorHint: { ...hint, descriptorDigest: "c".repeat(63) } }],
+      [{ ...preparedTheme, descriptorHint: { ...hint, descriptorBytes: 0 } }],
+      [{ ...preparedTheme, descriptorHint: { ...hint, descriptorBytes: 768 * 1024 + 1 } }],
+      [{ ...preparedTheme, descriptorHint: { ...hint, extra: true } }],
+      [preparedTheme, preparedTheme],
+      [preparedTheme, { ...preparedTheme, reference: { ...reference, digest: "d".repeat(64) } }],
+      Array.from({ length: MAX_APPEARANCE_THEMES + 1 }, (_, index) => ({
+        ...preparedTheme,
+        reference: { ...reference, id: `prepared-${index}` },
+      })),
+    ]) {
+      expect(parsePreparedThemes(bad)).toBeNull();
+    }
+    expect(MAX_PREPARED_THEMES_BYTES).toBe(16 * 1024);
+  });
+
+  it("refuses duplicate identities across legacy and prepared arrays", () => {
+    const deck = setCustomTheme(createDefaultDeck(), reference, "dark");
+    expect(parseSnapshot(snapshotBody(3, deck, { preparedThemes: [preparedTheme] })))
+      .toMatchObject({ preparedThemes: [preparedTheme] });
+    expect(parseSnapshot(snapshotBody(3, deck, {
+      externalThemes: [externalTheme],
+      preparedThemes: [preparedTheme],
+    }))).toBeNull();
+    expect(parseSnapshot(snapshotBody(3, deck, {
+      externalThemes: [externalTheme],
+      preparedThemes: [{ ...preparedTheme, reference: { ...reference, digest: "d".repeat(64) } }],
+    }))).toBeNull();
+    expect(parseExternalThemes([externalTheme, {
+      ...externalTheme, reference: { ...reference, digest: "d".repeat(64) },
+    }])).toBeNull();
+  });
+
   it("enforces the serialized externalThemes byte budget", () => {
     const padded = source + " ".repeat(15 * 1024);
     const entries = Array.from({ length: 9 }, (_, index) => ({
@@ -111,6 +164,32 @@ describe("remote state propagation", () => {
     seen.sockets[0].emit(snapshotBody(5, deck, { externalThemes: [externalTheme] }));
     for (let index = 0; index < 4; index += 1) await flush();
     expect(connection.getSnapshot().externalThemes).toEqual([installedTheme]);
+    expect(connection.getSnapshot().themeError).toBeNull();
+  });
+
+  it("carries prepared hints through reconnect and clears stale hints on hintless snapshots", async () => {
+    const deck = setCustomTheme(createDefaultDeck(), reference, "dark");
+    const seen = harness((path) => {
+      if (path === "/api/v1/pair/status") return jsonResponse(200, { requestId: "r1", status: "approved" });
+      if (path === "/api/v1/state") return jsonResponse(200, snapshotBody(3, deck, { preparedThemes: [preparedTheme] }));
+      return jsonResponse(404, {});
+    });
+    const connection = new RemotePhoneConnection(seen.deps);
+    connection.start();
+    for (let index = 0; index < 4; index += 1) await flush();
+    expect(connection.getSnapshot().preparedThemes).toEqual([preparedTheme]);
+    // Hint-only metadata stays pending: no routine install-missing warning and no usable theme.
+    expect(connection.getSnapshot().themeError).toBeNull();
+    expect(connection.getSnapshot().externalThemes).toEqual([]);
+
+    seen.sockets[0].emit(snapshotBody(4, deck));
+    for (let index = 0; index < 4; index += 1) await flush();
+    expect(connection.getSnapshot().preparedThemes).toEqual([]);
+    expect(connection.getSnapshot().themeError).toContain("midnight-maze 0.1.0");
+
+    seen.sockets[0].emit(snapshotBody(5, deck, { preparedThemes: [preparedTheme] }));
+    for (let index = 0; index < 4; index += 1) await flush();
+    expect(connection.getSnapshot().preparedThemes).toEqual([preparedTheme]);
     expect(connection.getSnapshot().themeError).toBeNull();
   });
 });
