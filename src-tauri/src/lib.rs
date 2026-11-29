@@ -600,6 +600,7 @@ pub fn run() {
             native_deck_save,
             theme_commands::theme_list,
             theme_commands::theme_catalog_summary,
+            theme_commands::theme_legacy_source,
             theme_commands::theme_resource_descriptor,
             theme_commands::theme_resource_asset,
             theme_commands::theme_pick,

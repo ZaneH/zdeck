@@ -1168,8 +1168,14 @@ async fn pair_status(
     ))
 }
 
-/// Bound on the serialized external theme definitions sent to a phone.
+/// Bound on the serialized legacy JSON/archive definitions sent to a phone.
 const MAX_EXTERNAL_THEMES_BYTES: usize = 128 * 1024;
+/// Bound on the serialized prepared hints. Each hint is two short references.
+const MAX_PREPARED_THEMES_BYTES: usize = 16 * 1024;
+/// Bound on both optional appearance arrays together: 128 KiB + 16 KiB.
+const MAX_APPEARANCE_BYTES: usize = 144 * 1024;
+/// The catalog itself holds at most 16 packages, so never resolve more references.
+const MAX_APPEARANCE_REFERENCES: usize = 16;
 const THEME_UNAVAILABLE: &str = "A referenced theme is not installed on this desktop. Reinstall it in zDeck or choose a built-in theme.";
 const THEME_CATALOG_ERROR: &str = "Installed themes could not be read on this desktop. Reinstall the referenced theme in zDeck or choose a built-in theme.";
 const THEME_TOO_LARGE: &str = "Referenced theme definitions are too large to send to this device. Remove unused themes in zDeck or choose a built-in theme.";
@@ -1181,31 +1187,51 @@ pub struct ExternalThemeDefinition {
     pub source: String,
 }
 
+/// One ready schema-3 package: reference plus the exact native descriptor hint. No CSS, package,
+/// URL or archive bytes travel here; the phone fetches those through the resource routes.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PreparedThemeHint {
+    pub reference: CustomThemeReference,
+    pub descriptor_hint: crate::theme_store::ThemeDescriptorHint,
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct AppearanceSnapshot {
     pub external_themes: Vec<ExternalThemeDefinition>,
+    pub prepared_themes: Vec<PreparedThemeHint>,
     pub theme_error: Option<&'static str>,
 }
 
 impl AppearanceSnapshot {
     fn unavailable(message: &'static str) -> Self {
-        Self { external_themes: Vec::new(), theme_error: Some(message) }
+        Self { external_themes: Vec::new(), prepared_themes: Vec::new(), theme_error: Some(message) }
     }
 
     /// Merge only appearance fields; the deck and revision stay untouched.
     fn merge_into(&self, payload: &mut serde_json::Value, max_bytes: usize) {
         payload["externalThemes"] = serde_json::to_value(&self.external_themes)
             .unwrap_or_else(|_| serde_json::Value::Array(Vec::new()));
+        payload["preparedThemes"] = serde_json::to_value(&self.prepared_themes)
+            .unwrap_or_else(|_| serde_json::Value::Array(Vec::new()));
         if let Some(error) = self.theme_error {
             payload["themeError"] = serde_json::Value::String(error.into());
         }
         // Optional appearance data must not disconnect a phone whose deck already fits.
-        if !self.external_themes.is_empty()
+        if (!self.external_themes.is_empty() || !self.prepared_themes.is_empty())
             && serde_json::to_vec(payload).map_or(true, |bytes| bytes.len() > max_bytes)
         {
             payload["externalThemes"] = serde_json::json!([]);
+            payload["preparedThemes"] = serde_json::json!([]);
             payload["themeError"] = THEME_TOO_LARGE.into();
         }
+    }
+}
+
+/// Keep the stronger sanitized error if rows disagree: catalog failure wins over a missing theme.
+fn note_theme_error(error: &mut Option<&'static str>, next: &'static str) {
+    if *error != Some(THEME_CATALOG_ERROR) {
+        *error = Some(next);
     }
 }
 
@@ -1219,51 +1245,196 @@ fn referenced_themes(deck: &Deck) -> Vec<&CustomThemeReference> {
 }
 
 /// One collector for every authenticated snapshot so GET, refresh and sockets agree.
+///
+/// A corrupt catalog is a typed error with no fake empty success. A single bad row only reports
+/// its own sanitized error; every other ready row is still delivered.
 pub(crate) async fn appearance_snapshot(
     themes: Option<&ThemeStore>,
     deck: &Deck,
 ) -> AppearanceSnapshot {
-    let references = referenced_themes(deck);
+    let mut references: Vec<CustomThemeReference> = Vec::new();
+    let mut error = None;
+    for reference in referenced_themes(deck) {
+        if references.iter().any(|known| known == reference) {
+            continue;
+        }
+        if references.len() >= MAX_APPEARANCE_REFERENCES {
+            note_theme_error(&mut error, THEME_UNAVAILABLE);
+            break;
+        }
+        references.push(reference.clone());
+    }
     if references.is_empty() {
         return AppearanceSnapshot::default();
     }
     let Some(store) = themes else {
         return AppearanceSnapshot::unavailable(THEME_UNAVAILABLE);
     };
-    let installed = match store.list().await {
-        Ok(installed) => installed,
+    let summary = match store.catalog_summary().await {
+        Ok(summary) => summary,
         Err(_) => return AppearanceSnapshot::unavailable(THEME_CATALOG_ERROR),
     };
     let mut external_themes: Vec<ExternalThemeDefinition> = Vec::new();
-    let mut missing = false;
-    for reference in references {
-        if external_themes.iter().any(|definition| definition.reference == *reference) {
+    let mut prepared_themes: Vec<PreparedThemeHint> = Vec::new();
+    for reference in &references {
+        let Some(row) = summary.themes.iter().find(|row| row.reference == *reference) else {
+            note_theme_error(&mut error, THEME_UNAVAILABLE);
+            continue;
+        };
+        if row.availability != crate::theme_store::ThemeAvailability::Ready {
+            note_theme_error(&mut error, THEME_UNAVAILABLE);
             continue;
         }
-        match installed.iter().find(|theme| theme.reference == *reference) {
-            Some(theme) => external_themes.push(ExternalThemeDefinition {
+        if let Some(descriptor_hint) = &row.descriptor_hint {
+            prepared_themes.push(PreparedThemeHint {
                 reference: reference.clone(),
-                source: theme.source.clone(),
+                descriptor_hint: descriptor_hint.clone(),
+            });
+            continue;
+        }
+        match store.read_legacy_source(reference).await {
+            Ok(theme) => external_themes.push(ExternalThemeDefinition {
+                reference: reference.clone(),
+                source: theme.source,
             }),
-            None => missing = true,
+            Err(crate::theme_store::ThemeStoreError::NotFound { .. }) => {
+                note_theme_error(&mut error, THEME_UNAVAILABLE)
+            }
+            Err(_) => note_theme_error(&mut error, THEME_CATALOG_ERROR),
         }
     }
-    if external_themes.is_empty() {
-        return AppearanceSnapshot::unavailable(THEME_UNAVAILABLE);
+    if external_themes.is_empty() && prepared_themes.is_empty() {
+        return AppearanceSnapshot::unavailable(error.unwrap_or(THEME_UNAVAILABLE));
     }
-    if serde_json::to_vec(&external_themes).map_or(true, |bytes| bytes.len() > MAX_EXTERNAL_THEMES_BYTES) {
+    let within_budget = serde_json::to_vec(&external_themes)
+        .is_ok_and(|bytes| bytes.len() <= MAX_EXTERNAL_THEMES_BYTES)
+        && serde_json::to_vec(&prepared_themes)
+            .is_ok_and(|bytes| bytes.len() <= MAX_PREPARED_THEMES_BYTES)
+        && serde_json::to_vec(&json!({ "externalThemes": &external_themes, "preparedThemes": &prepared_themes }))
+            .is_ok_and(|bytes| bytes.len() <= MAX_APPEARANCE_BYTES);
+    if !within_budget {
         return AppearanceSnapshot::unavailable(THEME_TOO_LARGE);
     }
-    AppearanceSnapshot {
-        external_themes,
-        theme_error: missing.then_some(THEME_UNAVAILABLE),
-    }
+    AppearanceSnapshot { external_themes, prepared_themes, theme_error: error }
 }
 
 #[cfg(test)]
 mod theme_payload_tests {
     use super::*;
     use crate::deck::{default_deck, Theme};
+
+    #[test]
+    fn prepared_only_overflow_clears_both_appearance_arrays() {
+        let prepared = crate::theme_store::prepared_fixture();
+        let mut payload = json!({"deck": "kept", "plugins": "x".repeat(4096 - 300)});
+        let appearance = AppearanceSnapshot {
+            external_themes: Vec::new(),
+            prepared_themes: vec![PreparedThemeHint {
+                reference: prepared.descriptor.reference.clone(),
+                descriptor_hint: crate::theme_store::ThemeDescriptorHint {
+                    validator_version: prepared.descriptor.validator_version.to_string(),
+                    descriptor_digest: prepared.descriptor_digest.clone(),
+                    descriptor_bytes: prepared.descriptor_bytes.len(),
+                },
+            }],
+            theme_error: None,
+        };
+        appearance.merge_into(&mut payload, 4096);
+        assert_eq!(payload["externalThemes"], json!([]));
+        assert_eq!(payload["preparedThemes"], json!([]));
+        assert_eq!(payload["themeError"], THEME_TOO_LARGE);
+        assert_eq!(payload["deck"], "kept");
+        assert!(serde_json::to_vec(&payload).unwrap().len() <= 4096);
+    }
+
+    #[tokio::test]
+    async fn snapshot_delivers_prepared_hints_and_legacy_sources_without_archive_bytes() {
+        use crate::deck::default_deck;
+        use crate::theme_store::{prepared_fixture, ThemeStore};
+        let path = std::env::temp_dir().join(format!("zdeck-theme-mixed-{}-{}",
+            std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+        let _ = std::fs::remove_dir_all(&path);
+        let store = ThemeStore::new(path.clone());
+        let prepared = Arc::new(prepared_fixture());
+        let raw = include_bytes!("../tests/fixtures/theme-assets/minimal.zip");
+        store.install_prepared(Arc::new(raw.to_vec()), prepared.clone()).await.unwrap();
+        let mut legacy_bytes: serde_json::Value = serde_json::from_slice(
+            include_bytes!("../../tests/fixtures/theme-packages/midnight-maze.json"),
+        ).unwrap();
+        legacy_bytes["id"] = json!("maze-legacy");
+        let legacy = store.install(&serde_json::to_vec(&legacy_bytes).unwrap()).await.unwrap();
+        let absent = CustomThemeReference {
+            id: "maze-trash".into(), version: "1.0.0".into(), digest: "a".repeat(64),
+        };
+        let mut deck = default_deck();
+        deck.custom_theme = Some(prepared.descriptor.reference.clone());
+        deck.pages[0].sections[0].theme = Some(Theme::Dark);
+        deck.pages[0].sections[0].custom_theme = Some(prepared.descriptor.reference.clone());
+        let mut legacy_section = deck.pages[0].sections[0].clone();
+        legacy_section.id = "legacy-theme-section".into();
+        legacy_section.controls.clear();
+        legacy_section.custom_theme = Some(legacy.reference.clone());
+        deck.pages[0].sections.push(legacy_section);
+        deck.validate().unwrap();
+        let mut trashed = deck.pages[0].sections[0].clone();
+        trashed.id = "trash-theme".into();
+        trashed.custom_theme = Some(absent);
+        let trash = vec![crate::deck::TrashEntry::Section {
+            id: trashed.id.clone(),
+            deleted_at: 1,
+            section: trashed,
+            location: crate::deck::TrashLocation {
+                page_id: deck.pages[0].id.clone(),
+                page_name: deck.pages[0].name.clone(),
+                section_id: None, section_name: None, index: 0,
+            },
+        }];
+        // Trash is not part of the phone payload; only the deck itself decides appearance.
+        assert_eq!(trash.len(), 1);
+        let snapshot = appearance_snapshot(Some(&store), &deck).await;
+        assert!(snapshot.theme_error.is_none(), "trash-only refs never report");
+        assert_eq!(snapshot.external_themes.len(), 1);
+        assert_eq!(snapshot.external_themes[0].reference, legacy.reference);
+        assert_eq!(snapshot.prepared_themes.len(), 1);
+        assert_eq!(snapshot.prepared_themes[0].reference, prepared.descriptor.reference);
+        assert_eq!(snapshot.prepared_themes[0].descriptor_hint.descriptor_digest, prepared.descriptor_digest);
+        let serialized = serde_json::to_string(&snapshot.prepared_themes).unwrap();
+        assert!(!serialized.contains(&prepared.descriptor.css));
+        assert!(!serialized.contains("zdeck-archive:"));
+        std::fs::remove_dir_all(path).unwrap();
+    }
+
+    #[tokio::test]
+    async fn corrupt_row_reports_an_error_while_ready_rows_remain() {
+        use crate::deck::default_deck;
+        use crate::theme_store::ThemeStore;
+        let path = std::env::temp_dir().join(format!("zdeck-theme-corrupt-row-{}-{}",
+            std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+        let _ = std::fs::remove_dir_all(&path);
+        let store = ThemeStore::new(path.clone());
+        let mut first_bytes: serde_json::Value = serde_json::from_slice(
+            include_bytes!("../../tests/fixtures/theme-packages/midnight-maze.json"),
+        ).unwrap();
+        first_bytes["id"] = json!("maze-corrupt");
+        let first = store.install(&serde_json::to_vec(&first_bytes).unwrap()).await.unwrap();
+        let ready = store
+            .install(crate::theme_store::test_support::valid_source().as_bytes())
+            .await
+            .unwrap();
+        let raw = path.join("theme-assets").join("raw").join(format!("{}.json", first.reference.digest));
+        let mut corrupt = std::fs::read(&raw).unwrap();
+        corrupt[0] ^= 0xff;
+        std::fs::write(&raw, corrupt).unwrap();
+        let mut deck = default_deck();
+        deck.custom_theme = Some(first.reference);
+        deck.pages[0].sections[0].custom_theme = Some(ready.reference.clone());
+        let snapshot = appearance_snapshot(Some(&store), &deck).await;
+        assert_eq!(snapshot.external_themes.len(), 1);
+        assert_eq!(snapshot.external_themes[0].reference, ready.reference);
+        assert!(snapshot.prepared_themes.is_empty());
+        assert_eq!(snapshot.theme_error, Some(THEME_UNAVAILABLE));
+        std::fs::remove_dir_all(path).unwrap();
+    }
 
     #[test]
     fn combined_snapshot_overflow_drops_only_optional_appearance_data() {
@@ -1274,9 +1445,10 @@ mod theme_payload_tests {
         let plugins = payload["plugins"].clone();
         let appearance = AppearanceSnapshot { external_themes: vec![ExternalThemeDefinition {
             reference, source: fixture.into(),
-        }], theme_error: None };
+        }], prepared_themes: Vec::new(), theme_error: None };
         appearance.merge_into(&mut payload, 4096);
         assert_eq!(payload["externalThemes"], json!([]));
+        assert_eq!(payload["preparedThemes"], json!([]));
         assert_eq!(payload["themeError"], THEME_TOO_LARGE);
         assert_eq!(payload["deck"], deck);
         assert_eq!(payload["plugins"], plugins);
@@ -1794,6 +1966,21 @@ mod theme_resource_route_tests {
         assert_eq!(status, 403, "pending device resource read");
         env.service.approve_device(&request_id).await.unwrap();
         let cookie = pending;
+
+        // The authenticated state advertises only the prepared hint; no archive, CSS or asset bytes.
+        let (status, _, body) = http(env.port, "GET", "/api/v1/state", Some(&cookie), None, &[]).await;
+        assert_eq!(status, 200);
+        let state: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(state["externalThemes"], json!([]));
+        assert_eq!(state["preparedThemes"].as_array().unwrap().len(), 1);
+        assert_eq!(state["preparedThemes"][0]["reference"], json!(prepared.descriptor.reference));
+        assert_eq!(state["preparedThemes"][0]["descriptorHint"]["validatorVersion"], json!(VALIDATOR_VERSION));
+        assert_eq!(state["preparedThemes"][0]["descriptorHint"]["descriptorDigest"], json!(prepared.descriptor_digest));
+        assert!(!body.windows(4).any(|window| window == b"PK\x03\x04"), "no original ZIP");
+        let text = String::from_utf8_lossy(&body);
+        assert!(!text.contains(&prepared.descriptor.css), "no descriptor CSS");
+        assert!(!text.contains("zdeck-archive:"), "no base64 archive source");
+
         for extra in [vec![("Origin", "https://evil.example")], vec![("Sec-Fetch-Site", "cross-site")]] {
             let (status, _, _) = http(env.port, "GET", &path, Some(&cookie), None, &extra).await;
             assert_eq!(status, 403, "cross-site resource read");

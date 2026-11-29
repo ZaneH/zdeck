@@ -213,6 +213,17 @@ pub async fn theme_catalog_summary(
     themes(&state)?.catalog_summary().await
 }
 
+/// Exact legacy wire row for one committed reference without a prepared generation.
+#[tauri::command]
+pub async fn theme_legacy_source(
+    window: tauri::WebviewWindow,
+    state: tauri::State<'_, crate::AppState>,
+    reference: CustomThemeReference,
+) -> Result<InstalledTheme, ThemeStoreError> {
+    require_local(&window)?;
+    themes(&state)?.read_legacy_source(&reference).await
+}
+
 /// Exact descriptor bytes as a binary IPC response. The hint is not a capability on its own.
 #[tauri::command]
 pub async fn theme_resource_descriptor(
@@ -389,6 +400,19 @@ mod tests {
             .next()
             .unwrap();
         assert!(asset.contains("tauri::ipc::Response::new(bytes)"));
+    }
+
+    #[test]
+    fn legacy_source_command_reads_through_the_store_and_stays_local() {
+        let source = include_str!("theme_commands.rs").split("#[cfg(test)]").next().unwrap();
+        let body = source.split("fn theme_legacy_source(").nth(1).unwrap();
+        let declaration = body.split(')').next().unwrap();
+        assert!(!declaration.contains("Path"));
+        let body = body.split("\n}").next().unwrap();
+        assert!(body.contains("require_local(&window)?"));
+        assert!(body.contains("read_legacy_source(&reference)"));
+        assert!(!body.contains("list()"));
+        assert!(!body.contains("read_entry_raw"));
     }
 
     #[test]

@@ -212,8 +212,12 @@ approval and deck ownership are rechecked after disk reads; section references c
 not. Responses are same-origin, non-cacheable and MIME-restricted. Loopback HTTP tests cover
 pairing/approval, cross-site rejection, exact bytes, stale or unreferenced resources, missing
 assets, revoke and stop. Two request-preparation slots do not cap total transfer memory, and bytes
-already handed off cannot be recalled. Snapshot hints, frontend fetching/rendering integration and
-real-phone evidence remain outstanding; the routes do not activate schema-3 installation.
+already handed off cannot be recalled. The phone resource client bounds streaming reads, pins
+exact reference/hint metadata and verifies descriptors before supplying assets to the renderer.
+Rejected bodies are cancelled, and requests cannot select another origin or follow redirects.
+Twenty focused client tests and the complete 600-test unit suite pass; this is not real-phone
+evidence. Snapshot hints and runtime/rendering integration remain separate from these transport
+helpers; the routes do not activate schema-3 installation.
 
 Next integration keeps original ZIPs in native storage and serves separate normalized resources;
 it must not enlarge base64 catalog entries or send fonts/images in deck/socket snapshots.

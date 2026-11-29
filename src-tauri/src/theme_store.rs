@@ -274,6 +274,24 @@ impl ThemeStore {
         blocking(move || summary_blocking(&engine)).await
     }
 
+    /// Exact legacy wire row for one committed reference that has no prepared generation.
+    ///
+    /// This is the only bridge from the schema-2/3 catalog to the unchanged legacy wire shape;
+    /// a prepared row is refused before any raw object is read, so no schema-3 archive is ever
+    /// re-encoded as base64 source. Lookup is by the full reference, never id/version alone.
+    pub async fn read_legacy_source(
+        &self,
+        reference: &CustomThemeReference,
+    ) -> Result<InstalledTheme, ThemeStoreError> {
+        if !reference.valid() {
+            return Err(ThemeStoreError::invalid_package("The theme reference is invalid."));
+        }
+        self.migrate().await?;
+        let engine = self.engine.clone();
+        let reference = reference.clone();
+        blocking(move || read_legacy_source_blocking(&engine, &reference)).await
+    }
+
     /// Exact descriptor for one committed reference and currently valid hint.
     pub async fn resource_descriptor(
         &self,
@@ -483,6 +501,21 @@ fn descriptor_asset_row(
 fn is_hex64(value: &str) -> bool {
     value.len() == 64
         && value.bytes().all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+}
+
+fn read_legacy_source_blocking(
+    engine: &ThemeAssetCatalog,
+    reference: &CustomThemeReference,
+) -> Result<InstalledTheme, ThemeStoreError> {
+    let entry = engine
+        .entries()?
+        .into_iter()
+        .find(|entry| entry.reference == *reference)
+        .ok_or_else(|| ThemeStoreError::not_found("That theme version is not installed."))?;
+    if entry.prepared.is_some() {
+        return Err(ThemeStoreError::not_found("This theme has no legacy source."));
+    }
+    installed_from_entry(engine, &entry)
 }
 
 fn list_blocking(engine: &ThemeAssetCatalog) -> Result<Vec<InstalledTheme>, ThemeStoreError> {
@@ -1619,6 +1652,61 @@ mod tests {
         for key in ["", "a", "a00", "a01", "a16", "b0", "a1x", "a999"] {
             assert!(!valid_asset_key(key), "{key}");
         }
+    }
+
+    #[tokio::test]
+    async fn legacy_source_reads_each_exact_reference_and_refuses_prepared_rows() {
+        let dir = TempDir::new();
+        let store = dir.store();
+        let json = store.install(&package("maze-json", "1.0.0")).await.unwrap();
+        let terminal = include_bytes!("../../packages/themes/terminal.zdeck-theme.zip");
+        let terminal_source = zdeck_plugin_host::theme_archive::inspect_style_theme_archive(terminal)
+            .unwrap()
+            .source;
+        let archive = store.install(terminal_source.as_bytes()).await.unwrap();
+        let prepared = prepared_from(PREPARED_FIXTURE);
+        store.engine.install(PREPARED_FIXTURE, &prepared).unwrap();
+
+        assert_eq!(store.read_legacy_source(&json.reference).await.unwrap(), json);
+        assert_eq!(store.read_legacy_source(&archive.reference).await.unwrap(), archive);
+        // Schema 3 is served only through a descriptor hint, never as base64 legacy source.
+        assert!(matches!(
+            store.read_legacy_source(&prepared.descriptor.reference).await,
+            Err(ThemeStoreError::NotFound { .. })
+        ));
+        // Wrong digest is absent, not a corrupt catalog; malformed input is typed too.
+        let mut wrong = json.reference.clone();
+        wrong.digest = "0".repeat(64);
+        assert!(matches!(
+            store.read_legacy_source(&wrong).await,
+            Err(ThemeStoreError::NotFound { .. })
+        ));
+        let mut malformed = json.reference.clone();
+        malformed.id.clear();
+        assert!(matches!(
+            store.read_legacy_source(&malformed).await,
+            Err(ThemeStoreError::InvalidPackage { .. })
+        ));
+    }
+
+    #[tokio::test]
+    async fn legacy_source_reports_corrupt_or_missing_raw_without_id_version_fallback() {
+        let dir = TempDir::new();
+        let store = dir.store();
+        let installed = store.install(FIXTURE).await.unwrap();
+        let raw = dir.raw(RawKind::Json, &installed.reference.digest);
+        let mut corrupt = FIXTURE.to_vec();
+        corrupt[0] ^= 0xff;
+        std::fs::write(&raw, &corrupt).unwrap();
+        assert!(matches!(
+            store.read_legacy_source(&installed.reference).await,
+            Err(ThemeStoreError::InvalidCatalog { .. })
+        ));
+        std::fs::remove_file(&raw).unwrap();
+        assert!(matches!(
+            store.read_legacy_source(&installed.reference).await,
+            Err(ThemeStoreError::InvalidCatalog { .. })
+        ));
     }
 
     #[tokio::test]
