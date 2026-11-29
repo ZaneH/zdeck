@@ -12,8 +12,35 @@ export interface PreparedThemeResources {
 }
 
 const FAILED = "Theme assets could not be prepared.";
-// lightningcss always prints dependency placeholders as url("<placeholder>") in double quotes.
-const URL_DEPENDENCY = /url\("([^"]*)"\)/g;
+// Bind only the printer's canonical URL tokens, never lookalikes in strings or comments.
+function dependencies(css: string): { start: number; end: number; placeholder: string }[] {
+  const found: { start: number; end: number; placeholder: string }[] = [];
+  for (let index = 0; index < css.length;) {
+    if (css.startsWith("/*", index)) {
+      const end = css.indexOf("*/", index + 2);
+      if (end < 0) fail();
+      index = end + 2;
+    } else if (css[index] === '"' || css[index] === "'") {
+      const quote = css[index++];
+      while (index < css.length && css[index] !== quote) {
+        index += css[index] === "\\" ? 2 : 1;
+      }
+      if (index >= css.length) fail();
+      index++;
+    } else if (css.startsWith('url("', index)
+      && (index === 0 || !/[a-zA-Z0-9_\\-]/.test(css[index - 1]))) {
+      const end = css.indexOf('")', index + 5);
+      if (end < 0) fail();
+      const placeholder = css.slice(index + 5, end);
+      if (!/^[A-Za-z0-9_-]{1,64}$/.test(placeholder)) fail();
+      found.push({ start: index, end: end + 2, placeholder });
+      index = end + 2;
+    } else {
+      index++;
+    }
+  }
+  return found;
+}
 
 const fail = (): never => { throw new Error(FAILED); };
 const active = (signal: AbortSignal) => {
@@ -46,17 +73,14 @@ export async function prepareThemeResources(
     assets.set(asset.key, asset);
   }
 
-  const byPlaceholder = new Map<string, { assetKey: string; url: string }>();
+  const byPlaceholder = new Map<string, { assetKey: string }>();
   for (const binding of descriptor.urls) {
     if (byPlaceholder.has(binding.placeholder) || !assets.has(binding.assetKey)) fail();
-    const target = `url("${binding.placeholder}")`;
-    if (!descriptor.css.includes(target)) fail();
-    byPlaceholder.set(binding.placeholder, { assetKey: binding.assetKey, url: target });
+    byPlaceholder.set(binding.placeholder, { assetKey: binding.assetKey });
   }
-  // Reject a quoted resource this descriptor does not declare; native output never has one.
-  for (const match of descriptor.css.matchAll(URL_DEPENDENCY)) {
-    if (!byPlaceholder.has(match[1])) fail();
-  }
+  const tokens = dependencies(descriptor.css);
+  const used = new Set(tokens.map(token => token.placeholder));
+  if (used.size !== byPlaceholder.size || tokens.some(token => !byPlaceholder.has(token.placeholder))) fail();
 
   const created: string[] = [];
   const dispose = () => { created.splice(0).forEach((url) => URL.revokeObjectURL(url)); };
@@ -87,10 +111,14 @@ export async function prepareThemeResources(
       urls.set(key, url);
     }
 
-    let css = descriptor.css;
-    for (const binding of byPlaceholder.values()) {
-      css = css.replaceAll(binding.url, `url("${urls.get(binding.assetKey)!}")`);
+    let css = "";
+    let end = 0;
+    for (const token of tokens) {
+      const binding = byPlaceholder.get(token.placeholder)!;
+      css += descriptor.css.slice(end, token.start) + `url("${urls.get(binding.assetKey)!}")`;
+      end = token.end;
     }
+    css += descriptor.css.slice(end);
     return { css, dispose };
   } catch (error) {
     dispose();

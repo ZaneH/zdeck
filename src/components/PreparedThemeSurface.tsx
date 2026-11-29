@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import appCss from "../styles.css?inline";
 import type { ValidatedThemeAssetDescriptor } from "../lib/themeAssetDescriptor";
@@ -18,32 +18,36 @@ export function PreparedThemeSurface({ title, descriptor, load, children, classN
   className?: string;
   style?: CSSProperties;
 }) {
-  // A fresh inline loader must not restart preparation on every render.
-  const loadRef = useRef(load);
-  loadRef.current = load;
-  const [resources, setResources] = useState<PreparedThemeResources | null>(null);
-  const [failed, setFailed] = useState(false);
+  // The caller memoizes its loader; changing its authority must restart the resource owner.
+  const [state, setState] = useState<{
+    descriptor: ValidatedThemeAssetDescriptor;
+    load: ThemeAssetLoader;
+    resources: PreparedThemeResources | null;
+    failed: boolean;
+  } | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
     let active = true;
     let prepared: PreparedThemeResources | null = null;
-    setResources(null);
-    setFailed(false);
-    prepareThemeResources(descriptor, (asset, signal) => loadRef.current(asset, signal), controller.signal)
+    setState(null);
+    prepareThemeResources(descriptor, load, controller.signal)
       .then((result) => {
         if (!active) { result.dispose(); return; }
         prepared = result;
-        setResources(result);
-      }, () => { if (active) setFailed(true); });
+        setState({ descriptor, load, resources: result, failed: false });
+      }, () => { if (active) setState({ descriptor, load, resources: null, failed: true }); });
     return () => {
       active = false;
       controller.abort();
       prepared?.dispose();
     };
-  }, [descriptor]);
+  }, [descriptor, load]);
 
-  if (failed) return <p role="alert">Theme assets could not be prepared.</p>;
+  // Never paint previous-package resources during the render before effect cleanup.
+  if (!state || state.descriptor !== descriptor || state.load !== load) return null;
+  if (state.failed) return <p role="alert">Theme assets could not be prepared.</p>;
+  const resources = state.resources;
   if (!resources) return null;
   return <IsolatedThemeSurface
     title={title}

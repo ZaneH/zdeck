@@ -80,6 +80,15 @@ beforeEach(() => {
 afterEach(() => { vi.restoreAllMocks(); });
 
 describe("prepared theme resources", () => {
+  it("preserves URL lookalikes in strings and comments, even declared placeholders", async () => {
+    const value = await descriptor();
+    const lookalikes = `.label::before { content: 'url("unknown") url("${IMAGE_PLACEHOLDER}")'; }\n/*! url("unknown-comment") */\n`;
+    value.css = lookalikes + value.css;
+    const result = await prepareThemeResources(value, async asset => bytesFor(asset), new AbortController().signal);
+    expect(result.css.startsWith(lookalikes)).toBe(true);
+    expect(result.css).toContain('background-image: url("blob:test/1")');
+    result.dispose();
+  });
   it("loads assets sequentially, proves bytes and digest, then replaces exact quoted URLs", async () => {
     const value = await descriptor();
     const signal = new AbortController().signal;
