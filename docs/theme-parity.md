@@ -156,8 +156,15 @@ The upstream `fontsan 0.7.0` wrapper still embeds older OTS; this is an explicit
 source update with preserved notices, not a claim of a newer upstream release.
 
 These APIs are **not wired to hostile archive imports**: archives still require `assets: []`.
-Aggregate budgets, crash/timeout containment, authenticated delivery and cross-platform/native
-verification remain activation gates. A new three-OS library-MSRV workflow is configured, not
+`theme_asset_worker.rs` now runs preparation in a child copy of the compiled application,
+through a hidden CLI gate before GUI initialization. Pipes are bounded, requests have a
+10-second deadline, failures kill/reap the child, and only completed normalized output with a
+host-derived MIME is returned. Five parent tests cover protocol checks, EOF completion,
+oversized-output cancellation and timeout cleanup; five actual-binary tests cover all three
+raster kinds, Geist, original CFF/CFF2, rejected inputs and malformed CLI arguments.
+This contains decoder crashes and wall-time stalls, **not** whole-process memory or system
+resource consumption, and is not a sandbox. Aggregate budgets, authenticated delivery and
+cross-platform/native verification remain activation gates. A new three-OS library-MSRV workflow is configured, not
 executed evidence of Windows/Linux/MSRV compatibility. The remaining design decisions are:
 
 - **Static rasters:** `image 0.25.10`, with only PNG/JPEG/WebP enabled. Apply encoded-byte,

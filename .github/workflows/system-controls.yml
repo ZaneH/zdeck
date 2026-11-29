@@ -58,7 +58,7 @@ jobs:
       - run: npm run build
       - run: npm test -- --maxWorkers=4 --testTimeout=20000
       - name: Native compile and fake-backed system/dispatcher tests
-        run: cargo test --manifest-path src-tauri/Cargo.toml --locked --lib --test desktop_actions --test remote_service
+        run: cargo test --manifest-path src-tauri/Cargo.toml --locked --lib --test desktop_actions --test remote_service --test theme_asset_worker
       - name: Diagnose Windows native loader failure
         if: failure() && runner.os == 'Windows'
         shell: pwsh
