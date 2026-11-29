@@ -67,7 +67,8 @@ export function PreparedThemeSurface({ title, descriptor, load, accent, fallback
     title={title}
     stylesheets={[
       appCss,
-      ":root { font-family: system-ui, sans-serif; }",
+      // App backdrops belong to the outer shell; package CSS may supply its own frame backdrop.
+      ":root { font-family: system-ui, sans-serif; } body { background-image: none; }",
       resources.css,
       ...(safeAccent ? [`:root { --accent: ${safeAccent}; }`] : []),
     ]}

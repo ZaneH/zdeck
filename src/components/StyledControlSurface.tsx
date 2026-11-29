@@ -22,7 +22,8 @@ export function StyledControlSurface({ theme, title, accent, children }: {
   const safeAccent = ACCENTS.some(item => item.value === accent) ? accent : ACCENTS[0].value;
   return <IsolatedThemeSurface title={title} stylesheets={[
     appCss,
-    ":root { font-family: system-ui, sans-serif; }",
+    // Do not repeat the outer application's backdrop inside each control frame.
+    ":root { font-family: system-ui, sans-serif; } body { background-image: none; }",
     theme.surface.css,
     `:root { --accent: ${safeAccent}; }`,
   ]}>
