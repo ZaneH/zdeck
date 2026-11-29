@@ -872,7 +872,8 @@ async function main() {
     viewport: { width: 390, height: 844, mobile: true },
   });
   livePages.push(pasted);
-  await pasted.waitFor("!!document.querySelector('.remote-app')");
+  // The remote shell mounts before its asynchronous invitation check settles.
+  await pasted.waitFor("!!document.querySelector('.remote-pair input[placeholder]')");
   check(
     "fresh context shows the paste-link form, not HTTPS/editor fallbacks",
     await pasted.eval(
