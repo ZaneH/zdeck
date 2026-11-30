@@ -54,6 +54,7 @@ Organize controls into pages and sections              // deck.sections
 │   └── Keep at least one section per page; no arbitrary section-count limit
 ├── Navigate on the companion phone                    // deck.sections.phone
 │   ├── Swipe left / right between pages
+│   ├── Return to a page restores the section it was left on, for this session only
 │   ├── One deliberate upward / downward swipe settles on the next / previous section
 │   ├── No persistent footer tabs or page / section counters; controls remain the focus
 │   ├── Keep keyboard / screen-reader navigation available without a permanently visible navigation bar

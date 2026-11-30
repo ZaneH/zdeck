@@ -107,16 +107,11 @@ export function usePhoneNavigation({
   const onPageChangeRef = useRef(onPageChange);
   onPageChangeRef.current = onPageChange;
   const sectionKey = sectionIds.join("|");
-
-  // Reset before paint so a new page never shows or animates from the previous page's section.
-  useLayoutEffect(() => {
-    start.current = null;
-    touchStart.current = null;
-    pendingSection.current = null;
-    setSectionIndex(0);
-    setAnnouncement("");
-    if (scrollerRef.current) scrollerRef.current.scrollTop = 0;
-  }, [pageId, scrollerRef]);
+  const sectionMemory = useRef(new Map<string, string>());
+  const lastPage = useRef<{ pageId: string; sectionIds: string[] } | null>(null);
+  const restoreSection = useRef<number | null>(null);
+  const sectionIndexRef = useRef(sectionIndex);
+  sectionIndexRef.current = sectionIndex;
 
   useEffect(() => {
     setSectionIndex((current) =>
@@ -168,8 +163,47 @@ export function usePhoneNavigation({
     [scrollerRef],
   );
 
+  // Remember each page's section id on departure; restore it after the new page's layout commits.
+  useLayoutEffect(() => {
+    start.current = null;
+    touchStart.current = null;
+    setAnnouncement("");
+    const prior = lastPage.current;
+    if (prior && prior.pageId !== pageId) {
+      const departing = prior.sectionIds[sectionIndexRef.current];
+      if (departing) sectionMemory.current.set(prior.pageId, departing);
+    }
+    for (const id of sectionMemory.current.keys()) {
+      if (!pageIds.includes(id)) sectionMemory.current.delete(id);
+    }
+    lastPage.current = { pageId, sectionIds };
+    const remembered = prior?.pageId === pageId
+      ? prior.sectionIds[sectionIndexRef.current]
+      : sectionMemory.current.get(pageId);
+    const rememberedIndex = remembered ? sectionIds.indexOf(remembered) : -1;
+    // A removed or unknown section falls back to the page start.
+    const restore = rememberedIndex >= 0 ? rememberedIndex : 0;
+    if (restore === sectionIndexRef.current) {
+      pendingSection.current = null;
+      restoreSection.current = null;
+      alignSection(restore);
+    } else {
+      pendingSection.current = restore;
+      restoreSection.current = restore;
+      setSectionIndex(restore);
+    }
+  }, [pageId, sectionKey, alignSection]);
+
   // Section appearance can change layout; align after it commits, without intermediate scroll states.
   useLayoutEffect(() => {
+    if (restoreSection.current !== null) {
+      // Wait for the restored section's state commit so layout reflects its appearance.
+      if (sectionIndex !== restoreSection.current) return;
+      alignSection(sectionIndex);
+      restoreSection.current = null;
+      pendingSection.current = null;
+      return;
+    }
     if (pendingSection.current === null) return;
     alignSection(pendingSection.current);
     pendingSection.current = null;

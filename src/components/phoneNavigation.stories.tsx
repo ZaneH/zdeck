@@ -40,6 +40,45 @@ function NavigationFixture({ tall = false, tallFirst = false, landscape = false,
   </div>;
 }
 
+function MemoryFixture() {
+  const scrollerRef = useRef<HTMLElement>(null);
+  const [pageId, setPageId] = useState("a");
+  const [pageSections, setPageSections] = useState<Record<string, string[]>>({
+    a: ["one", "two", "three"], b: ["one", "two", "three"], c: [],
+  });
+  const pages = [{ id: "a", name: "First" }, { id: "b", name: "Second" }, { id: "c", name: "Empty" }];
+  const sectionIds = pageSections[pageId] ?? [];
+  const navigation = usePhoneNavigation({
+    pageId, pageIds: pages.map((page) => page.id), sectionIds,
+    onPageChange: setPageId, scrollerRef,
+  });
+  return <div data-page={pageId} data-section-index={navigation.sectionIndex} style={{ position: "relative" }}>
+    <main ref={scrollerRef} {...navigation.pagerProps} aria-label="Per-page section memory" style={{
+      width: 360, height: 400, boxSizing: "border-box", overflowY: "auto",
+      display: "flex", flexDirection: "column", touchAction: "pan-y", overscrollBehavior: "contain",
+      // Layout depends on the active section, like the real phone surfaces.
+      padding: 16 + navigation.sectionIndex * 6, gap: 18, background: "#234",
+    }}>
+      <div className="phone-page-heading"><h1>{pages.find((page) => page.id === pageId)?.name}</h1></div>
+      {sectionIds.map((id) => <section key={id} data-phone-section={id}
+        style={{ height: 320, minHeight: "100%", flexShrink: 0 }}>
+        <h2 className="section-heading">{id}</h2>
+      </section>)}
+      <div aria-hidden="true" style={{ height: 400, flexShrink: 0 }} />
+    </main>
+    <div style={{ display: "flex", gap: 4 }}>
+      <button type="button" onClick={() => setPageSections((current) => ({ ...current, a: ["one", "three", "two"] }))}>Move A two last</button>
+      <button type="button" onClick={() => setPageSections((current) => ({ ...current, a: current.a.filter((id) => id !== "two") }))}>Remove A two</button>
+    </div>
+    <PhoneNavigationIndicators pages={pages}
+      pageId={pageId} onPageSelect={setPageId}
+      sections={sectionIds.map((id) => ({ id, name: id }))}
+      sectionIndex={navigation.sectionIndex} onSectionSelect={navigation.goToSection} scrollerRef={scrollerRef} />
+    <PhoneSectionNav count={sectionIds.length} index={navigation.sectionIndex} onSelect={navigation.goToSection}
+      announcement={navigation.announcement} />
+  </div>;
+}
+
 const meta = {
   title: "Phone/Navigation",
   component: NavigationFixture,
@@ -362,4 +401,122 @@ export const TallSection: Story = {
 export const LandscapeTallSection: Story = {
   ...TallSection,
   args: { tall: true, landscape: true },
+};
+
+function memoryElements(canvas: HTMLElement) {
+  const main = canvas.querySelector<HTMLElement>("main")!;
+  const shell = main.parentElement!;
+  const dot = (name: string) => canvas.querySelector<HTMLButtonElement>(`[aria-label^="${name}, page"]`)!;
+  const atSection = async (index: number) => {
+    await waitFor(() => {
+      expect(shell.dataset.sectionIndex).toBe(String(index));
+      const sections = Array.from(main.querySelectorAll<HTMLElement>("[data-phone-section]"));
+      if (index === 0) expect(main.scrollTop).toBe(0);
+      else {
+        const top = main.getBoundingClientRect().top + parseFloat(getComputedStyle(main).paddingTop);
+        expect(Math.abs(sections[index].getBoundingClientRect().top - top)).toBeLessThanOrEqual(1);
+      }
+    });
+    await frame();
+    await frame();
+    expect(shell.dataset.sectionIndex).toBe(String(index));
+  };
+  const swipePage = async (fromX: number, toX: number, expected: string) => {
+    pointer(main, "pointerdown", fromX, 200);
+    pointer(main, "pointerup", toX, 200);
+    await waitFor(() => expect(shell.dataset.page).toBe(expected));
+  };
+  return { main, shell, dot, atSection, swipePage };
+}
+
+export const PageSectionMemory: Story = {
+  render: () => <MemoryFixture />,
+  play: async ({ canvasElement }) => {
+    const { main, shell, dot, atSection, swipePage } = memoryElements(canvasElement);
+    const nextSection = canvasElement.querySelector<HTMLButtonElement>('[aria-label="Next section"]')!;
+
+    nextSection.click();
+    await atSection(1);
+
+    // First visit to another page starts at its top.
+    dot("Second").click();
+    await waitFor(() => expect(shell.dataset.page).toBe("b"));
+    await atSection(0);
+
+    for (const index of [1, 2]) {
+      touch(main, "touchstart", 100, 200);
+      touch(main, "touchmove", 100, 80);
+      touch(main, "touchend", 100, 80);
+      await atSection(index);
+    }
+
+    // A / B / A through page dots restores each page's own section.
+    dot("First").click();
+    await waitFor(() => expect(shell.dataset.page).toBe("a"));
+    await atSection(1);
+
+    // The same memory applies to horizontal page swipes.
+    await swipePage(300, 100, "b");
+    await atSection(2);
+    await swipePage(100, 300, "a");
+    await atSection(1);
+
+    // A page without sections neither restores nor strands navigation.
+    dot("Empty").click();
+    await waitFor(() => expect(shell.dataset.page).toBe("c"));
+    await waitFor(() => expect(shell.dataset.sectionIndex).toBe("0"));
+    dot("First").click();
+    await waitFor(() => expect(shell.dataset.page).toBe("a"));
+    await atSection(1);
+  },
+};
+
+export const PageSectionMemoryFollowsReorderedSection: Story = {
+  render: () => <MemoryFixture />,
+  play: async ({ canvasElement }) => {
+    const { shell, dot, atSection } = memoryElements(canvasElement);
+    canvasElement.querySelector<HTMLButtonElement>('[aria-label="Next section"]')!.click();
+    await atSection(1);
+    dot("Second").click();
+    await waitFor(() => expect(shell.dataset.page).toBe("b"));
+    Array.from(canvasElement.querySelectorAll<HTMLButtonElement>("button"))
+      .find((button) => button.textContent === "Move A two last")!.click();
+    dot("First").click();
+    await waitFor(() => expect(shell.dataset.page).toBe("a"));
+    await atSection(2);
+    expect(canvasElement.querySelectorAll("[data-phone-section]")[2]).toHaveAttribute("data-phone-section", "two");
+  },
+};
+
+export const CurrentSectionSurvivesReorderAndRemoval: Story = {
+  render: () => <MemoryFixture />,
+  play: async ({ canvasElement }) => {
+    const { atSection } = memoryElements(canvasElement);
+    canvasElement.querySelector<HTMLButtonElement>('[aria-label="Next section"]')!.click();
+    await atSection(1);
+    Array.from(canvasElement.querySelectorAll<HTMLButtonElement>("button"))
+      .find((button) => button.textContent === "Move A two last")!.click();
+    await atSection(2);
+    expect(canvasElement.querySelectorAll("[data-phone-section]")[2]).toHaveAttribute("data-phone-section", "two");
+    Array.from(canvasElement.querySelectorAll<HTMLButtonElement>("button"))
+      .find((button) => button.textContent === "Remove A two")!.click();
+    await atSection(0);
+  },
+};
+
+export const PageSectionMemoryFallsBackWhenSectionRemoved: Story = {
+  render: () => <MemoryFixture />,
+  play: async ({ canvasElement }) => {
+    const { shell, dot, atSection } = memoryElements(canvasElement);
+    canvasElement.querySelector<HTMLButtonElement>('[aria-label="Next section"]')!.click();
+    await atSection(1);
+    dot("Second").click();
+    await waitFor(() => expect(shell.dataset.page).toBe("b"));
+    Array.from(canvasElement.querySelectorAll<HTMLButtonElement>("button"))
+      .find((button) => button.textContent === "Remove A two")!.click();
+    dot("First").click();
+    await waitFor(() => expect(shell.dataset.page).toBe("a"));
+    await atSection(0);
+    expect(Array.from(canvasElement.querySelectorAll("[data-phone-section]")).map((section) => section.getAttribute("data-phone-section"))).toEqual(["one", "three"]);
+  },
 };
