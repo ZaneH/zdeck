@@ -21,6 +21,15 @@ import { PhoneNavigationIndicators, PhoneSectionNav, usePhoneNavigation } from "
 import { getStorage } from "../lib/persistence";
 import { loadPhoneLogo, savePhoneLogo } from "../lib/phonePreferences";
 import { usePhoneViewportTheme } from "../lib/usePhoneViewportTheme";
+import {
+  applyServiceWorkerUpdate,
+  checkForServiceWorkerUpdate,
+  hasWaitingServiceWorker,
+  SERVICE_WORKER_UPDATE_EVENT,
+} from "../lib/pwa";
+import type { ServiceWorkerUpdateCheck } from "../lib/pwa";
+import { UpdateBanner } from "./UpdateBanner";
+import { HelpTooltip } from "./HelpTooltip";
 
 const DEFAULT_NAME = "My phone";
 const ACTIVITY_PAGE_ID = "__zdeck_activity__";
@@ -191,6 +200,8 @@ export function RemotePhoneApp({ initialInvite }: { initialInvite: string | null
   const [manualLink, setManualLink] = useState("");
   const [targets, setTargets] = useState<Record<string, number>>({});
   const [showActivity, setShowActivity] = useState(false);
+  const [updateCheck, setUpdateCheck] = useState<ServiceWorkerUpdateCheck | undefined>(undefined);
+  const [updateActivity, setUpdateActivity] = useState<"idle" | "checking" | "applying">("idle");
   const [logoPreference, setLogoPreference] = useState(() => loadPhoneLogo(getStorage()));
   const selectPage = (id: string) => {
     setShowActivity(id === ACTIVITY_PAGE_ID);
@@ -235,11 +246,59 @@ export function RemotePhoneApp({ initialInvite }: { initialInvite: string | null
   const surface = deck && surfaceSection ? resolveSectionTheme(deck, surfaceSection, externalThemes) : null;
   usePhoneViewportTheme(scrollerRef, surface);
 
+  useEffect(() => {
+    let cancelled = false;
+    const onReady = () => setUpdateCheck({ status: "ready" });
+    window.addEventListener(SERVICE_WORKER_UPDATE_EVENT, onReady);
+    void hasWaitingServiceWorker().then((waiting) => {
+      if (!cancelled && waiting) setUpdateCheck({ status: "ready" });
+    });
+    return () => {
+      cancelled = true;
+      window.removeEventListener(SERVICE_WORKER_UPDATE_EVENT, onReady);
+    };
+  }, []);
+
   const secure =
     typeof window !== "undefined" && window.location.protocol === "https:";
 
-  if (!secure) {
-    return (
+  const pairing =
+    remote.phase === "unpaired" ||
+    remote.phase === "requesting" ||
+    remote.phase === "denied" ||
+    remote.phase === "expired" ||
+    remote.phase === "revoked" ||
+    remote.phase === "signedout";
+  const reloadBlockedReason =
+    remote.busyControlId !== null
+      ? "Finish the control action before reloading."
+      : remote.warning
+        ? "An unresolved action result would be lost. Check the desktop first."
+        : null;
+  const bannerBlockedReason = pairing || remote.phase === "pending"
+    ? "Finish pairing before reloading."
+    : reloadBlockedReason;
+
+  const checkUpdate = async () => {
+    if (updateActivity !== "idle") return;
+    setUpdateActivity("checking");
+    setUpdateCheck(await checkForServiceWorkerUpdate());
+    setUpdateActivity("idle");
+  };
+
+  const reloadForUpdate = async () => {
+    if (updateActivity !== "idle" || reloadBlockedReason) return;
+    setUpdateActivity("applying");
+    const result = await applyServiceWorkerUpdate();
+    if (result.status === "failed") {
+      setUpdateCheck(result);
+      setUpdateActivity("idle");
+    }
+  };
+
+  const renderSurface = () => {
+    if (!secure) {
+      return (
       <div className="remote-app">
         <div className="remote-pair" id="main">
           <BrandMark />
@@ -253,16 +312,8 @@ export function RemotePhoneApp({ initialInvite }: { initialInvite: string | null
     );
   }
 
-  const pairing =
-    remote.phase === "unpaired" ||
-    remote.phase === "requesting" ||
-    remote.phase === "denied" ||
-    remote.phase === "expired" ||
-    remote.phase === "revoked" ||
-    remote.phase === "signedout";
-
-  if (pairing) {
-    return (
+    if (pairing) {
+      return (
       <PairingScreen
         phase={remote.phase}
         invite={remote.invite}
@@ -281,8 +332,8 @@ export function RemotePhoneApp({ initialInvite }: { initialInvite: string | null
     );
   }
 
-  if (remote.phase === "pending") {
-    return (
+    if (remote.phase === "pending") {
+      return (
       <div className="remote-app">
         <header className="phone-header remote-header">
           <div className="phone-brand"><BrandMark /></div>
@@ -302,8 +353,8 @@ export function RemotePhoneApp({ initialInvite }: { initialInvite: string | null
     );
   }
 
-  if (!deck || !page || !surface || !surfaceSection) {
-    return (
+    if (!deck || !page || !surface || !surfaceSection) {
+      return (
       <div className="remote-app">
         <header className="phone-header remote-header">
           <div className="phone-brand"><BrandMark /></div>
@@ -325,12 +376,12 @@ export function RemotePhoneApp({ initialInvite }: { initialInvite: string | null
     );
   }
 
-  const active = remote.phase === "active";
-  const controlsDisabled = !active || remote.busyControlId !== null;
-  const transientCommand = active && remote.busyControlId !== null;
-  const latestActivity = remote.activity[0];
+    const active = remote.phase === "active";
+    const controlsDisabled = !active || remote.busyControlId !== null;
+    const transientCommand = active && remote.busyControlId !== null;
+    const latestActivity = remote.activity[0];
 
-  return (
+    return (
     <div className="remote-app" data-state={remote.phase} data-appearance={surface.appearance}
       data-custom-theme={surface.custom ? "true" : undefined}
       data-custom-motif={surface.motif ?? undefined}
@@ -442,6 +493,54 @@ export function RemotePhoneApp({ initialInvite }: { initialInvite: string | null
 
         {logoPreference.error ? <p className="remote-error" role="alert">{logoPreference.error}</p> : null}
         {showActivity ? (
+          <section className="settings-card" aria-labelledby="phone-updates-heading">
+            <h2 id="phone-updates-heading">
+              App updates
+              <HelpTooltip label="About app updates">
+                Updates the phone interface from this desktop. It does not update the desktop app.
+              </HelpTooltip>
+            </h2>
+            <div className="remote-command-row">
+              <button
+                type="button"
+                className="button secondary small"
+                disabled={updateActivity !== "idle"}
+                onClick={() => void checkUpdate()}
+              >
+                {updateActivity === "checking" ? "Checking…" : "Check for updates"}
+              </button>
+            </div>
+            {updateCheck?.status === "ready" ? (
+              <>
+                <p className="remote-status" role="status" aria-live="polite">A new phone interface is ready.</p>
+                {reloadBlockedReason ? (
+                  <p className="remote-warning" role="status">{reloadBlockedReason}</p>
+                ) : null}
+                <div className="remote-command-row">
+                  <button
+                    type="button"
+                    className="button primary small"
+                    disabled={updateActivity !== "idle" || Boolean(reloadBlockedReason)}
+                    onClick={() => void reloadForUpdate()}
+                  >
+                    {updateActivity === "applying" ? "Reloading…" : "Reload"}
+                  </button>
+                </div>
+              </>
+            ) : null}
+            {updateCheck?.status === "current" ? (
+              <p className="remote-status" role="status">Up to date with this desktop.</p>
+            ) : null}
+            {updateCheck?.status === "failed" ? (
+              <p className="remote-error" role="alert">{updateCheck.message}</p>
+            ) : null}
+            {updateCheck?.status === "unavailable" || updateCheck?.status === "unsupported" ? (
+              <p className="remote-warning" role="status">{updateCheck.message}</p>
+            ) : null}
+          </section>
+        ) : null}
+
+        {showActivity ? (
           <section className="settings-card" aria-labelledby="phone-display-heading">
             <h2 id="phone-display-heading">Display</h2>
             <label className="desktop-close-choice">
@@ -509,5 +608,13 @@ export function RemotePhoneApp({ initialInvite }: { initialInvite: string | null
         </nav>
       </footer>
     </div>
+    );
+  };
+
+  return (
+    <>
+      {renderSurface()}
+      <UpdateBanner disabledReason={bannerBlockedReason} />
+    </>
   );
 }

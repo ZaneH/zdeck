@@ -7,6 +7,7 @@ import type { RuntimeThemeRow } from "../src/lib/runtimeThemes";
 const fixture = vi.hoisted(() => ({
   remote: {} as Record<string, unknown>,
   showActivity: false,
+  updateCheck: null as null | { status: string; message?: string },
   navigation: {} as { pageId: string; pageIds: string[]; sectionIds: string[]; onPageChange: (id: string) => void },
   catalog: {
     rows: [] as RuntimeThemeRow[],
@@ -24,9 +25,11 @@ const fixture = vi.hoisted(() => ({
 }));
 vi.mock("react", async (original) => {
   const react = await original<typeof import("react")>();
-  return { ...react, useState: (initial: unknown) => initial === false
-    ? [fixture.showActivity, (value: boolean) => { fixture.showActivity = value; }]
-    : react.useState(initial) };
+  return { ...react, useState: (initial: unknown) => {
+    if (initial === false) return [fixture.showActivity, (value: boolean) => { fixture.showActivity = value; }];
+    if (initial === undefined && fixture.updateCheck) return [fixture.updateCheck, () => {}];
+    return react.useState(initial);
+  } };
 });
 vi.mock("../src/components/phoneNavigation", async (original) => {
   const navigation = await original<typeof import("../src/components/phoneNavigation")>();
@@ -61,10 +64,15 @@ const makeRemote = (overrides: Record<string, unknown> = {}) => ({
 });
 const tileClass = (html: string, action: string) =>
   html.match(new RegExp(`class="([^"]*)"[^>]*data-action="${action}"`))?.[1] ?? "";
+const buttonFor = (html: string, text: string) => {
+  const end = html.indexOf(`>${text}</button>`);
+  return end < 0 ? "" : html.slice(html.lastIndexOf("<button", end), end + text.length + 10);
+};
 
 describe("remote phone command gating", () => {
   beforeEach(() => {
     fixture.showActivity = false;
+    fixture.updateCheck = null;
     fixture.catalog = { rows: [], themes: [], error: null, retry: vi.fn(), pending: false };
     fixture.catalogInput = null;
     vi.stubGlobal("window", { location: { protocol: "https:" } });
@@ -284,5 +292,57 @@ describe("remote phone command gating", () => {
     };
     const html = renderToStaticMarkup(createElement(RemotePhoneApp, { initialInvite: null }));
     expect(html).not.toContain("Retry theme resources");
+  });
+
+  it("offers a manual phone-interface check on Activity without desktop-updater wording", () => {
+    fixture.remote = makeRemote();
+    fixture.showActivity = true;
+    const html = renderToStaticMarkup(createElement(RemotePhoneApp, { initialInvite: null }));
+    expect(html).toContain("App updates");
+    expect(html).toContain("Check for updates");
+    expect(html).toContain("Updates the phone interface from this desktop. It does not update the desktop app.");
+    expect(html).not.toContain("desktop updater");
+  });
+
+  it("keeps a ready update visible with an explicit Reload on Activity", () => {
+    fixture.remote = makeRemote();
+    fixture.showActivity = true;
+    fixture.updateCheck = { status: "ready" };
+    const html = renderToStaticMarkup(createElement(RemotePhoneApp, { initialInvite: null }));
+    expect(html).toContain("A new phone interface is ready.");
+    expect(html).toContain("Check for updates");
+    expect(buttonFor(html, "Reload")).toContain("Reload");
+    expect(buttonFor(html, "Reload")).not.toContain('disabled=""');
+  });
+
+  it("blocks Reload while a control action is still in flight", () => {
+    fixture.remote = makeRemote({ busyControlId: "ctl_volume" });
+    fixture.showActivity = true;
+    fixture.updateCheck = { status: "ready" };
+    const html = renderToStaticMarkup(createElement(RemotePhoneApp, { initialInvite: null }));
+    expect(html).toContain("Finish the control action before reloading.");
+    expect(buttonFor(html, "Reload")).toContain('disabled=""');
+  });
+
+  it("blocks Reload rather than discarding an unresolved action warning", () => {
+    fixture.remote = makeRemote({ warning: "Unknown — check the desktop before retrying." });
+    fixture.showActivity = true;
+    fixture.updateCheck = { status: "ready" };
+    const html = renderToStaticMarkup(createElement(RemotePhoneApp, { initialInvite: null }));
+    expect(html).toContain("An unresolved action result would be lost. Check the desktop first.");
+    expect(buttonFor(html, "Reload")).toContain('disabled=""');
+  });
+
+  it("keeps current and failed check results visible on Activity", () => {
+    fixture.remote = makeRemote();
+    fixture.showActivity = true;
+    fixture.updateCheck = { status: "current" };
+    expect(renderToStaticMarkup(createElement(RemotePhoneApp, { initialInvite: null })))
+      .toContain("Up to date with this desktop.");
+
+    fixture.updateCheck = { status: "failed", message: "Could not check for updates." };
+    const failed = renderToStaticMarkup(createElement(RemotePhoneApp, { initialInvite: null }));
+    expect(failed).toContain('role="alert">Could not check for updates.');
+    expect(failed).toContain("Check for updates");
   });
 });

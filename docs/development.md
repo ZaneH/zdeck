@@ -190,7 +190,7 @@ The manifest starts at `/#/phone`, with local 192/512 icons and `display: standa
 
 [`build/serviceWorkerPlugin.ts`](../build/serviceWorkerPlugin.ts) generates the worker from real build output; there is no hand-written `public/sw.js`. Registration is production-only. Cache versions hash shell/asset contents. The exact precache allowlist includes `index.html`, manifest, icons and hashed `assets/`; it excludes query strings, API-shaped paths, cross-origin and non-GET requests. Navigation fallback handles only `/` and `/index.html`. Authenticated responses are never cached.
 
-A waiting worker installs into a separate cache without reloading or changing the active cache. A user-triggered **Reload** applies it and removes the previous cache. `VITE_BUILD_MARKER` can distinguish builds when testing this lifecycle. An installed shell is not offline authorization: disconnected phones cannot execute or queue actions.
+A waiting worker installs into a separate cache without reloading or changing the active cache. A user-triggered **Reload** applies it and removes the previous cache. The phone’s Activity page offers **App updates → Check for updates**, which calls `registration.update()` and reports ready, current, failed, unavailable or unsupported; it never applies automatically. Checking again reports an already waiting worker even offline, and a finished install waits for an explicit **Reload**. That reload is blocked while a control action is in flight, while an unknown-outcome warning is unresolved, and during pairing. `VITE_BUILD_MARKER` can distinguish builds when testing this lifecycle. An installed shell is not offline authorization: disconnected phones cannot execute or queue actions.
 
 ## Persistence and recovery
 
