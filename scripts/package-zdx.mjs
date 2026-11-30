@@ -4,7 +4,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomUUID, createHash } from 'node:crypto';
 import { zipSync } from 'fflate';
-import { packageSpotify, packageHomeAssistant } from './package-spotify.mjs';
+import { packageSpotify, packageHomeAssistant, packageStockQuotes } from './package-spotify.mjs';
 
 const reserved = new Set(['manifest.json', 'main.js', 'main.py', 'package.json', 'node_modules', 'node_modules/@zdeck', 'node_modules/@zdeck/plugin-sdk',
   'node_modules/@zdeck/plugin-sdk/package.json', 'node_modules/@zdeck/plugin-sdk/index.js', 'zdeck_plugin_sdk', 'zdeck_plugin_sdk/__init__.py', 'zdeck_plugin_sdk/types.py']);
@@ -64,8 +64,9 @@ export async function packageZdx(folder, output) {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
     const id = process.argv[2];
-    if (process.argv.length !== 3 || !['spotify', 'home-assistant'].includes(id)) throw new Error('Usage: node scripts/package-zdx.mjs spotify|home-assistant');
-    const folder = await (id === 'spotify' ? packageSpotify() : packageHomeAssistant());
+    const packagers = { spotify: packageSpotify, 'home-assistant': packageHomeAssistant, 'stock-quotes': packageStockQuotes };
+    if (process.argv.length !== 3 || !Object.hasOwn(packagers, id)) throw new Error('Usage: node scripts/package-zdx.mjs spotify|home-assistant|stock-quotes');
+    const folder = await packagers[id]();
     const result = await packageZdx(folder, join(dirname(folder), `${id}.zdx`));
     console.log(`${result.path}\nSHA-256 ${result.sha256}\nLocal unsigned package only. Nothing was installed, trusted or enabled.`);
   } catch (error) { console.error(error instanceof Error ? error.message : 'Archive packaging failed.'); process.exitCode = 1; }

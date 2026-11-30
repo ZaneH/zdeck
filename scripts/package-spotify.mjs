@@ -60,6 +60,9 @@ export function packageSpotify(output = OUTPUT) { return packagePlugin('spotify'
 export function packageHomeAssistant(output = join(ROOT, 'dist/plugins/home-assistant')) {
   return packagePlugin('home-assistant', 'home-assistant.js', 'zdeck Home Assistant folder artifact v1\n', output);
 }
+export function packageStockQuotes(output = join(ROOT, 'dist/plugins/stock-quotes')) {
+  return packagePlugin('stock-quotes', 'stock-quotes.js', 'zdeck Stock Quotes folder artifact v1\n', output);
+}
 async function packagePlugin(id, core, owner, output) {
   if (typeof output !== 'string' || resolve(output) !== output || output === dirname(output)) throw new Error('An absolute non-root output directory is required.');
   const files = new Map();
