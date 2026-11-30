@@ -6,6 +6,7 @@ import type { Control } from "./types";
 export interface RemotePhoneController extends RemotePhoneSnapshot {
   submitPairing: (invite: string, name: string) => void;
   cancelPairing: () => void;
+  disconnect: () => void;
   press: (control: Control) => void;
   commitVolume: (control: Control, value: number) => void;
   setPage: (pageId: string) => void;
@@ -66,6 +67,7 @@ export function useRemotePhone(initialInvite: string | null): RemotePhoneControl
     ...snapshot,
     submitPairing: (invite, name) => void connection.submitPairing(invite, name),
     cancelPairing: () => connection.cancelPairing(),
+    disconnect: () => connection.disconnect(),
     press: (control) => connection.pressControl(control),
     commitVolume: (control, value) => connection.commitVolume(control, value),
     setPage: (pageId) => connection.setPage(pageId),

@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { loadPhoneLogo, savePhoneLogo } from "../src/lib/phonePreferences";
+import { loadPhoneLogo, loadPhoneSignedOut, savePhoneLogo, savePhoneSignedOut } from "../src/lib/phonePreferences";
 
 const memory = () => {
   const values = new Map<string, string>();
-  return { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => { values.set(key, value); } };
+  return { values, getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => { values.set(key, value); } };
 };
 
 describe("phone logo preference", () => {
@@ -24,5 +24,25 @@ describe("phone logo preference", () => {
     }
     expect(savePhoneLogo(null, false)).toBe(false);
     expect(savePhoneLogo(failing, false)).toBe(false);
+  });
+});
+
+describe("phone signed-out intent", () => {
+  it("round-trips only the non-secret local intent", () => {
+    const storage = memory();
+    expect(loadPhoneSignedOut(storage)).toBe(false);
+    expect(savePhoneSignedOut(storage, true)).toBe(true);
+    expect(loadPhoneSignedOut(storage)).toBe(true);
+    expect(storage.values).toEqual(new Map([["deck.phone.signedOut.v1", "true"]]));
+    expect(savePhoneSignedOut(storage, false)).toBe(true);
+    expect(loadPhoneSignedOut(storage)).toBe(false);
+  });
+
+  it("defaults to signed in when storage is missing, blocked or failing", () => {
+    const failing = { getItem: () => { throw new Error("blocked"); }, setItem: () => { throw new Error("full"); } };
+    expect(loadPhoneSignedOut(null)).toBe(false);
+    expect(loadPhoneSignedOut(failing)).toBe(false);
+    expect(savePhoneSignedOut(null, true)).toBe(false);
+    expect(savePhoneSignedOut(failing, true)).toBe(false);
   });
 });

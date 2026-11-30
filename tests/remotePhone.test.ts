@@ -10,17 +10,27 @@ import {
   RemotePhoneConnection,
   validateDeviceName,
 } from "../src/lib/remotePhone";
+import { loadPhoneSignedOut } from "../src/lib/phonePreferences";
 import type {
   RemoteFetch,
   RemotePhoneDeps,
   RemoteResponse,
   RemoteWebSocket,
 } from "../src/lib/remotePhone";
-import type { Deck, PluginControl } from "../src/lib/types";
+import type { Deck, PluginControl, StorageLike } from "../src/lib/types";
 
 const ORIGIN = "https://host.ts.net";
 const EVENTS_URL = "wss://host.ts.net/api/v1/events";
 const TOKEN = "a".repeat(64);
+
+function memoryStorage(): StorageLike & { values: Map<string, string> } {
+  const values = new Map<string, string>();
+  return {
+    values,
+    getItem: (key) => values.get(key) ?? null,
+    setItem: (key, value) => { values.set(key, value); },
+  };
+}
 
 function jsonResponse(status: number, body: unknown): RemoteResponse {
   return { ok: status >= 200 && status < 300, status, json: async () => body };
@@ -220,13 +230,14 @@ function makeStandardHarness(command?: Handler) {
   return harness;
 }
 
-async function driveToActive(command?: Handler): Promise<{
+async function driveToActive(command?: Handler, storage?: StorageLike | null): Promise<{
   connection: RemotePhoneConnection;
   sockets: FakeSocket[];
   clock: ReturnType<typeof createTestClock>;
   calls: Array<{ path: string; init: RequestInit }>;
 }> {
   const harness = makeStandardHarness(command);
+  if (storage !== undefined) harness.deps.storage = storage;
   const connection = new RemotePhoneConnection(harness.deps);
   connection.start();
   await flush();
@@ -845,5 +856,140 @@ describe("connection lifecycle", () => {
     await flush();
     expect(sockets.length).toBe(0);
     expect(connection.getSnapshot().phase).toBe("checking");
+  });
+});
+
+describe("phone sign out", () => {
+  it("disconnects offline, clears loaded state, and suppresses every automatic resume", async () => {
+    const storage = memoryStorage();
+    const { connection, sockets, clock, calls } = await driveToActive(undefined, storage);
+    expect(connection.getSnapshot().deck).toEqual(sampleDeck);
+    connection.disconnect();
+    expect(connection.getSnapshot()).toMatchObject({
+      phase: "signedout", deck: null, revision: null, pageId: null,
+      externalThemes: [], preparedThemes: [], activity: [], warning: null,
+      statusText: "Disconnected on this phone.",
+    });
+    expect(loadPhoneSignedOut(storage)).toBe(true);
+    expect(sockets[0].closed).toBe(true);
+    const requestsAfterDisconnect = calls.length;
+
+    connection.onVisible();
+    connection.onPageshow();
+    connection.onOnline();
+    connection.start();
+    sockets[0].emit(snapshotBody(9, sampleDeck));
+    await clock.advance(60000);
+    await flush();
+    expect(calls).toHaveLength(requestsAfterDisconnect);
+    expect(connection.getSnapshot().phase).toBe("signedout");
+    expect(connection.getSnapshot().deck).toBeNull();
+
+    const reloadHarness = makeStandardHarness();
+    reloadHarness.deps.storage = storage;
+    const reloaded = new RemotePhoneConnection(reloadHarness.deps);
+    reloaded.start();
+    reloaded.onVisible();
+    reloaded.onPageshow();
+    reloaded.onOnline();
+    await flush();
+    expect(reloaded.getSnapshot().phase).toBe("signedout");
+    expect(reloadHarness.calls).toHaveLength(0);
+    reloaded.stop();
+    connection.stop();
+  });
+
+  it("preserves an in-flight unknown warning and ignores stale socket callbacks", async () => {
+    const { connection, sockets, clock, calls } = await driveToActive(
+      () => new Promise<RemoteResponse>(() => {}),
+    );
+    const control = sampleDeck.pages[0].sections[0].controls[0];
+    connection.pressControl(control);
+    await flush();
+    expect(connection.getSnapshot().busyControlId).toBe(control.id);
+    connection.disconnect();
+    expect(connection.getSnapshot().phase).toBe("signedout");
+    expect(connection.getSnapshot().deck).toBeNull();
+    expect(connection.getSnapshot().warning).toContain("Check the desktop");
+    sockets[0].emit(snapshotBody(9, sampleDeck));
+    await clock.advance(60000);
+    await flush();
+    expect(connection.getSnapshot().phase).toBe("signedout");
+    expect(connection.getSnapshot().deck).toBeNull();
+    expect(calls.filter((call) => call.path === "/api/v1/commands")).toHaveLength(1);
+    connection.stop();
+  });
+
+  it("clears the saved disconnect only after a successful pending pairing POST", async () => {
+    const storage = memoryStorage();
+    storage.setItem("deck.phone.signedOut.v1", "true");
+    const harness = makeStandardHarness();
+    harness.deps.storage = storage;
+    const connection = new RemotePhoneConnection(harness.deps);
+    connection.start();
+    await flush();
+    expect(connection.getSnapshot().phase).toBe("signedout");
+    expect(harness.calls).toHaveLength(0);
+
+    await connection.submitPairing(TOKEN, "My phone");
+    await flush();
+    expect(connection.getSnapshot().phase).toBe("pending");
+    expect(loadPhoneSignedOut(storage)).toBe(false);
+    connection.stop();
+  });
+
+  it("allows explicit pairing after a signed-out app starts hidden and becomes visible", async () => {
+    const storage = memoryStorage();
+    storage.setItem("deck.phone.signedOut.v1", "true");
+    const harness = makeStandardHarness();
+    harness.deps.storage = storage;
+    let visible = false;
+    harness.deps.isVisible = () => visible;
+    const connection = new RemotePhoneConnection(harness.deps);
+    connection.start();
+    visible = true;
+    connection.onPageshow();
+    expect(harness.calls).toHaveLength(0);
+    await connection.submitPairing("234567", "My phone");
+    await flush();
+    expect(connection.getSnapshot().phase).toBe("pending");
+    expect(loadPhoneSignedOut(storage)).toBe(false);
+    connection.stop();
+  });
+
+  it("keeps the saved disconnect after a refused or uncertain pairing request", async () => {
+    for (const outcome of ["refused", "uncertain"] as const) {
+      const storage = memoryStorage();
+      storage.setItem("deck.phone.signedOut.v1", "true");
+      const harness = createHarness((path) => {
+        if (path === "/api/v1/pair") {
+          if (outcome === "uncertain") throw new Error("network lost");
+          return jsonResponse(400, { error: "expired" });
+        }
+        return jsonResponse(404, {});
+      });
+      harness.deps.storage = storage;
+      const connection = new RemotePhoneConnection(harness.deps);
+      connection.start();
+      await flush();
+      await connection.submitPairing(TOKEN, "My phone");
+      await flush();
+      expect(connection.getSnapshot().phase).toBe("unpaired");
+      expect(loadPhoneSignedOut(storage)).toBe(true);
+      connection.stop();
+    }
+  });
+
+  it("disconnects immediately but admits when the signed-out choice could not be saved", async () => {
+    const failing: StorageLike = {
+      getItem: () => { throw new Error("blocked"); },
+      setItem: () => { throw new Error("full"); },
+    };
+    const { connection } = await driveToActive(undefined, failing);
+    connection.disconnect();
+    expect(connection.getSnapshot().phase).toBe("signedout");
+    expect(connection.getSnapshot().deck).toBeNull();
+    expect(connection.getSnapshot().statusText).toContain("could not remember that choice");
+    connection.stop();
   });
 });

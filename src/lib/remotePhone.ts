@@ -1,6 +1,6 @@
 import { newId } from "./actions";
 import { activePage, findPage, isDeck, isRecord, pageControls } from "./deck";
-import type { Control, Deck } from "./types";
+import type { Control, Deck, StorageLike } from "./types";
 import { parsePluginSnapshots } from "./plugin";
 import type { PluginSnapshots } from "./plugin";
 import { effectivePresentation, presentationCompatible, validControlValue } from "./presentations";
@@ -9,6 +9,8 @@ import type { InstalledTheme } from "./customThemes";
 import { validateCustomThemeReference } from "./themePackage";
 import { parseThemeSource } from "./nativeTheme";
 import { parseNativeThemeDescriptorHint } from "./themeResourceHint";
+import { getStorage } from "./persistence";
+import { loadPhoneSignedOut, savePhoneSignedOut } from "./phonePreferences";
 import type { PreparedThemeHint } from "./themeResourceHint";
 
 /**
@@ -47,6 +49,7 @@ export type RemotePhase =
   | "connecting"
   | "active"
   | "disconnected"
+  | "signedout"
   | "denied"
   | "expired"
   | "revoked";
@@ -123,6 +126,7 @@ export interface RemotePhoneDeps {
   clearTimer: (id: number) => void;
   isVisible: () => boolean;
   randomId: () => string;
+  storage?: StorageLike | null;
 }
 
 const TOKEN_PATTERN = /^[0-9a-f]{64}$/;
@@ -483,11 +487,13 @@ export class RemotePhoneConnection {
   private reconnectAttempt = 0;
   private lastRevision = 0;
   private approved = false;
+  private signedOut: boolean;
   private activitySeq = 0;
   private readonly requests = new Set<AbortController>();
 
   constructor(deps: RemotePhoneDeps) {
     this.deps = deps;
+    this.signedOut = loadPhoneSignedOut(deps.storage ?? null);
   }
 
   subscribe = (listener: () => void): (() => void) => {
@@ -585,6 +591,10 @@ export class RemotePhoneConnection {
     const epoch = this.epoch;
     this.approved = false;
     this.reconnectAttempt = 0;
+    if (this.signedOut) {
+      this.enterSignedOut("Disconnected on this phone.");
+      return;
+    }
     if (this.snap.invite) {
       this.update({
         phase: "unpaired",
@@ -619,6 +629,7 @@ export class RemotePhoneConnection {
   }
 
   private async resume(epoch: number): Promise<void> {
+    if (this.signedOut) return;
     let response: RemoteResponse;
     try {
       response = await this.request("/api/v1/pair/status", { method: "GET" });
@@ -703,11 +714,16 @@ export class RemotePhoneConnection {
       const body = await safeJson(response);
       if (this.isStale(epoch)) return;
       if (body && body.status === "pending") {
+        // Only a successful pairing POST clears the local signed-out intent.
+        this.signedOut = false;
+        const saved = savePhoneSignedOut(this.deps.storage ?? null, false);
         this.update({
           phase: "pending",
           invite: null,
           pairingError: null,
-          statusText: "Waiting for desktop approval…",
+          statusText: saved
+            ? "Waiting for desktop approval…"
+            : "Waiting for desktop approval… This browser could not clear the disconnect choice, so it may ask again after you reopen the app.",
         });
         this.schedulePoll();
         return;
@@ -1001,7 +1017,7 @@ export class RemotePhoneConnection {
   }
 
   private scheduleReconnect(epoch: number): void {
-    if (this.isStale(epoch) || !this.foreground) return;
+    if (this.isStale(epoch) || !this.foreground || this.signedOut) return;
     this.clearReconnect();
     const delay = BACKOFF_MS[Math.min(this.reconnectAttempt, BACKOFF_MS.length - 1)];
     this.reconnectAttempt += 1;
@@ -1213,6 +1229,7 @@ export class RemotePhoneConnection {
   onVisible(): void {
     if (this.stopped || this.foreground || !this.deps.isVisible()) return;
     this.foreground = true;
+    if (this.signedOut) return;
     this.nextEpoch();
     const epoch = this.epoch;
     this.reconnectAttempt = 0;
@@ -1241,7 +1258,7 @@ export class RemotePhoneConnection {
   }
 
   onOnline(): void {
-    if (this.stopped || !this.foreground) return;
+    if (this.stopped || !this.foreground || this.signedOut) return;
     const phase = this.snap.phase;
     if (phase === "pending") {
       this.schedulePoll();
@@ -1256,6 +1273,49 @@ export class RemotePhoneConnection {
       if (this.approved) void this.authenticate(epoch);
       else void this.resume(epoch);
     }
+  }
+
+  /**
+   * Local-only sign out. The HttpOnly cookie and desktop approval remain; a fresh
+   * pairing code or link is required before this phone resumes automatically.
+   */
+  disconnect(): void {
+    this.signedOut = true;
+    const saved = savePhoneSignedOut(this.deps.storage ?? null, true);
+    this.closeSocket();
+    this.clearPoll();
+    this.clearReconnect();
+    this.nextEpoch();
+    this.approved = false;
+    this.queuedValue = null;
+    this.reconnectAttempt = 0;
+    this.enterSignedOut(
+      saved
+        ? "Disconnected on this phone."
+        : "Disconnected on this phone. This browser could not remember that choice, so it may reconnect after you reopen the app.",
+      this.snap.warning,
+    );
+  }
+
+  private enterSignedOut(statusText: string, warning: string | null = null): void {
+    this.update({
+      phase: "signedout",
+      deck: null,
+      plugins: {},
+      externalThemes: [],
+      preparedThemes: [],
+      themeError: null,
+      revision: null,
+      pageId: null,
+      invite: null,
+      pairingError: null,
+      statusText,
+      busyControlId: null,
+      result: null,
+      resultKind: "none",
+      activity: [],
+      warning,
+    });
   }
 
   /** Stop everything. Any in-flight callback is ignored via the epoch check. */
@@ -1287,5 +1347,6 @@ export function browserDeps(): RemotePhoneDeps {
     clearTimer: (id) => window.clearTimeout(id),
     isVisible: () => document.visibilityState === "visible",
     randomId: () => newId("cmd"),
+    storage: getStorage(),
   };
 }

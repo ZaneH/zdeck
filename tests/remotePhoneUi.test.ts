@@ -55,7 +55,7 @@ const makeRemote = (overrides: Record<string, unknown> = {}) => ({
   externalThemes: [], preparedThemes: [], themeError: null,
   invite: null, pairingError: null, statusText: "", busyControlId: null,
   result: null, resultKind: "none", activity: [], warning: null,
-  submitPairing: vi.fn(), cancelPairing: vi.fn(), press: vi.fn(),
+  submitPairing: vi.fn(), cancelPairing: vi.fn(), disconnect: vi.fn(), press: vi.fn(),
   commitVolume: vi.fn(), setPage: vi.fn(), refreshValue: vi.fn(),
   ...overrides,
 });
@@ -243,6 +243,35 @@ describe("remote phone command gating", () => {
     const html = renderToStaticMarkup(createElement(RemotePhoneApp, { initialInvite: null }));
     expect(html).toContain("This deck uses a theme that is not available here.");
     expect(html).not.toContain("Retry theme resources");
+  });
+
+  it("offers a local-only disconnect while connecting and while loaded but disconnected", () => {
+    fixture.remote = makeRemote({ phase: "connecting", deck: null, statusText: "Disconnected. Reconnecting…" });
+    const connecting = renderToStaticMarkup(createElement(RemotePhoneApp, { initialInvite: null }));
+    expect(connecting).toContain("Disconnect this phone");
+    expect(connecting).toContain("The desktop keeps its approval until you revoke it there.");
+
+    fixture.remote = makeRemote({ phase: "disconnected" });
+    const disconnected = renderToStaticMarkup(createElement(RemotePhoneApp, { initialInvite: null }));
+    expect(disconnected).toContain("Controls are disabled until the desktop connection returns.");
+    expect(disconnected).toContain("Disconnect this phone");
+  });
+
+  it("shows the honest signed-out screen with fresh pairing and visible storage failure", () => {
+    fixture.remote = makeRemote({
+      phase: "signedout", deck: null,
+      warning: "Check the desktop before trying again.",
+      statusText: "Disconnected on this phone. This browser could not remember that choice, so it may reconnect after you reopen the app.",
+    });
+    const html = renderToStaticMarkup(createElement(RemotePhoneApp, { initialInvite: null }));
+    expect(html).toContain("<h1>Disconnected on this phone</h1>");
+    expect(html).toContain("Automatic reconnect is paused on this phone.");
+    expect(html).toContain('role="alert">Check the desktop before trying again.');
+    expect(html).toContain("may still list it until you revoke it in Settings → Phone connection");
+    expect(html).toContain("Pairing link or code");
+    expect(html).toContain("Request approval");
+    expect(html).toContain("could not remember that choice");
+    expect(html).not.toContain("Connect your phone");
   });
 
   it("hides the catalog retry while inactive", () => {

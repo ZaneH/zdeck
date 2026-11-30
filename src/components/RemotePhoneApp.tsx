@@ -43,6 +43,7 @@ function connectionLabel(phase: RemotePhase): string {
     case "active":
       return "Connected";
     case "disconnected":
+    case "signedout":
       return "Disconnected";
     case "connecting":
       return "Connecting…";
@@ -101,6 +102,7 @@ function PairingScreen({
   setManualLink,
   pairingError,
   statusText,
+  warning,
   submit,
 }: {
   phase: RemotePhase;
@@ -111,21 +113,28 @@ function PairingScreen({
   setManualLink: (value: string) => void;
   pairingError: string | null;
   statusText: string;
+  warning: string | null;
   submit: () => void;
 }) {
   const terminal = terminalMessage(phase);
+  const signedOut = phase === "signedout";
   return (
     <div className="remote-app">
       <header className="phone-header remote-header">
         <div className="phone-brand"><BrandMark /></div>
       </header>
       <main className="remote-pair" id="main">
-        <h1>Connect your phone</h1>
+        <h1>{signedOut ? "Disconnected on this phone" : "Connect your phone"}</h1>
         <p className="remote-lead">
-          Approve this phone in the desktop app before it can control your saved
-          deck. Nothing runs on the desktop until you press a control here.
+          {signedOut
+            ? "Automatic reconnect is paused on this phone. The desktop may still list it until you revoke it in Settings → Phone connection. Enter a fresh pairing code or link to connect again."
+            : "Approve this phone in the desktop app before it can control your saved deck. Nothing runs on the desktop until you press a control here."}
         </p>
+        {signedOut && statusText ? (
+          <p className="remote-status" role="status" aria-live="polite">{statusText}</p>
+        ) : null}
         {terminal ? <p className="remote-error" role="alert">{terminal}</p> : null}
+        {warning ? <p className="remote-warning" role="alert">{warning}</p> : null}
 
         <label className="field">
           <span>Device name</span>
@@ -166,7 +175,7 @@ function PairingScreen({
           {phase === "requesting" ? "Requesting…" : "Request approval"}
         </button>
 
-        {statusText ? (
+        {!signedOut && statusText ? (
           <p className="remote-status" role="status" aria-live="polite">{statusText}</p>
         ) : null}
 
@@ -249,7 +258,8 @@ export function RemotePhoneApp({ initialInvite }: { initialInvite: string | null
     remote.phase === "requesting" ||
     remote.phase === "denied" ||
     remote.phase === "expired" ||
-    remote.phase === "revoked";
+    remote.phase === "revoked" ||
+    remote.phase === "signedout";
 
   if (pairing) {
     return (
@@ -262,6 +272,7 @@ export function RemotePhoneApp({ initialInvite }: { initialInvite: string | null
         setManualLink={setManualLink}
         pairingError={remote.pairingError}
         statusText={remote.statusText}
+        warning={remote.warning}
         submit={() => {
           remote.submitPairing(remote.invite ?? manualLink, name);
           setManualLink("");
@@ -303,6 +314,12 @@ export function RemotePhoneApp({ initialInvite }: { initialInvite: string | null
         <main className="remote-pair" id="main">
           <h1>Connecting to the desktop…</h1>
           <p className="remote-status" role="status" aria-live="polite">{remote.statusText}</p>
+          <button type="button" className="button secondary" onClick={() => remote.disconnect()}>
+            Disconnect this phone
+          </button>
+          <p className="remote-status">
+            Disconnecting affects only this phone. The desktop keeps its approval until you revoke it there.
+          </p>
         </main>
       </div>
     );
@@ -410,9 +427,17 @@ export function RemotePhoneApp({ initialInvite }: { initialInvite: string | null
         ) : null}
 
         {remote.phase === "disconnected" ? (
-          <p className="remote-warning" data-kind="connection">
-            Controls are disabled until the desktop connection returns.
-          </p>
+          <>
+            <p className="remote-warning" data-kind="connection">
+              Controls are disabled until the desktop connection returns.
+            </p>
+            <button type="button" className="button secondary" onClick={() => remote.disconnect()}>
+              Disconnect this phone
+            </button>
+            <p className="remote-status">
+              Disconnecting affects only this phone. The desktop keeps its approval until you revoke it there.
+            </p>
+          </>
         ) : null}
 
         {logoPreference.error ? <p className="remote-error" role="alert">{logoPreference.error}</p> : null}
