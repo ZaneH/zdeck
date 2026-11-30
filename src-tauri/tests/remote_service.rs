@@ -315,6 +315,20 @@ async fn pair_device(env: &TestEnv, name: &str) -> (String, String) {
     (request_id, token)
 }
 
+async fn post_pair(env: &TestEnv, invitation: &str, name: &str) -> HttpResponse {
+    let body = json!({ "invitation": invitation, "name": name }).to_string();
+    http_request(
+        env.port,
+        "POST",
+        "/api/v1/pair",
+        PUBLIC_HOST,
+        Some(ORIGIN),
+        None,
+        Some(&body),
+    )
+    .await
+}
+
 async fn approved_device(env: &TestEnv, name: &str) -> (String, String) {
     let (request_id, token) = pair_device(env, name).await;
     env.service
@@ -726,6 +740,7 @@ async fn pairing_sets_a_secure_http_only_cookie_and_consumes_the_invitation() {
     let env = default_env().await;
     let invitation = env.service.create_invitation().await.expect("invitation");
     assert!(invitation.invitation.len() == 64);
+    assert_eq!(invitation.code.len(), 6);
     assert!(invitation
         .url
         .starts_with(&format!("{ORIGIN}/#/pair?invite=")));
@@ -986,6 +1001,108 @@ async fn invitation_expiry_and_single_active_invitation() {
     )
     .await;
     assert_eq!(response.status, 200);
+
+    env.service.stop().await;
+}
+
+
+#[tokio::test]
+async fn pairing_code_is_six_unambiguous_characters() {
+    let env = default_env().await;
+    let invitation = env.service.create_invitation().await.expect("invitation");
+    const ALPHABET: &[u8] = b"23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+    assert_eq!(invitation.code.len(), 6);
+    assert!(invitation
+        .code
+        .bytes()
+        .all(|byte| ALPHABET.contains(&byte)));
+    assert_ne!(invitation.code, invitation.invitation);
+    env.service.stop().await;
+}
+
+#[tokio::test]
+async fn pairing_code_accepts_trimmed_mixed_case_and_is_single_use_across_representations() {
+    let env = default_env().await;
+
+    // A code pairs the phone, but only leaves it pending desktop approval.
+    let code_invitation = env.service.create_invitation().await.expect("invitation");
+    let mixed = format!("  {}  ", code_invitation.code.to_lowercase());
+    let paired = post_pair(&env, &mixed, "Code phone").await;
+    assert_eq!(paired.status, 200, "{}", paired.text());
+    assert_eq!(paired.json()["status"], "pending");
+    let token = paired.cookie_token().expect("device cookie");
+    let deck = http_request(
+        env.port,
+        "GET",
+        "/api/v1/state",
+        PUBLIC_HOST,
+        None,
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(deck.status, 403, "pending code pairing must not authorize deck access");
+
+    // The same invitation's link is consumed by the code pairing.
+    let reused_link = post_pair(&env, &code_invitation.invitation, "Reused link").await;
+    assert_eq!(reused_link.status, 403);
+
+    // Conversely, a link pairing consumes the invitation before its code.
+    let link_invitation = env.service.create_invitation().await.expect("invitation");
+    let linked = post_pair(&env, &link_invitation.invitation, "Link phone").await;
+    assert_eq!(linked.status, 200);
+    let reused_code = post_pair(&env, &link_invitation.code, "Reused code").await;
+    assert_eq!(reused_code.status, 403);
+
+    env.service.stop().await;
+}
+
+#[tokio::test]
+async fn wrong_pairing_codes_count_against_the_global_rate_limit() {
+    let mut limits = Limits::default();
+    limits.max_pair_attempts = 2;
+    let env = env_with(
+        limits,
+        default_obs(),
+        default_assets(),
+        default_clock(),
+        Arc::new(FakeRunner::new(vec![])),
+    )
+    .await;
+    let invitation = env.service.create_invitation().await.expect("invitation");
+    let wrong = if invitation.code == "234567" { "234568" } else { "234567" };
+
+    for attempt in 0..2 {
+        let response = post_pair(&env, wrong, "Wrong code").await;
+        assert_eq!(response.status, 403, "attempt {attempt}");
+    }
+    let limited = post_pair(&env, &invitation.code, "Right code").await;
+    assert_eq!(limited.status, 429);
+    assert_eq!(limited.header("cache-control"), Some("no-store"));
+
+    env.service.stop().await;
+}
+
+#[tokio::test]
+async fn pairing_code_expires_with_its_link() {
+    let clock = default_clock();
+    let mut limits = Limits::default();
+    limits.invitation_ttl = Duration::from_millis(50);
+    let env = env_with(
+        limits,
+        default_obs(),
+        default_assets(),
+        clock.clone(),
+        Arc::new(FakeRunner::new(vec![])),
+    )
+    .await;
+    let invitation = env.service.create_invitation().await.expect("invitation");
+    clock.advance(100);
+
+    let expired_code = post_pair(&env, &invitation.code, "Expired code").await;
+    assert_eq!(expired_code.status, 403);
+    let expired_link = post_pair(&env, &invitation.invitation, "Expired link").await;
+    assert_eq!(expired_link.status, 403);
 
     env.service.stop().await;
 }

@@ -257,6 +257,7 @@ pub struct DeviceView {
 #[serde(rename_all = "camelCase")]
 pub struct InvitationView {
     pub invitation: String,
+    pub code: String,
     pub url: String,
     pub expires_at_ms: u64,
 }
@@ -303,6 +304,7 @@ struct DeviceRecord {
 #[derive(Debug, Clone)]
 struct InvitationRecord {
     hash: [u8; 32],
+    code_hash: [u8; 32],
     expires_at: Instant,
 }
 
@@ -530,16 +532,19 @@ impl RunningService {
             }
         }
         let invitation = random_hex(32).map_err(|_| RemoteError::internal())?;
+        let code = random_pairing_code().map_err(|_| RemoteError::internal())?;
         let expires_at = now + self.inner.limits.invitation_ttl;
         let expires_at_ms =
             self.inner.clock.now_ms() + self.inner.limits.invitation_ttl.as_millis() as u64;
         registry.invitation = Some(InvitationRecord {
             hash: hash_token(&invitation),
+            code_hash: hash_token(&code),
             expires_at,
         });
         Ok(InvitationView {
             url: format!("{}/#/pair?invite={invitation}", self.inner.origin),
             invitation,
+            code,
             expires_at_ms,
         })
     }
@@ -1117,7 +1122,12 @@ async fn pair(
         .invitation
         .as_ref()
         .ok_or_else(|| ApiError::forbidden("The invitation is invalid or expired."))?;
-    if now >= invitation.expires_at || invitation.hash != hash_token(&request.invitation) {
+    let submitted = normalized_pairing_code(&request.invitation)
+        .unwrap_or_else(|| request.invitation.clone());
+    let submitted_hash = hash_token(&submitted);
+    if now >= invitation.expires_at
+        || (invitation.hash != submitted_hash && invitation.code_hash != submitted_hash)
+    {
         return Err(ApiError::forbidden("The invitation is invalid or expired."));
     }
     registry.invitation = None;
@@ -2582,12 +2592,12 @@ async fn command_result(
 }
 
 fn validate_pair_request(request: &PairRequest) -> Result<(), ApiError> {
-    if request.invitation.len() != 64
-        || !request
+    let is_link_token = request.invitation.len() == 64
+        && request
             .invitation
             .bytes()
-            .all(|byte| byte.is_ascii_hexdigit())
-    {
+            .all(|byte| byte.is_ascii_hexdigit());
+    if !is_link_token && normalized_pairing_code(&request.invitation).is_none() {
         return Err(ApiError::bad_request("The invitation is malformed."));
     }
     let name = request.name.trim();
@@ -2683,6 +2693,32 @@ fn hash_token(token: &str) -> [u8; 32] {
     let mut hash = [0_u8; 32];
     hash.copy_from_slice(&digest);
     hash
+}
+
+const PAIRING_CODE_ALPHABET: &[u8; 32] = b"23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+
+/// Six characters from a 32-symbol alphabet, which divides 256, so masking
+/// each random byte to five bits is uniform and needs no rejection sampling.
+fn random_pairing_code() -> Result<String, ()> {
+    let mut code = String::with_capacity(6);
+    while code.len() < 6 {
+        let mut byte = [0_u8; 1];
+        getrandom::fill(&mut byte).map_err(|_| ())?;
+        code.push(PAIRING_CODE_ALPHABET[(byte[0] & 31) as usize] as char);
+    }
+    Ok(code)
+}
+
+fn normalized_pairing_code(value: &str) -> Option<String> {
+    let trimmed = value.trim();
+    if trimmed.len() != 6 {
+        return None;
+    }
+    let upper = trimmed.to_ascii_uppercase();
+    upper
+        .bytes()
+        .all(|byte| PAIRING_CODE_ALPHABET.contains(&byte))
+        .then_some(upper)
 }
 
 fn random_hex(bytes: usize) -> Result<String, ()> {

@@ -112,8 +112,8 @@ tailscale serve --bg --https=443 http://127.0.0.1:45829
 
 1. On the phone, open your configured HTTPS root. It must show **Connect your phone** without a certificate warning.
 2. If you want a home-screen app: on iPhone use **Safari → Share → Add to Home Screen**; on Android use the browser's install menu. Launch the installed app before pairing.
-3. Create a fresh pairing link in desktop Settings. The QR is generated locally and contains that same invitation. Invitations expire after **two minutes** and are single-use.
-4. Paste the link **inside the browser or installed app you intend to use**, name the phone, and choose **Request approval**. Scanning a QR may open a different browser; Safari, Brave and installed apps must not be assumed to share cookies.
+3. Create a fresh pairing code or link in desktop Settings. The QR is generated locally and contains the same link invitation. Both expire together after **two minutes** and either one is single-use.
+4. Open the HTTPS address **inside the browser or installed app you intend to use**, then enter the six-character code (or paste the link), name the phone, and choose **Request approval**. Scanning a QR may open a different browser; Safari, Brave and installed apps must not be assumed to share cookies.
 5. Approve the named request on the desktop. Confirm your saved pages appear, then deliberately test a reversible action and check the desktop result.
 
 Pair once, then bookmark or revisit the **same HTTPS address in the same browser or installed app**. **Start** remembers the service for future zDeck launches. **Stop** pauses access and disables auto-start but keeps approved phones; **Revoke** forgets a device. Pairings expire 180 days after pairing (or sooner if browser cookies are cleared). Changing the origin or connection method forgets the previous approvals; a new origin may require reinstalling the PWA and re-pairing. Offline/disconnected phones cannot run controls, and presses are not queued for later.

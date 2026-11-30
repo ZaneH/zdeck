@@ -94,16 +94,16 @@ export function RemoteSettingsCard({ onServiceAction }: { onServiceAction?: () =
     }
   };
 
-  const handleCopy = async () => {
+  const handleCopy = async (kind: "link" | "code") => {
     if (!remote.invitation) return;
-    const { url, expiresAtMs } = remote.invitation;
+    const { url, code, expiresAtMs } = remote.invitation;
     try {
-      await navigator.clipboard.writeText(url);
-      setCopyMessage({ expiresAtMs, text: "Link copied." });
+      await navigator.clipboard.writeText(kind === "link" ? url : code);
+      setCopyMessage({ expiresAtMs, text: kind === "link" ? "Link copied." : "Code copied." });
     } catch {
       setCopyMessage({
         expiresAtMs,
-        text: "Could not copy automatically. Select the link above and copy it manually.",
+        text: `Could not copy automatically. Select the ${kind} above and copy it manually.`,
       });
     }
   };
@@ -183,7 +183,7 @@ https://192.168.1.20:8443 {
 }`}</code></pre>
               <p>Save as <code>Caddyfile</code>, then run <code>caddy run --config ./Caddyfile</code> yourself. The private port must be reachable under your network/firewall policy. No HTTP fallback or public tunnel is needed.</p>
             </>}
-            <p>On iPhone, open the root address in Safari and install the app first, then paste a fresh pairing link inside the installed app.
+            <p>On iPhone, open the root address in Safari and install the app first, then enter a fresh pairing code or paste a link inside the installed app.
               A camera QR usually opens the browser, not the installed app’s session. Opening a link never approves a phone; approve it separately here.</p>
             <p>Start remembers this service for the next zDeck launch, not operating system startup. Stop pauses access and disables auto-start, but keeps approved phones. Revoke forgets a phone. Pairing links are never saved.</p>
           </details>
@@ -228,12 +228,17 @@ https://192.168.1.20:8443 {
               disabled={remote.busy}
               onClick={() => void remote.createInvitation()}
             >
-              {remote.invitation ? "Replace pairing link" : "Create pairing link"}
+              {remote.invitation ? "Replace pairing code or link" : "Create pairing code or link"}
             </button>
           </div>
 
           {remote.invitation ? (
             <div className="remote-invite">
+              <div className="remote-pairing-code">
+                <span id="remote-pairing-code-label" className="remote-pairing-code-label">Pairing code</span>
+                <output className="remote-pairing-code-value" aria-labelledby="remote-pairing-code-label">{remote.invitation.code}</output>
+              </div>
+              <p className="muted">Open this address on your phone first, then enter this code. It expires with the link.</p>
               <label className="field">
                 <span>Pairing link (expires in 2 minutes)</span>
                 <input
@@ -251,7 +256,14 @@ https://192.168.1.20:8443 {
                 <button
                   type="button"
                   className="button secondary"
-                  onClick={() => void handleCopy()}
+                  onClick={() => void handleCopy("code")}
+                >
+                  Copy code
+                </button>
+                <button
+                  type="button"
+                  className="button secondary"
+                  onClick={() => void handleCopy("link")}
                 >
                   Copy link
                 </button>

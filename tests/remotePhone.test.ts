@@ -276,6 +276,18 @@ describe("invitation parsing", () => {
     expect(parseInvitation(`#/pair?invite=${TOKEN}`, ORIGIN)).toBe(TOKEN);
   });
 
+  it("accepts a trimmed six-character code case-insensitively", () => {
+    expect(parseInvitation("234567", ORIGIN)).toBe("234567");
+    expect(parseInvitation("  ab2cde  ", ORIGIN)).toBe("AB2CDE");
+    expect(parseInvitation("AbCdEf", ORIGIN)).toBe("ABCDEF");
+    expect(parseInvitation("ABCDE", ORIGIN)).toBeNull();
+    expect(parseInvitation("ABCDEFG", ORIGIN)).toBeNull();
+    expect(parseInvitation("ABCDEI", ORIGIN)).toBeNull();
+    expect(parseInvitation("ABCDE0", ORIGIN)).toBeNull();
+    expect(parseInvitation("ABCDE1", ORIGIN)).toBeNull();
+    expect(parseInvitation("ABCDEO", ORIGIN)).toBeNull();
+  });
+
   it("rejects foreign origins, credentials, query strings, paths, http, and malformed tokens", () => {
     expect(parseInvitation(`https://evil.ts.net/#/pair?invite=${TOKEN}`, ORIGIN)).toBeNull();
     expect(parseInvitation(`https://user:pass@host.ts.net/#/pair?invite=${TOKEN}`, ORIGIN)).toBeNull();
@@ -400,6 +412,23 @@ describe("connection lifecycle", () => {
     expect(pairCall?.init.credentials).toBe("same-origin");
     expect(pairCall?.init.cache).toBe("no-store");
     expect(pairCall?.init.body).toBe(JSON.stringify({ invitation: TOKEN, name: "My phone" }));
+  });
+
+  it("normalizes a mixed-case pairing code before posting it", async () => {
+    const { deps, calls } = createHarness((path) => {
+      if (path === "/api/v1/pair/status") return jsonResponse(401, { error: "no cookie" });
+      if (path === "/api/v1/pair") return jsonResponse(200, { requestId: "r1", status: "pending" });
+      return jsonResponse(404, { error: "nope" });
+    });
+    const connection = new RemotePhoneConnection(deps);
+    connection.start();
+    await flush();
+
+    await connection.submitPairing("  ab2cde  ", "My phone");
+    await flush();
+    const pairCall = calls.find((call) => call.path === "/api/v1/pair");
+    expect(pairCall?.init.body).toBe(JSON.stringify({ invitation: "AB2CDE", name: "My phone" }));
+    connection.stop();
   });
 
   it("resumes a remembered approved cookie without an invitation or pairing POST", async () => {

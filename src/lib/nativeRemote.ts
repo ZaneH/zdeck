@@ -43,8 +43,10 @@ export interface RemoteStatus {
 }
 
 export interface RemoteInvitation {
-  /** Raw one-time token. Keep it in memory only; never persist or log it. */
+  /** Raw one-time link token. Keep it in memory only; never persist or log it. */
   invitation: string;
+  /** Six-character one-time pairing code; shares the link's expiry. */
+  code: string;
   /** Full pairing URL shown to the user. */
   url: string;
   expiresAtMs: number;

@@ -126,9 +126,15 @@ export interface RemotePhoneDeps {
 }
 
 const TOKEN_PATTERN = /^[0-9a-f]{64}$/;
+/** The desktop's six-character alphabet: no 0, 1, I or O. */
+const CODE_PATTERN = /^[2-9A-HJ-NP-Z]{6}$/i;
 
 export function isInvitationToken(value: string): boolean {
   return TOKEN_PATTERN.test(value);
+}
+
+export function isPairingCode(value: string): boolean {
+  return CODE_PATTERN.test(value);
 }
 
 /** Extract `invite` from an exact `#/pair?invite=<token>` fragment. */
@@ -148,14 +154,16 @@ function inviteFromPairHash(hash: string): string | null {
 }
 
 /**
- * Accept only the exact 64 lowercase hex invitation or a same-origin HTTPS
- * root pairing link. Anything else (foreign origin, credentials, query string,
- * extra or malformed params, http) is rejected.
+ * Accept only the exact 64 lowercase hex invitation, a six-character pairing
+ * code, or a same-origin HTTPS root pairing link. Anything else (foreign
+ * origin, credentials, query string, extra or malformed params, http) is
+ * rejected.
  */
 export function parseInvitation(raw: string, origin: string): string | null {
   const input = raw.trim();
   if (!input || input.length > MAX_INPUT_CHARS) return null;
   if (isInvitationToken(input)) return input;
+  if (isPairingCode(input)) return input.toUpperCase();
   if (input.startsWith("#")) return inviteFromPairHash(input);
 
   let url: URL;
@@ -657,7 +665,7 @@ export class RemotePhoneConnection {
     if (this.stopped || !this.foreground || this.pairInFlight) return;
     const invite = parseInvitation(rawInvite, this.deps.origin);
     if (!invite) {
-      this.update({ pairingError: "That pairing link is not valid. Create a fresh link." });
+      this.update({ pairingError: "That pairing link or code is not valid. Create a fresh one." });
       return;
     }
     const nameError = validateDeviceName(name);
@@ -685,7 +693,7 @@ export class RemotePhoneConnection {
       this.pairInFlight = false;
       this.update({
         phase: "unpaired",
-        pairingError: "Could not reach the desktop. Try again with a fresh link.",
+        pairingError: "Could not reach the desktop. Try again with a fresh link or code.",
       });
       return;
     }
@@ -708,20 +716,20 @@ export class RemotePhoneConnection {
     if (response.status === 400 || response.status === 403) {
       this.update({
         phase: "unpaired",
-        pairingError: "The invitation is invalid or expired. Create a fresh link in desktop Settings.",
+        pairingError: "The pairing link or code is invalid or expired. Create a fresh one in desktop Settings.",
       });
       return;
     }
     if (response.status === 429) {
       this.update({
         phase: "unpaired",
-        pairingError: "Too many pairing attempts. Wait a moment, then create a fresh link.",
+        pairingError: "Too many pairing attempts. Wait a moment, then create a fresh link or code.",
       });
       return;
     }
     this.update({
       phase: "unpaired",
-      pairingError: "Pairing did not start. Try again with a fresh link.",
+      pairingError: "Pairing did not start. Try again with a fresh link or code.",
     });
   }
 
@@ -737,7 +745,7 @@ export class RemotePhoneConnection {
       phase: "unpaired",
       invite: null,
       pairingError: null,
-      statusText: "Pairing cancelled. A fresh link is required to try again.",
+      statusText: "Pairing cancelled. A fresh link or code is required to try again.",
     });
   }
 

@@ -59,8 +59,8 @@ function makeRemote(overrides: Record<string, unknown> = {}) {
   };
 }
 
-function makeInvitation(url: string, token: string) {
-  return { invitation: token, url, expiresAtMs: Date.now() + 120_000 };
+function makeInvitation(url: string, token: string, code = "234567") {
+  return { invitation: token, code, url, expiresAtMs: Date.now() + 120_000 };
 }
 
 const render = () => renderToStaticMarkup(createElement(RemoteSettingsCard));
@@ -79,6 +79,23 @@ describe("invitation layout", () => {
     expect(fieldIndex).toBeGreaterThan(-1);
     expect(expiryIndex).toBeGreaterThan(fieldIndex);
     expect(copyIndex).toBeGreaterThan(expiryIndex);
+  });
+
+  it("shows the pairing code with an accessible label and a copy button", () => {
+    state.remote = makeRemote({ invitation: makeInvitation(INVITE_URL, "TOKEN123", "AB2CDE") });
+    const html = render();
+    expect(html).toContain('class="remote-pairing-code"');
+    expect(html).toContain(">Pairing code</span>");
+    expect(html).toContain('aria-labelledby="remote-pairing-code-label">AB2CDE</output>');
+    expect(html).toContain("Copy code");
+    expect(html).toContain("Replace pairing code or link");
+    expect(html).toContain("Open this address on your phone first, then enter this code.");
+    expect(html).toContain("It expires with the link.");
+    // The code shares the link's single expiry, which stays visible.
+    expect(html.match(/Expires at/g)).toHaveLength(1);
+    // The link and QR remain available alongside the code.
+    expect(html).toContain(INVITE_URL);
+    expect(html).toContain('class="pairing-qr"');
   });
 
   it("keeps the expiry timestamp visible without any copied feedback", () => {

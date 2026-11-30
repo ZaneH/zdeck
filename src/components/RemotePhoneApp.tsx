@@ -28,11 +28,11 @@ const ACTIVITY_PAGE_ID = "__zdeck_activity__";
 function terminalMessage(phase: RemotePhase): string | null {
   switch (phase) {
     case "denied":
-      return "The desktop denied this phone. Create a fresh pairing link in desktop Settings and try again.";
+      return "The desktop denied this phone. Create a fresh pairing code or link in desktop Settings and try again.";
     case "expired":
-      return "This approval expired. Create a fresh pairing link in desktop Settings and try again.";
+      return "This approval expired. Create a fresh pairing code or link in desktop Settings and try again.";
     case "revoked":
-      return "This phone was removed. Create a fresh pairing link in desktop Settings and try again.";
+      return "This phone was removed. Create a fresh pairing code or link in desktop Settings and try again.";
     default:
       return null;
   }
@@ -77,14 +77,14 @@ function InstallHelp() {
       <div>
         <p>
           <strong>iPhone:</strong> open the root HTTPS address in Safari, then
-          Share → Add to Home Screen. Launch the installed app and paste a fresh
-          pairing link there: Safari, Brave, and the installed app can have
+          Share → Add to Home Screen. Launch the installed app and enter a fresh
+          pairing code or paste a link there: Safari, Brave, and the installed app can have
           separate pairing sessions. Pair inside the installed app rather than
           relying on the browser session.
         </p>
         <p>
           <strong>Android:</strong> use your browser's install menu to add the app
-          to your home screen, then paste a fresh pairing link inside it.
+          to your home screen, then enter a fresh pairing code or paste a link inside it.
         </p>
         <p>Keep Tailscale connected and the desktop app running.</p>
       </div>
@@ -142,13 +142,13 @@ function PairingScreen({
           <p className="remote-captured">Pairing link captured from this address.</p>
         ) : (
           <label className="field">
-            <span>Pairing link</span>
+            <span>Pairing link or code</span>
             <input
               type="text"
               value={manualLink}
               autoComplete="off"
               spellCheck={false}
-              placeholder="https://…/#/pair?invite=…"
+              placeholder="6-character code or https://…/#/pair?invite=…"
               maxLength={4096}
               onChange={(event) => setManualLink(event.target.value)}
             />
