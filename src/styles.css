@@ -790,7 +790,7 @@ details[open] > .disclosure::before { transform: rotate(45deg); }
 .phone-preview, .phone-device { display: contents; }
 .phone-preview-bar { display: none; }
 .phone-preview-title { color: var(--text-muted); font-size: 12px; }
-.phone-shell { position: relative; display: flex; flex-direction: column; height: 100dvh; overflow: hidden; background-color: var(--bg); background-image: var(--app-bg-image); }
+.phone-shell { position: relative; display: flex; flex-direction: column; height: 100dvh; overflow: hidden; background-color: var(--bg); background-image: var(--app-bg-image); color: var(--text); }
 .phone-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: max(10px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 4px max(16px, env(safe-area-inset-left)); }
 .phone-header[hidden] { display: none; }
 .remote-app > .phone-header[hidden] + .phone-main { margin-top: env(safe-area-inset-top, 0px); }
@@ -904,7 +904,7 @@ details[open] > .disclosure::before { transform: rotate(45deg); }
 @media (pointer: coarse) {
   .button, .icon-button, .page-select, .page-panel .dropdown-trigger, .dropdown-trigger, .dropdown-menu [role^="menuitem"], .section-name-input { min-width: 44px; min-height: 44px; }
 }
-.remote-app { position: relative; display: flex; flex-direction: column; min-height: 100dvh; background-color: var(--bg); background-image: var(--app-bg-image); }
+.remote-app { position: relative; display: flex; flex-direction: column; min-height: 100dvh; background-color: var(--bg); background-image: var(--app-bg-image); color: var(--text); }
 .remote-app:has(> .phone-main) { height: 100dvh; min-height: 0; overflow: hidden; }
 .remote-header { justify-content: space-between; }
 .remote-connection { flex: none; color: var(--text-muted); font-size: 11px; }
@@ -948,8 +948,6 @@ details[open] > .disclosure::before { transform: rotate(45deg); }
 }
 .deck-section[data-appearance="glass"].is-selected { outline: 2px solid var(--focus); outline-offset: 6px; }
 .deck-section[data-appearance="glass"].is-drop-target { border: 0; box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 55%, transparent); }
-/* A section override owns the phone wallpaper too, not only the buttons on a dark shell. */
-.phone-shell[data-appearance="glass"], .remote-app[data-appearance="glass"] { color: var(--text); }
 .phone-shell[data-appearance="glass"] .phone-main,
 .remote-app[data-appearance="glass"] .phone-main { padding: 28px max(24px, env(safe-area-inset-right)) max(44px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left)); gap: 22px; }
 .phone-shell[data-appearance="glass"] .phone-page-heading h1,

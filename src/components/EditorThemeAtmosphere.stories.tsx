@@ -64,6 +64,29 @@ function TrustedChromeExample() {
   </div>;
 }
 
+function PhoneSurface({ kind, appearance }: { kind: "phone" | "remote"; appearance: "dark" | "subway" }) {
+  return <div className={kind === "phone" ? "phone-shell" : "remote-app"} data-testid={`${kind}-${appearance}`}
+    data-appearance={appearance} style={{ height: 190, minHeight: 0 }}>
+    <main className="phone-main">
+      <div className="phone-page-heading"><h1>{kind === "phone" ? "Local preview" : "Remote deck"}</h1></div>
+    </main>
+  </div>;
+}
+
+function relativeLuminance(color: string): number {
+  const [r, g, b] = color.match(/[\d.]+/g)!.map(Number);
+  const channel = (value: number) => {
+    const scaled = value / 255;
+    return scaled <= 0.03928 ? scaled / 12.92 : ((scaled + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
+}
+
+function contrast(a: string, b: string): number {
+  const [lighter, darker] = [relativeLuminance(a), relativeLuminance(b)].sort((x, y) => y - x);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
 const meta = { title: "Themes/App chrome boundary", parameters: { layout: "fullscreen" } } satisfies Meta;
 export default meta;
 type Story = StoryObj<typeof meta>;
@@ -91,6 +114,33 @@ export const AppChromeAndDeckSections: Story = {
       if (frame) {
         await waitFor(() => expect(frame.contentDocument?.querySelector(".control-tile")).toBeTruthy());
         expect(frame.getAttribute("sandbox")).toBe("allow-same-origin allow-scripts");
+      }
+    }
+  },
+};
+
+export const PhoneSurfaceTitlesInAppChrome: Story = {
+  render: () => <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
+    <Shell appearance="dark" id="dark-chrome">
+      <PhoneSurface kind="phone" appearance="subway" />
+      <PhoneSurface kind="remote" appearance="subway" />
+    </Shell>
+    <Shell appearance="light" id="light-chrome">
+      <PhoneSurface kind="phone" appearance="dark" />
+      <PhoneSurface kind="remote" appearance="dark" />
+    </Shell>
+  </div>,
+  play: async ({ canvasElement }) => {
+    const cases = [["dark-chrome", "subway", "rgb(26, 26, 26)"],
+      ["light-chrome", "dark", "rgb(241, 242, 243)"]] as const;
+    for (const [chromeId, appearance, text] of cases) {
+      const chrome = within(canvasElement).getByTestId(chromeId);
+      for (const kind of ["phone", "remote"] as const) {
+        const surface = within(chrome).getByTestId(`${kind}-${appearance}`);
+        const title = getComputedStyle(surface.querySelector<HTMLElement>(".phone-page-heading h1")!);
+        // The surface's own appearance wins over the inherited app chrome, not only its tokens.
+        expect(title.color).toBe(text);
+        expect(contrast(title.color, getComputedStyle(surface).backgroundColor)).toBeGreaterThanOrEqual(4.5);
       }
     }
   },
