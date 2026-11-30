@@ -55,13 +55,14 @@ Organize controls into pages and sections              // deck.sections
 ├── Navigate on the companion phone                    // deck.sections.phone
 │   ├── Swipe left / right between pages
 │   ├── Return to a page restores the section it was left on, for this session only
-│   ├── One deliberate upward / downward swipe settles on the next / previous section
+│   ├── One deliberate upward / downward swipe settles on the next / previous section, including over ordinary buttons, toggles and tiles and inside themed sections
+│   ├── Page switches and remembered sections land instantly; visible section steps animate unless reduced motion is requested
 │   ├── No persistent footer tabs or page / section counters; controls remain the focus
 │   ├── Keep keyboard / screen-reader navigation available without a permanently visible navigation bar
 │   ├── Hide routine Connected text; keep disconnection, errors and recovery actions visible
 │   ├── Each section fills the available control viewport when its controls fit
 │   ├── Taller sections scroll internally; advance only at their scroll boundary
-│   ├── Sliders and other interactive controls retain their own gestures
+│   ├── Sliders, dials, text entry, scrollable menus and swipe-exclude surfaces retain their own gestures
 │   └── Provide accessible navigation alternatives; gestures are not the only way to navigate
 ├── Navigate on desktop                                // deck.sections.desktop
 │   ├── Scroll vertically through the active page's stacked sections

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { forwardThemeSurfaceKey, registerThemeSurfaceKeyHandler } from "../src/lib/themeSurfaceEvents";
+import { forwardThemeSurfaceKey, forwardThemeSurfaceTouchMove, registerThemeSurfaceKeyHandler, registerThemeSurfaceTouchMoveHandler } from "../src/lib/themeSurfaceEvents";
 
 function keyEvent({ prevented = false, menu = false } = {}) {
   const querySelector = vi.fn(() => (menu ? {} : null));
@@ -61,5 +61,37 @@ describe("isolated surface key bridge", () => {
     offLate();
     forwardThemeSurfaceKey(keyEvent().event);
     expect(late).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("isolated surface touch bridge", () => {
+  function touchEvent({ cancelable = true } = {}) {
+    return { cancelable } as TouchEvent;
+  }
+
+  it("forwards a cancelable move to every registered handler until it unregisters", () => {
+    const first = vi.fn();
+    const second = vi.fn();
+    const offFirst = registerThemeSurfaceTouchMoveHandler(first);
+    const offSecond = registerThemeSurfaceTouchMoveHandler(second);
+    const event = touchEvent();
+
+    forwardThemeSurfaceTouchMove(event);
+
+    expect(first).toHaveBeenCalledWith(event);
+    expect(second).toHaveBeenCalledWith(event);
+    offFirst();
+    offSecond();
+    forwardThemeSurfaceTouchMove(touchEvent());
+    expect(first).toHaveBeenCalledOnce();
+    expect(second).toHaveBeenCalledOnce();
+  });
+
+  it("leaves a non-cancelable move to the browser", () => {
+    const handler = vi.fn();
+    const off = registerThemeSurfaceTouchMoveHandler(handler);
+    forwardThemeSurfaceTouchMove(touchEvent({ cancelable: false }));
+    expect(handler).not.toHaveBeenCalled();
+    off();
   });
 });

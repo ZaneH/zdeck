@@ -1,17 +1,20 @@
 import { useRef, useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor } from "storybook/test";
+import appCss from "../styles.css?inline";
+import { IsolatedThemeSurface } from "./IsolatedThemeSurface";
 import { PhoneNavigationIndicators, PhoneSectionNav, usePhoneNavigation } from "./phoneNavigation";
 
-function NavigationFixture({ tall = false, tallFirst = false, landscape = false, extraPage = false }: { tall?: boolean; tallFirst?: boolean; landscape?: boolean; extraPage?: boolean }) {
+function NavigationFixture({ tall = false, tallFirst = false, landscape = false, extraPage = false, frameFirst = false }: { tall?: boolean; tallFirst?: boolean; landscape?: boolean; extraPage?: boolean; frameFirst?: boolean }) {
   const scrollerRef = useRef<HTMLElement>(null);
   const [pageId, setPageId] = useState("a");
+  const [clicks, setClicks] = useState(0);
   const pages = [{ id: "a", name: "First" }, { id: "b", name: "Second" }, ...(extraPage ? [{ id: "c", name: "Third" }] : [])];
   const navigation = usePhoneNavigation({
     pageId, pageIds: pages.map((page) => page.id), sectionIds: ["one", "two", "three"],
     onPageChange: setPageId, scrollerRef,
   });
-  return <div data-page={pageId} data-section-index={navigation.sectionIndex} style={{ position: "relative" }}>
+  return <div data-page={pageId} data-section-index={navigation.sectionIndex} data-clicks={clicks} style={{ position: "relative" }}>
     <main ref={scrollerRef} {...navigation.pagerProps} aria-label="Swipe sections" style={{
       width: landscape ? 640 : 360, height: landscape ? 220 : 400, boxSizing: "border-box", overflowY: "auto",
       display: "flex", flexDirection: "column", touchAction: "pan-y", overscrollBehavior: "contain",
@@ -21,14 +24,23 @@ function NavigationFixture({ tall = false, tallFirst = false, landscape = false,
       background: navigation.sectionIndex === 1 ? "#eee" : "#234",
     }}>
       <div className="phone-page-heading"><h1>{pages.find((page) => page.id === pageId)?.name}</h1></div>
-      {["one", "two", "three"].map((id, index) => <section key={id} data-phone-section={id}
-        style={{ height: (tall && index === 1) || (tallFirst && index === 0) ? 1000 : 320, minHeight: "100%", flexShrink: 0 }}>
-        <h2 className="section-heading">{id}</h2>
-        <button type="button">Action {id}</button>
-        <input type="range" aria-label={`Volume ${id}`} />
-        <div role="slider" aria-label={`Custom slider ${id}`} aria-valuenow={50} tabIndex={0}>Slider</div>
-        <div className="control-tile">Tile {id}</div>
-      </section>)}
+      {["one", "two", "three"].map((id, index) => {
+        const controls = <>
+          <button type="button" onClick={() => setClicks((current) => current + 1)}>Action {id}</button>
+          <button type="button" role="switch" aria-checked="false" onClick={() => setClicks((current) => current + 1)}>Toggle {id}</button>
+          <input type="range" aria-label={`Volume ${id}`} />
+          <div role="slider" aria-label={`Custom slider ${id}`} aria-valuenow={50} tabIndex={0}>Slider</div>
+          <div className="dial-face" aria-label={`Dial ${id}`}>Dial</div>
+          <div className="control-tile">Tile {id}</div>
+        </>;
+        return <section key={id} data-phone-section={id}
+          style={{ height: (tall && index === 1) || (tallFirst && index === 0) ? 1000 : 320, minHeight: "100%", flexShrink: 0 }}>
+          <h2 className="section-heading">{id}</h2>
+          {frameFirst && index === 0
+            ? <IsolatedThemeSurface title="Framed section controls" stylesheets={[appCss]}>{controls}</IsolatedThemeSurface>
+            : controls}
+        </section>;
+      })}
       <div aria-hidden="true" style={{ height: 400, flexShrink: 0 }} />
     </main>
     <PhoneNavigationIndicators pages={pages}
@@ -105,6 +117,25 @@ function pointer(target: Element, type: string, x: number, y: number, pointerId 
 }
 
 const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+
+function swipe(target: Element, dy: number) {
+  touch(target, "touchstart", 100, 200);
+  const prevented = touch(target, "touchmove", 100, 200 + dy).defaultPrevented;
+  touch(target, "touchend", 100, 200 + dy);
+  return prevented;
+}
+
+function stubReducedMotion(matches: boolean) {
+  const original = window.matchMedia;
+  window.matchMedia = ((query: string) => query.includes("prefers-reduced-motion")
+    ? ({ matches } as MediaQueryList)
+    : original.call(window, query)) as typeof window.matchMedia;
+  return () => { window.matchMedia = original; };
+}
+
+function click(target: Element) {
+  target.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }));
+}
 
 function elements(canvas: HTMLElement) {
   const main = canvas.querySelector<HTMLElement>("main")!;
@@ -226,9 +257,10 @@ export const CancelledAndControlGestures: Story = {
     touch(main, "touchend", 100, 80);
     await atSection(0);
 
-    for (const target of main.querySelectorAll("button, input, [role=slider], .control-tile")) {
+    for (const target of main.querySelectorAll("input[type=range], [role=slider], .dial-face")) {
       pointer(target, "pointerdown", 200, 200);
       touch(target, "touchstart", 100, 200);
+      // Drag owners keep native touch behavior; paging must not intercept their gesture.
       expect(touch(target, "touchmove", 100, 80).defaultPrevented).toBe(false);
       touch(target, "touchend", 100, 80);
       pointer(target, "pointerup", 60, 200);
@@ -236,9 +268,9 @@ export const CancelledAndControlGestures: Story = {
       expect(shell.dataset.page).toBe("a");
     }
     touch(main, "touchstart", 100, 200);
-    // Cancel even the first tiny move before the browser commits to native scrolling.
-    expect(touch(main, "touchmove", 100, 199).defaultPrevented).toBe(true);
-    touch(main, "touchmove", 100, 180);
+    // Small drift still belongs to the control, so its tap can complete.
+    expect(touch(main, "touchmove", 100, 194).defaultPrevented).toBe(false);
+    expect(touch(main, "touchmove", 100, 180).defaultPrevented).toBe(true);
     touch(main, "touchend", 100, 180);
     await atSection(0);
 
@@ -252,6 +284,129 @@ export const CancelledAndControlGestures: Story = {
     await waitFor(() => expect(shell.dataset.page).toBe("b"));
     await waitFor(() => expect(main.scrollTop).toBe(0));
     expect(shell.dataset.sectionIndex).toBe("0");
+  },
+};
+
+export const SwipeOverOrdinaryControls: Story = {
+  play: async ({ canvasElement }) => {
+    const { shell, sections, atSection } = elements(canvasElement);
+    const first = sections[0];
+    const targets = [
+      first.querySelector("button")!,
+      first.querySelector("[role=switch]")!,
+      first.querySelector(".control-tile")!,
+    ];
+    for (const target of targets) {
+      expect(swipe(target, -120)).toBe(true);
+      await atSection(1);
+      click(target);
+      expect(shell.dataset.clicks).toBe("0");
+      expect(shell.dataset.page).toBe("a");
+      canvasElement.querySelector<HTMLButtonElement>('[aria-label="Previous section"]')!.click();
+      await atSection(0);
+    }
+    expect(shell.dataset.sectionIndex).toBe("0");
+  },
+};
+
+export const TapSurvivesSmallDrift: Story = {
+  play: async ({ canvasElement }) => {
+    const { main, shell, sections, atSection } = elements(canvasElement);
+    const button = sections[0].querySelector<HTMLButtonElement>("button")!;
+    pointer(button, "pointerdown", 100, 200);
+    touch(button, "touchstart", 100, 200);
+    expect(touch(button, "touchmove", 100, 206).defaultPrevented).toBe(false);
+    touch(button, "touchend", 100, 206);
+    pointer(button, "pointerup", 100, 206);
+    click(button);
+    await waitFor(() => expect(shell.dataset.clicks).toBe("1"));
+    await atSection(0);
+    expect(main.scrollTop).toBe(0);
+  },
+};
+
+export const FramedSurfaceSwipe: Story = {
+  render: () => <NavigationFixture frameFirst />,
+  play: async ({ canvasElement }) => {
+    const { shell, atSection } = elements(canvasElement);
+    const iframe = canvasElement.querySelector<HTMLIFrameElement>('iframe[title="Framed section controls"]')!;
+    const frameButton = async () => {
+      await waitFor(() => expect(iframe.contentDocument?.querySelector("button")).toBeTruthy());
+      return iframe.contentDocument!.querySelector<HTMLButtonElement>("button")!;
+    };
+    const button = await frameButton();
+    // The frame owns its touchmove, so it must forward the original cancelable event.
+    expect(swipe(button, -120)).toBe(true);
+    await atSection(1);
+    expect(shell.dataset.clicks).toBe("0");
+    expect(shell.dataset.page).toBe("a");
+
+    click(button);
+    await frame();
+    expect(shell.dataset.clicks).toBe("0");
+    canvasElement.querySelector<HTMLButtonElement>('[aria-label="Previous section"]')!.click();
+    await atSection(0);
+
+    // The frame's own slider keeps its drag and does not page.
+    const slider = iframe.contentDocument!.querySelector("input[type=range]")!;
+    expect(swipe(slider, -120)).toBe(false);
+    await atSection(0);
+    expect(shell.dataset.page).toBe("a");
+  },
+};
+
+export const SliderAndDialKeepOwnDrag: Story = {
+  play: async ({ canvasElement }) => {
+    const { shell, sections, atSection } = elements(canvasElement);
+    for (const target of sections[0].querySelectorAll("input[type=range], [role=slider], .dial-face")) {
+      expect(swipe(target, -120)).toBe(false);
+      await atSection(0);
+      expect(shell.dataset.page).toBe("a");
+    }
+  },
+};
+
+export const SmoothSectionAnimation: Story = {
+  play: async ({ canvasElement }) => {
+    const restore = stubReducedMotion(false);
+    try {
+      const { main, shell, atSection } = elements(canvasElement);
+      const changes: string[] = [];
+      const positions: number[] = [];
+      const observer = new MutationObserver((records) => changes.push(...records.map((record) => record.oldValue!)));
+      const onScroll = () => positions.push(main.scrollTop);
+      observer.observe(shell, { attributes: true, attributeFilter: ["data-section-index"], attributeOldValue: true });
+      main.addEventListener("scroll", onScroll);
+      try {
+        canvasElement.querySelector<HTMLButtonElement>('[aria-label="Next section"]')!.click();
+        await waitFor(() => expect(shell.dataset.sectionIndex).toBe("1"));
+        await atSection(1);
+        expect(positions.some((top) => top > 1 && top < main.scrollTop - 1)).toBe(true);
+        expect(changes).toEqual(["0"]);
+      } finally {
+        main.removeEventListener("scroll", onScroll);
+        observer.disconnect();
+      }
+    } finally {
+      restore();
+    }
+  },
+};
+
+export const ReducedMotionSectionJump: Story = {
+  play: async ({ canvasElement }) => {
+    const restore = stubReducedMotion(true);
+    try {
+      const { main, shell, sections, atSection } = elements(canvasElement);
+      canvasElement.querySelector<HTMLButtonElement>('[aria-label="Next section"]')!.click();
+      await waitFor(() => expect(shell.dataset.sectionIndex).toBe("1"));
+      // No animation: the target geometry holds on the very next read.
+      const top = main.getBoundingClientRect().top + parseFloat(getComputedStyle(main).paddingTop);
+      expect(Math.abs(sections[1].getBoundingClientRect().top - top)).toBeLessThanOrEqual(1);
+      await atSection(1);
+    } finally {
+      restore();
+    }
   },
 };
 

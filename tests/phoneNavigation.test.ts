@@ -3,6 +3,7 @@ import {
   classifyPhoneSwipe,
   classifyPhoneVerticalSwipe,
   isPhoneControlTarget,
+  isPhoneSectionSwipeExcluded,
   phonePageTarget,
   phoneSectionEdges,
   phoneSectionTarget,
@@ -90,6 +91,38 @@ describe("phone gesture start targets", () => {
 
   it("allows a swipe that starts on page content", () => {
     expect(isPhoneControlTarget(content as unknown as EventTarget)).toBe(false);
+  });
+});
+
+describe("phone section gesture ownership", () => {
+  const swipeTarget = (...markers: string[]) => ({
+    closest: (selector: string) => (markers.some((marker) => selector.includes(marker)) ? {} : null),
+  });
+
+  it("lets ordinary buttons, toggles and tile surfaces page a section", () => {
+    for (const target of [swipeTarget("[role='button']"), swipeTarget("[role='switch']"), swipeTarget(".control-tile")]) {
+      expect(isPhoneSectionSwipeExcluded(target as unknown as EventTarget)).toBe(false);
+    }
+  });
+
+  it("keeps sliders, dials, text entry and scrollable menus on their own gesture", () => {
+    for (const marker of [
+      "input:not([type='button'])", "textarea", "select", "[role='slider']",
+      "[role='menu']", ".dial-face", "[data-phone-swipe-exclude]",
+    ]) {
+      expect(isPhoneSectionSwipeExcluded(swipeTarget(marker) as unknown as EventTarget)).toBe(true);
+    }
+  });
+
+  it("does not treat horizontal control protection as vertical exclusion", () => {
+    const button = swipeTarget("[role='button']");
+    expect(isPhoneControlTarget(button as unknown as EventTarget)).toBe(true);
+    expect(isPhoneSectionSwipeExcluded(button as unknown as EventTarget)).toBe(false);
+  });
+
+  it("stays excluded when the target is missing", () => {
+    expect(isPhoneSectionSwipeExcluded(null)).toBe(true);
+    expect(isPhoneSectionSwipeExcluded({} as EventTarget)).toBe(true);
   });
 });
 

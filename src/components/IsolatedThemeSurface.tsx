@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { IsolatedThemeSurfaceProvider } from "../lib/themeSurfaceContext";
-import { forwardThemeSurfaceKey } from "../lib/themeSurfaceEvents";
+import { forwardThemeSurfaceKey, forwardThemeSurfaceTouchMove } from "../lib/themeSurfaceEvents";
 
 // Oversized surfaces scroll inside the frame instead of growing the host layout without bound.
 const MAX_HEIGHT = 16_384;
@@ -49,10 +49,15 @@ export function IsolatedThemeSurface({ title, stylesheets, children, className, 
   }, [doc, stableSheets]);
 
   // Bubble phase: React controls inside the portal claim keys first; the host sees only the rest.
+  // A framed touch never reaches the host document, so its move is forwarded non-passively.
   useEffect(() => {
     if (!doc) return;
     doc.addEventListener("keydown", forwardThemeSurfaceKey);
-    return () => doc.removeEventListener("keydown", forwardThemeSurfaceKey);
+    doc.addEventListener("touchmove", forwardThemeSurfaceTouchMove, { passive: false });
+    return () => {
+      doc.removeEventListener("keydown", forwardThemeSurfaceKey);
+      doc.removeEventListener("touchmove", forwardThemeSurfaceTouchMove);
+    };
   }, [doc]);
 
   // Follow intrinsic content, but stop repeated two-size viewport feedback and cap growth.

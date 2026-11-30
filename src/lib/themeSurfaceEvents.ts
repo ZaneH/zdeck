@@ -1,11 +1,29 @@
 export type ThemeSurfaceKeyHandler = (event: KeyboardEvent) => void;
+export type ThemeSurfaceTouchMoveHandler = (event: TouchEvent) => void;
 
 const handlers = new Set<ThemeSurfaceKeyHandler>();
+const touchMoveHandlers = new Set<ThemeSurfaceTouchMoveHandler>();
 
 /** Parent-side shortcut handlers for keys pressed inside an isolated surface. */
 export function registerThemeSurfaceKeyHandler(handler: ThemeSurfaceKeyHandler): () => void {
   handlers.add(handler);
   return () => { handlers.delete(handler); };
+}
+
+/** Parent-side gesture handler for a touch that started inside an isolated surface. */
+export function registerThemeSurfaceTouchMoveHandler(handler: ThemeSurfaceTouchMoveHandler): () => void {
+  touchMoveHandlers.add(handler);
+  return () => { touchMoveHandlers.delete(handler); };
+}
+
+/**
+ * Forward a frame touchmove before the browser claims it for native scrolling. The frame's
+ * listener is non-passive, so the shared handler can `preventDefault` the original event in
+ * the frame's realm; a non-cancelable move is left alone.
+ */
+export function forwardThemeSurfaceTouchMove(event: TouchEvent) {
+  if (!event.cancelable) return;
+  for (const handler of [...touchMoveHandlers]) handler(event);
 }
 
 /**
