@@ -65,6 +65,8 @@ describe("native v3 snapshot boundary", () => {
     expect(parseDeckSnapshot(terminal)).toEqual(terminal);
     const macintosh = { ...snapshot, deck: { ...createDefaultDeck(), theme: "macintosh" as const } };
     expect(parseDeckSnapshot(macintosh)).toEqual(macintosh);
+    const subway = { ...snapshot, deck: { ...createDefaultDeck(), theme: "subway" as const } };
+    expect(parseDeckSnapshot(subway)).toEqual(subway);
     expect(() => parseDeckSnapshot({ ...snapshot, deck: { ...snapshot.deck, theme: "midnight" } })).toThrow();
     for (const bad of [null, { ...snapshot, revision: -1 }, { ...snapshot, exists: "true" },
       { ...snapshot, deck: { ...snapshot.deck, version: 1 } }, { ...snapshot, deck: { ...snapshot.deck, extra: true } }]) {

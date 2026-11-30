@@ -9,6 +9,7 @@ import { ACCENTS, PRESENTATIONS } from "../lib/types";
 import type { Control, Theme } from "../lib/types";
 import type { PluginSnapshots } from "../lib/plugin";
 import { ControlTile } from "./ControlTile";
+import subwayStyles from "../styles.css?raw";
 
 /**
  * The standard sample deck every built-in appearance is judged against. Keep this content
@@ -64,11 +65,11 @@ const plugins: PluginSnapshots = {
   },
 };
 
-const THEMES: Theme[] = ["dark", "light", "glass", "terminal", "macintosh"];
-const THEME_LABEL: Record<Theme, string> = { dark: "Dark", light: "Light", glass: "Glass", terminal: "Wasteland Terminal", macintosh: "Classic Macintosh" };
+const THEMES: Theme[] = ["dark", "light", "glass", "terminal", "macintosh", "subway"];
+const THEME_LABEL: Record<Theme, string> = { dark: "Dark", light: "Light", glass: "Glass", terminal: "Wasteland Terminal", macintosh: "Classic Macintosh", subway: "Subway" };
 // Signatures the theme stylesheet promises; a preview that misses them is not that appearance.
-const TILE_RADIUS: Record<Theme, string> = { dark: "7px", light: "7px", glass: "30px", terminal: "2px", macintosh: "4px" };
-const BACKGROUND: Record<Theme, string> = { dark: "#18191b", light: "#f4f5f6", glass: "#15171b", terminal: "#0b0f08", macintosh: "#ffffff" };
+const TILE_RADIUS: Record<Theme, string> = { dark: "7px", light: "7px", glass: "30px", terminal: "2px", macintosh: "4px", subway: "0px" };
+const BACKGROUND: Record<Theme, string> = { dark: "#18191b", light: "#f4f5f6", glass: "#15171b", terminal: "#0b0f08", macintosh: "#ffffff", subway: "#ffffff" };
 
 type Viewport = "desktop" | "phone";
 
@@ -145,6 +146,85 @@ function expectInside(rect: DOMRect, bounds: DOMRect, edge = 1) {
   expect(rect.right).toBeLessThanOrEqual(bounds.right + edge);
   expect(rect.top).toBeGreaterThanOrEqual(bounds.top - edge);
   expect(rect.bottom).toBeLessThanOrEqual(bounds.bottom + edge);
+}
+
+function luminance(color: string): number {
+  // color(srgb …) serializes 0-1 channels; color-mix resolves to that form in Chromium.
+  const scale = color.startsWith("color(") ? 255 : 1;
+  const [r, g, b] = color.match(/[\d.]+/g)!.slice(0, 3).map(value => Number(value) * scale);
+  const channel = (value: number) => {
+    const scaled = value / 255;
+    return scaled <= 0.03928 ? scaled / 12.92 : ((scaled + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
+}
+function contrastRatio(a: string, b: string): number {
+  const [lighter, darker] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+// Resolve a token to the color the browser actually paints, not the custom-property text.
+function tokenColor(host: HTMLElement, value: string): string {
+  const probe = document.createElement("span");
+  probe.style.color = value;
+  host.appendChild(probe);
+  const color = getComputedStyle(probe).color;
+  probe.remove();
+  return color;
+}
+
+/**
+ * Subway must keep the saved accent on action tiles, yet every small mark (grip, dial arc,
+ * toggle, on-tile edge) must clear 3:1 on the flat fields it touches for all five accents.
+ */
+async function assertSubwayAccentContrast(canvasElement: HTMLElement) {
+  const fixture = canvasElement.querySelector<HTMLElement>('[data-testid="theme-preview"]')!;
+  const section = fixture.querySelector<HTMLElement>(".deck-section")!;
+  const background = getComputedStyle(section).backgroundColor;
+  const tiles = Array.from(section.querySelectorAll<HTMLElement>(".control-tile"));
+  const [button, , dialTile, switchTile] = tiles;
+  const buttonLabel = button.querySelector<HTMLElement>(".tile-label")!;
+  // The tile transitions background-color; measure the resolved paint, not a tween.
+  button.style.transition = "none";
+  // Live :hover is unreliable in the browser runner; resolve the real hover rule's paint instead.
+  const hoverRule = Array.from(document.styleSheets).flatMap(sheet => {
+    try { return Array.from(sheet.cssRules); } catch { return []; }
+  }).find((rule): rule is CSSStyleRule => rule instanceof CSSStyleRule
+    && rule.selectorText.includes('[data-appearance="subway"]')
+    && rule.selectorText.includes('[data-presentation="button"]')
+    && rule.selectorText.includes(":hover"))?.style;
+  expect(hoverRule?.backgroundColor).toContain("var(--accent)");
+  for (const { name, value } of ACCENTS) {
+    fixture.style.setProperty("--accent", value);
+    await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+    const label = `${name} (${value})`;
+    const saved = tokenColor(section, value);
+    const control = tokenColor(section, "var(--control-accent)");
+    // The saved accent still fills the action tile; the small marks use its darkened derivation.
+    expect(getComputedStyle(button).backgroundColor, label).toBe(saved);
+    expect(contrastRatio(getComputedStyle(buttonLabel).color, saved), `${label} action tile ink`).toBeGreaterThanOrEqual(4.5);
+    const hoverProbe = document.createElement("span");
+    hoverProbe.style.backgroundColor = hoverRule!.backgroundColor;
+    section.appendChild(hoverProbe);
+    const hovered = getComputedStyle(hoverProbe).backgroundColor;
+    hoverProbe.remove();
+    expect(contrastRatio(getComputedStyle(buttonLabel).color, hovered), `${label} action tile hover ink`).toBeGreaterThanOrEqual(4.5);
+    expect(luminance(hovered), `${label} hover darkens`).toBeLessThan(luminance(saved));
+    // Square grip on the flat gray track, and the flat dial ring on its pale face and hub.
+    expect(contrastRatio(control, tokenColor(section, "var(--surface-3)")), `${label} grip vs track`).toBeGreaterThanOrEqual(3);
+    expect(contrastRatio(control, tokenColor(section, "var(--surface-2)")), `${label} dial arc vs face`).toBeGreaterThanOrEqual(3);
+    expect(contrastRatio(control, tokenColor(section, "var(--surface)")), `${label} dial arc vs hub`).toBeGreaterThanOrEqual(3);
+    expect(getComputedStyle(dialTile.querySelector(".dial-scale-value")!).stroke, label).toBe(control);
+    // On switch: the accent track carries a near-white knob, and the tile edge is the same mark.
+    const track = tokenColor(section, "var(--control-accent)");
+    const knob = tokenColor(section, "var(--surface)");
+    expect(contrastRatio(knob, track), `${label} toggle knob vs track`).toBeGreaterThanOrEqual(3);
+    expect(contrastRatio(track, background), `${label} toggle track vs section`).toBeGreaterThanOrEqual(3);
+    expect(getComputedStyle(switchTile).outlineColor, label).toBe(control);
+    expect(contrastRatio(getComputedStyle(switchTile).outlineColor, background), `${label} tile edge vs section`).toBeGreaterThanOrEqual(3);
+    expect(contrastRatio(control, getComputedStyle(switchTile).backgroundColor), `${label} tile mark vs tile`).toBeGreaterThanOrEqual(3);
+  }
+  button.style.transition = "";
+  fixture.style.removeProperty("--accent");
 }
 
 // Glass capsules and modules keep their labels, bodies and 44px targets inside the tile.
@@ -254,6 +334,64 @@ async function assertPreview(canvasElement: HTMLElement, theme: Theme, viewport:
   } else if (theme === "terminal") {
     expect(getComputedStyle(tiles[0]).borderTopLeftRadius).toBe("2px");
     expect(getComputedStyle(section).fontFamily).toContain("monospace");
+  } else if (theme === "subway") {
+    const tile = tiles[0];
+    const tileStyle = getComputedStyle(tile);
+    // Metro is flat: square fields, no gradient, shadow, blur or bundled font.
+    expect(tileStyle.borderTopLeftRadius).toBe("0px");
+    expect(getComputedStyle(section).fontFamily).toContain("Segoe UI");
+    expect(getComputedStyle(section.querySelector(".section-heading")!).textTransform).toBe("uppercase");
+    expect(getComputedStyle(tiles[5].querySelector(".tile-reading output")!).fontWeight).toBe("200");
+    expect(tileStyle.backgroundImage).toBe("none");
+    expect(tileStyle.boxShadow).toBe("none");
+    expect(tileStyle.getPropertyValue("backdrop-filter") || tileStyle.getPropertyValue("-webkit-backdrop-filter")).toBe("none");
+    expect(getComputedStyle(tiles[1]).backgroundImage).toBe("none");
+    expect(getComputedStyle(tiles[1]).boxShadow).toBe("none");
+    expect(getComputedStyle(tiles[3]).backgroundImage).toBe("none");
+    // The saved accent fills the action tile and the dialog/indicator, not a private palette.
+    const probe = document.createElement("span");
+    probe.style.color = "var(--accent)";
+    section.appendChild(probe);
+    const accent = getComputedStyle(probe).color;
+    probe.remove();
+    expect(tileStyle.backgroundColor).toBe(accent);
+    // Flat ring dial with a darkened accent arc, ink needle and a readable value.
+    const controlAccent = tokenColor(section, "var(--control-accent)");
+    expect(controlAccent).not.toBe(accent);
+    const dial = tiles[2].querySelector<HTMLElement>(".dial-face")!;
+    expect(getComputedStyle(dial).borderRadius).toBe("50%");
+    expect(getComputedStyle(dial).backgroundImage).toBe("none");
+    expect(getComputedStyle(dial, "::before").borderRadius).toBe("50%");
+    expect(getComputedStyle(dial, "::before").boxShadow).toBe("none");
+    expect(getComputedStyle(tiles[2].querySelector(".dial-scale-value")!).stroke).toBe(controlAccent);
+    expect(getComputedStyle(tiles[2].querySelector(".dial-indicator")!, "::before").borderRadius).toBe("0px");
+    expect(tiles[2].querySelector(".volume-readout")!.textContent).toContain("62");
+    // Square slider grips are declared for WebKit and Gecko, not only one engine.
+    const slider = tiles[1].querySelector<HTMLInputElement>('input[type="range"]')!;
+    expect(getComputedStyle(slider).writingMode).not.toBe("vertical-lr");
+    expect(getComputedStyle(section).getPropertyValue("--slider-thumb-radius").trim()).toBe("0px");
+    for (const pseudo of ["::-webkit-slider-thumb", "::-moz-range-thumb"]) {
+      const grip = subwayStyles.split("\n").find(line => line.includes(`[data-appearance="subway"] .tile-volume input${pseudo}`));
+      expect(grip, pseudo).toContain("border-radius: 0");
+    }
+    expect(getComputedStyle(tiles[3].querySelector(".toggle-track")!).borderRadius).toBe("0px");
+    expect(getComputedStyle(tiles[3]).outlineColor).toBe(controlAccent);
+    const dialControl = tiles[2].querySelector<HTMLElement>('[role="slider"]')!;
+    const before = Number(dialControl.getAttribute("aria-valuenow"));
+    dialControl.focus();
+    await userEvent.keyboard("{ArrowRight}");
+    expect(Number(dialControl.getAttribute("aria-valuenow"))).toBe(before + 1);
+    await userEvent.keyboard("{ArrowLeft}");
+    dialControl.blur();
+    if (viewport === "phone") {
+      fixture.style.width = "320px";
+      expect(fixture.querySelector(".phone-shell")!.getBoundingClientRect().width).toBeLessThanOrEqual(320);
+      for (const part of sections) {
+        const bounds = part.getBoundingClientRect();
+        for (const partTile of part.querySelectorAll<HTMLElement>(".control-tile")) expectInside(partTile.getBoundingClientRect(), bounds);
+      }
+      fixture.style.width = "";
+    }
   } else if (theme === "macintosh") {
     expect(getComputedStyle(tiles[0]).borderTopLeftRadius).toBe("4px");
     expect(getComputedStyle(section).fontFamily).toContain("ChicagoFLF");
@@ -322,3 +460,9 @@ export const TerminalDesktop: Story = { args: { theme: "terminal", viewport: "de
 export const TerminalPhone: Story = { args: { theme: "terminal", viewport: "phone" }, play: play("terminal", "phone") };
 export const MacintoshDesktop: Story = { args: { theme: "macintosh", viewport: "desktop" }, play: play("macintosh", "desktop") };
 export const MacintoshPhone: Story = { args: { theme: "macintosh", viewport: "phone" }, play: play("macintosh", "phone") };
+export const SubwayDesktop: Story = { args: { theme: "subway", viewport: "desktop" }, play: play("subway", "desktop") };
+export const SubwayPhone: Story = { args: { theme: "subway", viewport: "phone" }, play: play("subway", "phone") };
+export const SubwayAccentContrast: Story = {
+  args: { theme: "subway", viewport: "desktop" },
+  play: async ({ canvasElement }) => assertSubwayAccentContrast(canvasElement),
+};

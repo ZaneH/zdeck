@@ -1,6 +1,6 @@
 # Theme development
 
-Status: five built-in appearances — Dark, Light, Glass, Wasteland Terminal and Classic Macintosh —
+Status: six built-in appearances — Dark, Light, Glass, Wasteland Terminal, Classic Macintosh and Subway —
 plus bounded external theme packages through local desktop import and native registry review links
 (unreleased). See [external theme packages](theme-packages.md) for authoring and installation.
 The registry's downloadable-package entries offer install-review links and file downloads; publishing
@@ -69,6 +69,27 @@ invert their own face. Focus and instruments use black ink without overwriting t
 themes restores the user's color. Error and warning colors remain distinct. No new input handling or motion
 is introduced. Forced colors uses system surfaces, boundaries and dial/focus colors.
 
+## Subway direction
+
+Subway (`subway`) borrows the flat, square geometry and light typography of the Windows 8/Metro design
+language without bundling a font or copying a component library. The canvas is white, action tiles are
+opaque accent fields with ink labels, other tiles are flat gray, and section headings are tracked uppercase
+with an accent square. There are no gradients, shadows, blur, textures or animated entrances. Segoe UI is
+requested with the system sans stack as fallback; no font assets are added. Action tiles keep the saved accent
+unchanged because ink text already clears 4.5:1 on it; small control marks (range grip, dial value arc,
+toggle-on track, tile edge and heading square) use a darkened derivation of that same saved color so they
+clear 3:1 on the white section, gray tile and flat track. The saved color is preserved, not replaced. Focus
+keeps its own mix. Ranges keep a flat gray track, not an accent fill or gradient, with square grips on both
+engines and an ink edge around each grip; dials are flat rings with an ink needle and a visible value.
+Toggles use a square track/knob and pressed buttons keep a flat accent edge instead of dimming neighbours. Disabled,
+unknown and reading-failed controls keep the host's existing signal. Forced colors replaces accent fills with
+Canvas/Highlight and removes the remaining ornament; reduced motion already removes the hover transition.
+
+Design references: [Metro (design language)](https://en.wikipedia.org/wiki/Metro_(design_language)),
+[Metro UI](https://metroui.org.ua/) and the archived [Metro UI CSS v2](http://web.archive.org/web/2014id_/http://metroui.org.ua/css/metro.css).
+The modern Metro UI library has moved to rounded shapes, so its current components were not copied. All CSS
+in zDeck is original.
+
 ## The standard fixture is the developer workspace
 
 `src/components/ThemePreview.stories.tsx` (`Themes/Theme preview`) renders one fixed sample deck for every
@@ -86,10 +107,15 @@ appearance, as `Desktop` and `Phone` stories per built-in id:
 
 Each story's interaction test asserts that all six presentations render, that desktop has two sections while phone
 has one, that the appearance tokens resolve at the fixture boundary (the page outside keeps its own appearance),
-that appearance-specific presentation applies (Glass material, Terminal geometry and mono face) and that no tile
-overflows the viewport or its section. Glass additionally measures the icon, label, switch track/state, dial, reading
-and the 44px target inside each tile at desktop, 390px and a resized 320px shell, so the curved capsule inset and
-label/body spacing are checked on the content, not only on the tile box.
+that appearance-specific presentation applies (Glass material, Terminal geometry and mono face, Subway flat
+square fields and dial/slider paint) and that no tile overflows the viewport or its section. Glass additionally
+measures the icon, label, switch track/state, dial, reading and the 44px target inside each tile at desktop, 390px
+and a resized 320px shell, so the curved capsule inset and label/body spacing are checked on the content, not only
+on the tile box. Subway checks square action fields, absence of gradient/shadow/blur, the Segoe stack, uppercase
+headings, the light value type, the flat dial ring/needle, both engines' square slider grip declarations, and tile
+bounds at a resized 320px phone. A dedicated accent story repeats the real computed contrast for all five saved
+accents: action-tile ink at rest and hover (4.5:1), and the darkened grip, dial arc, toggle knob/track and
+tile edge against the exact field each one touches (3:1). The action tile itself keeps the raw saved accent.
 
 ```bash
 npm run storybook                                    # browse Themes/Theme preview
@@ -111,7 +137,7 @@ npm run theme:previews -- --url http://127.0.0.1:6006 --out /tmp/zdeck-theme-pre
 ```
 
 - `--url` is required and must be a local Storybook (`localhost`, `127.0.0.1` or `::1`); other hosts are refused.
-  `--out` is required; `--themes` takes built-in ids and defaults to all five.
+  `--out` is required; `--themes` takes built-in ids and defaults to all six.
 - Playwright launches your installed Chromium-based browser through `CHROME_BIN`. On macOS the Brave path
   (`/Applications/Brave Browser.app/Contents/MacOS/Brave Browser`) is the default; elsewhere `CHROME_BIN` is required.
 - Fixed viewports: desktop 1200×800, phone 390×844, device scale factor 1. The run asks for reduced motion, `en-US`
@@ -135,6 +161,6 @@ Tauri webview.
 - These stories and screenshots cover the browser at two sizes. They are not accessibility, performance or native
   parity evidence; check keyboard and screen-reader behaviour, forced colors, reduced motion, long labels, large
   decks and the desktop/phone shells separately.
-- The five built-in ids remain the closed base-theme enum. External packages use separate exact-version references and the bounded [package format](theme-packages.md), imported locally in the desktop app. The registry’s source-preview records still do not provide package downloads; only separately validated downloadable-package entries do. Do not present an exported PNG as an installable theme or infer package support from it.
+- The six built-in ids remain the closed base-theme enum. External packages use separate exact-version references and the bounded [package format](theme-packages.md), imported locally in the desktop app. The registry’s source-preview records still do not provide package downloads; only separately validated downloadable-package entries do. Do not present an exported PNG as an installable theme or infer package support from it.
 - A future appearance format still needs a validated, bounded data parser and the platform evidence described in
   [theme store](theme-store.md); a picture of a theme is not that evidence.

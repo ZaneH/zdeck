@@ -732,13 +732,13 @@ try {
   check('dark app appearance survives reload', await editor.waitFor("document.documentElement.dataset.theme === 'dark' && !!document.querySelector('.appearance-fields')"));
   check("settings theme and accent reuse the shared text dropdowns", await editor.eval("(() => { const triggers = [...document.querySelectorAll('.appearance-fields .dropdown-trigger')]; return triggers.length === 3 && triggers.every((trigger) => trigger.querySelectorAll('svg').length === 1 && !trigger.querySelector('.lucide-moon, .lucide-sun, .accent-swatch')); })()"));
   await editor.eval(click('.appearance-fields .dropdown:has(button[aria-label^=Deck\\ theme\\:]) .dropdown-trigger'));
-  check("theme dropdown offers all five themes", await editor.waitFor("document.querySelectorAll('.appearance-fields .dropdown-menu [role=menuitemradio]').length === 5"));
+  check("theme dropdown offers all six themes", await editor.waitFor("document.querySelectorAll('.appearance-fields .dropdown-menu [role=menuitemradio]').length === 6"));
   await editor.eval(clickText('.appearance-fields .dropdown:has(button[aria-label^=Deck\\ theme\\:]) .dropdown-menu [role=menuitemradio]', 'Light'));
   check("deck theme switches to light without changing app chrome", await editor.waitFor("document.documentElement.dataset.theme === 'dark'"));
   await pressKey(editor, 'ArrowDown', 'ArrowDown', 40);
   check("text dropdown opens from the keyboard and focuses its menu", await editor.waitFor("document.activeElement?.getAttribute('role') === 'menuitemradio'"));
   await pressKey(editor, 'End', 'End', 35);
-  check("text dropdown keyboard navigation reaches the last choice", await editor.eval("document.activeElement?.getAttribute('aria-label') === 'Classic Macintosh'"));
+  check("text dropdown keyboard navigation reaches the last choice", await editor.eval("document.activeElement?.getAttribute('aria-label') === 'Subway'"));
   await pressKey(editor, 'Escape', 'Escape', 27);
   check("text dropdown Escape closes its menu and returns focus", await editor.waitFor("!document.querySelector('.appearance-fields .dropdown-menu') && document.activeElement?.getAttribute('aria-label')?.startsWith('Deck theme:')"));
   await editor.eval(click('.appearance-fields .dropdown:has(button[aria-label^=Deck\\ theme\\:]) .dropdown-trigger'));

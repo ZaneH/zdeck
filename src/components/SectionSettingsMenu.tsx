@@ -14,6 +14,7 @@ const THEMES: { value: "" | Theme; label: string }[] = [
   { value: "glass", label: "Glass" },
   { value: "terminal", label: "Wasteland Terminal" },
   { value: "macintosh", label: "Classic Macintosh" },
+  { value: "subway", label: "Subway" },
 ];
 
 const themeLabel = (theme: Theme) => THEMES.find((option) => option.value === theme)?.label ?? theme;

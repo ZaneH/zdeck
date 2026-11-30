@@ -48,10 +48,10 @@ const plugins: PluginSnapshots = {
   },
 };
 
-const THEMES: Theme[] = ["dark", "light", "glass", "terminal", "macintosh"];
-const TILE_RADIUS: Record<Theme, string> = { dark: "7px", light: "7px", glass: "30px", terminal: "2px", macintosh: "4px" };
+const THEMES: Theme[] = ["dark", "light", "glass", "terminal", "macintosh", "subway"];
+const TILE_RADIUS: Record<Theme, string> = { dark: "7px", light: "7px", glass: "30px", terminal: "2px", macintosh: "4px", subway: "0px" };
 const FONT_FAMILY: Record<Theme, string> = {
-  dark: "Geist", light: "Geist", glass: "system-ui", terminal: "monospace", macintosh: "ChicagoFLF",
+  dark: "Geist", light: "Geist", glass: "system-ui", terminal: "monospace", macintosh: "ChicagoFLF", subway: "Segoe UI",
 };
 
 // Static hostile fixture strings. Trial input only; never parsed into HTML.

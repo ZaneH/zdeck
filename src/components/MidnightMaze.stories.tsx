@@ -172,7 +172,7 @@ async function assertFixture(fixture: HTMLElement, viewport: Viewport) {
   expect(tiles).toHaveLength(ALL_CONTROLS.length);
 
   // The prototype is scoped: the page outside keeps the production appearance and theme list.
-  expect(THEMES).toEqual(["dark", "light", "glass", "terminal", "macintosh"]);
+  expect(THEMES).toEqual(["dark", "light", "glass", "terminal", "macintosh", "subway"]);
   expect((THEMES as readonly string[]).includes("midnight")).toBe(false);
   expect(getComputedStyle(fixture).getPropertyValue("--bg").trim()).toBe("#05060c");
   expect(getComputedStyle(document.documentElement).getPropertyValue("--bg").trim()).not.toBe("#05060c");

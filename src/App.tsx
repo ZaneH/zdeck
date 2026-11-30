@@ -185,6 +185,7 @@ const BUILTIN_THEME_OPTIONS = [
   { value: "builtin:glass", label: "Glass" },
   { value: "builtin:terminal", label: "Wasteland Terminal" },
   { value: "builtin:macintosh", label: "Classic Macintosh" },
+  { value: "builtin:subway", label: "Subway" },
 ];
 
 export default function App() {

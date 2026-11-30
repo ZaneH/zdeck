@@ -35,7 +35,7 @@ without a separate, explicit UI decision.
 
 | Field | Required value |
 | --- | --- |
-| `base` | one existing built-in appearance: `dark`, `light`, `glass`, `terminal`, `macintosh` |
+| `base` | one existing built-in appearance: `dark`, `light`, `glass`, `terminal`, `macintosh`, `subway` |
 | `motif` | `none` or `maze` |
 | `colors` | exactly the 15 keys below, each matching `^#[0-9a-f]{6}$` |
 | `tileRadius` | integer `0`–`32` |

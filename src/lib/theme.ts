@@ -19,7 +19,7 @@ export function applyTheme(theme: Theme, accent: Accent): void {
   for (const property of CUSTOM_THEME_VARIABLES) root.style.removeProperty?.(property);
   delete root.dataset.customTheme;
   delete root.dataset.customMotif;
-  const themeColor = theme === "dark" ? "#18191b" : theme === "glass" ? "#15171b" : theme === "terminal" ? "#0b0f08" : theme === "macintosh" ? "#ffffff" : "#f4f5f6";
+  const themeColor = theme === "dark" ? "#18191b" : theme === "glass" ? "#15171b" : theme === "terminal" ? "#0b0f08" : theme === "macintosh" || theme === "subway" ? "#ffffff" : "#f4f5f6";
   document
     .querySelector('meta[name="theme-color"]')
     ?.setAttribute("content", themeColor);

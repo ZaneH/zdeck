@@ -111,6 +111,14 @@ const classic = validateThemePresentation({
   rules: [{ match: {}, defaultColumns: 1, defaultRows: 1, minColumns: 1, minRows: 1, maxColumns: 4, maxRows: 24, shape: "tile" }],
 })!;
 
+const subway = validateThemePresentation({
+  sliderAxis: "horizontal",
+  rules: [
+    { match: { presentation: "dial" }, defaultColumns: 2, defaultRows: 1, minColumns: 1, minRows: 1, maxColumns: 4, maxRows: 24, shape: "tile" },
+    { match: {}, defaultColumns: 1, defaultRows: 1, minColumns: 1, minRows: 1, maxColumns: 4, maxRows: 24, shape: "tile" },
+  ],
+})!;
+
 const glass = validateThemePresentation({
   sliderAxis: "vertical",
   rules: [
@@ -132,4 +140,5 @@ export const presentationProfiles: Readonly<Record<Theme, ThemePresentation>> = 
   glass,
   terminal: classic,
   macintosh: classic,
+  subway,
 };

@@ -96,8 +96,8 @@ describe("theme package format foundation", () => {
     expect(invalid((value) => { value.name = "maze\uFEFF"; })).toBeNull();
   });
 
-  it("allows only the five built-in bases, safe motifs and lowercase six-digit hex colors", () => {
-    for (const base of ["dark", "light", "glass", "terminal", "macintosh"]) {
+  it("allows only the six built-in bases, safe motifs and lowercase six-digit hex colors", () => {
+    for (const base of ["dark", "light", "glass", "terminal", "macintosh", "subway"]) {
       expect(invalid((value) => { value.appearance.base = base; })).not.toBeNull();
     }
     for (const motif of ["none", "maze"]) {

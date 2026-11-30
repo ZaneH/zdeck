@@ -309,6 +309,8 @@ describe("page sections", () => {
     expect(isDeck(overrides)).toBe(true);
     overrides.pages[0].sections[1].theme = "macintosh";
     expect(isDeck(overrides)).toBe(true);
+    overrides.pages[0].sections[1].theme = "subway";
+    expect(isDeck(overrides)).toBe(true);
     overrides.pages[0].sections[1].theme = "midnight" as never;
     expect(isDeck(overrides)).toBe(false);
     overrides.pages[0].sections[1].theme = "light";
@@ -321,6 +323,7 @@ describe("page sections", () => {
     expect(isDeck({ ...deck, theme: "glass" })).toBe(true);
     expect(isDeck({ ...deck, theme: "terminal" })).toBe(true);
     expect(isDeck({ ...deck, theme: "macintosh" })).toBe(true);
+    expect(isDeck({ ...deck, theme: "subway" })).toBe(true);
     expect(isDeck({ ...deck, theme: "midnight" as never })).toBe(false);
   });
 

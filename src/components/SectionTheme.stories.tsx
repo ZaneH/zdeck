@@ -265,6 +265,46 @@ function assertMacintoshBoundary(canvasElement: HTMLElement) {
   }
 }
 
+function assertSubwayBoundary(canvasElement: HTMLElement) {
+  for (const section of canvasElement.querySelectorAll<HTMLElement>(".deck-section, .phone-section")) {
+    const style = getComputedStyle(section);
+    expect(style.fontFamily).toContain("Segoe UI");
+    expect(style.getPropertyValue("--bg").trim()).toBe("#ffffff");
+    expect(style.borderRadius).toBe("0px");
+    expect(style.boxShadow).toBe("none");
+    const heading = section.querySelector<HTMLElement>(".section-heading")!;
+    expect(getComputedStyle(heading).textTransform).toBe("uppercase");
+    // Muted labels and ink text clear 4.5:1 on the white section and flat tile field.
+    expect(contrast(style.color, channels(style.backgroundColor))).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(getComputedStyle(heading).color, channels(style.backgroundColor))).toBeGreaterThanOrEqual(4.5);
+    const tile = section.querySelector<HTMLElement>(".control-tile")!;
+    const tileStyle = getComputedStyle(tile);
+    expect(tileStyle.borderRadius).toBe("0px");
+    expect(tileStyle.backgroundImage).toBe("none");
+    expect(tileStyle.boxShadow).toBe("none");
+    expect(contrast(getComputedStyle(tile.querySelector(".tile-label")!).color, channels(tileStyle.backgroundColor))).toBeGreaterThanOrEqual(4.5);
+    const slider = section.querySelector<HTMLInputElement>('input[type="range"]')!;
+    expect(getComputedStyle(slider).writingMode).not.toBe("vertical-lr");
+    const button = section.querySelector<HTMLElement>('.toggle-button[aria-pressed="true"]')!;
+    expect(contrast(getComputedStyle(button).color, channels(getComputedStyle(button.closest(".control-tile")!).backgroundColor))).toBeGreaterThanOrEqual(4.5);
+  }
+}
+
+export const SubwaySectionInDarkDeck: Story = {
+  args: { deckTheme: "dark", sectionTheme: "subway", accent: ACCENTS[3].value },
+  play: async ({ canvasElement }) => assertSubwayBoundary(canvasElement),
+};
+export const DarkSectionInSubwayDeck: Story = {
+  args: { deckTheme: "subway", sectionTheme: "dark", accent: undefined },
+  play: async ({ canvasElement }) => {
+    for (const section of canvasElement.querySelectorAll<HTMLElement>(".deck-section, .phone-section")) {
+      expect(getComputedStyle(section).fontFamily).toContain("Geist");
+      expect(getComputedStyle(section).getPropertyValue("--bg").trim()).toBe("#18191b");
+      expect(getComputedStyle(section.querySelector(".control-tile")!).borderRadius).toBe("7px");
+    }
+  },
+};
+
 export const MacintoshSectionInDarkDeck: Story = {
   args: { deckTheme: "dark", sectionTheme: "macintosh", accent: ACCENTS[3].value },
   play: async ({ canvasElement }) => assertMacintoshBoundary(canvasElement),

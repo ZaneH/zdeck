@@ -253,6 +253,56 @@
   --tile-backdrop-filter: none;
   color-scheme: light;
 }
+/* Subway: Windows 8/Metro-inspired flat tiles, square edges and light Segoe type.
+   No gradients, shadows, blur or font assets. Action tiles keep the saved accent; small
+   control paint (grip, dial arc, toggle, outline) darkens it to clear 3:1 on pale fields. */
+[data-theme="subway"], [data-appearance="subway"] {
+  --bg: #ffffff;
+  --bg-soft: #f2f2f2;
+  --surface: #ffffff;
+  --surface-2: #f0f0f0;
+  --surface-3: #d9d9d9;
+  --border: #d9d9d9;
+  --border-strong: #767676;
+  --text: #1a1a1a;
+  --text-muted: #4d4d4d;
+  --text-faint: #5f5f5f;
+  --danger: #b31b1b;
+  --danger-soft: #fbeaea;
+  --warning: #6b4b00;
+  --focus: color-mix(in srgb, var(--accent) 60%, #1a1a1a);
+  --key-bottom: #cfcfcf;
+  --key-light: transparent;
+  /* Small square marks need 3:1 against the white section, flat tiles and gray track;
+     the saved accent alone is too pale for cyan, mint and amber there. */
+  --control-accent: color-mix(in srgb, var(--accent) 50%, #1a1a1a);
+  --control-accent-weight: 50%;
+  --app-bg-image: none;
+  --section-bg: #ffffff;
+  --section-border: #d9d9d9;
+  --section-radius: 0px;
+  --phone-section-radius: 0px;
+  --section-shadow: none;
+  --tile-border: transparent;
+  --tile-surface: #f0f0f0;
+  --tile-shadow: none;
+  --tile-press-shadow: none;
+  --tile-press-lift: 0px;
+  --tile-radius: 0px;
+  --icon-radius: 0px;
+  --slider-thumb-radius: 0px;
+  --card-bg: transparent;
+  --card-border: var(--border);
+  --card-padding: 16px;
+  --card-radius: 0px;
+  --phone-inherited-bg: transparent;
+  --phone-inherited-padding: 0;
+  --phone-inherited-border: none;
+  --phone-inherited-radius: 0px;
+  --material-filter: none;
+  --tile-backdrop-filter: none;
+  color-scheme: light;
+}
 *, *::before, *::after { box-sizing: border-box; }
 html, body, #root { min-height: 100%; overscroll-behavior: none; }
 body { margin: 0; background-color: var(--bg); background-image: var(--app-bg-image); color: var(--text); -webkit-font-smoothing: antialiased; }
@@ -1399,6 +1449,119 @@ details[open] > .disclosure::before { transform: rotate(45deg); }
   :is(.deck-section, .phone-section)[data-appearance="macintosh"] .dial-scale-value { stroke: Highlight; }
   :is(.deck-section, .phone-section)[data-appearance="macintosh"] .dial-scale-track { stroke: CanvasText; }
   :is(.deck-section, .phone-section)[data-appearance="macintosh"] .dial-indicator::before { background: CanvasText; }
+}
+/* Subway presentation: host controls, input handling and state semantics are unchanged. */
+:root[data-theme="subway"], [data-appearance="subway"] { font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, system-ui, sans-serif; }
+:root[data-theme="subway"] :is(.topbar, .inspector-dock, .settings-view),
+:is(.phone-shell, .remote-app)[data-appearance="subway"] :is(.phone-header, .phone-page-heading, .phone-status, .phone-notice) { background: var(--bg); }
+:root[data-theme="subway"] .topbar { border-bottom: 1px solid var(--border); }
+:root[data-theme="subway"] :is(.button, .dropdown-trigger, .dropdown-menu, .section-settings-menu) { border-radius: 0; box-shadow: none; }
+:is(.deck-section, .phone-section)[data-appearance="subway"] { padding: 14px; border: 1px solid var(--section-border); background: var(--section-bg); box-shadow: none; }
+:is(.deck-section, .phone-section)[data-appearance="subway"] .section-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 14px;
+  padding: 0 0 8px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .18em;
+  text-transform: uppercase;
+}
+:is(.deck-section, .phone-section)[data-appearance="subway"] .section-heading::before { content: ""; flex: none; width: 10px; height: 10px; background: var(--control-accent); }
+.deck-section[data-appearance="subway"] .deck-section-head { padding-bottom: 6px; border-bottom: 1px solid var(--border); }
+.deck-section[data-appearance="subway"] :is(.section-name-input, .section-actions, .section-drag) { background: var(--surface); }
+:is(.deck-section, .phone-section)[data-appearance="subway"] .control-tile {
+  border-color: transparent;
+  background-color: var(--tile-surface);
+  box-shadow: none;
+  transition: background-color .12s, border-color .12s;
+}
+:is(.deck-section, .phone-section)[data-appearance="subway"] .control-tile[data-variant="phone"] { animation: none; }
+:is(.deck-section, .phone-section)[data-appearance="subway"] .control-tile:not(.is-disabled):hover { border-color: var(--text); background-color: #e9e9e9; }
+:is(.deck-section, .phone-section)[data-appearance="subway"] .tile-primary { border-radius: 0; }
+:is(.deck-section, .phone-section)[data-appearance="subway"] .tile-icon :is(svg) { stroke-width: 1.5; }
+/* Action tiles carry the saved accent unaltered, with ink text rather than a second palette color. */
+:is(.deck-section, .phone-section)[data-appearance="subway"] .control-tile[data-presentation="button"] { background-color: var(--accent); }
+:is(.deck-section, .phone-section)[data-appearance="subway"] .control-tile[data-presentation="button"]:not(.is-disabled):hover { background-color: color-mix(in srgb, var(--accent) 88%, #000); }
+:is(.deck-section, .phone-section)[data-appearance="subway"] .control-tile[data-presentation="button"] .tile-primary { position: relative; align-items: flex-start; justify-content: flex-end; padding: 14px; text-align: left; }
+:is(.deck-section, .phone-section)[data-appearance="subway"] .control-tile[data-presentation="button"] .tile-icon { position: absolute; top: 14px; left: 14px; color: var(--text); }
+:is(.deck-section, .phone-section)[data-appearance="subway"] .control-tile[data-presentation="button"] .tile-label { color: var(--text); font-size: 14px; font-weight: 400; line-height: 1.25; letter-spacing: -.01em; }
+:is(.deck-section, .phone-section)[data-appearance="subway"] .control-tile[data-presentation="button"] .tile-primary:focus-visible { outline-color: var(--text); }
+:is(.deck-section, .phone-section)[data-appearance="subway"] .control-tile:not([data-presentation="button"]) .tile-label { font-size: 12px; font-weight: 400; letter-spacing: .01em; color: var(--text-muted); }
+:is(.deck-section, .phone-section)[data-appearance="subway"] :is(.volume-readout, .tile-reading output) { font-weight: 200; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+:is(.deck-section, .phone-section)[data-appearance="subway"] .volume-readout { font-size: 21px; }
+:is(.deck-section, .phone-section)[data-appearance="subway"] .tile-reading output { font-size: 34px; line-height: 1.05; }
+:is(.deck-section, .phone-section)[data-appearance="subway"] .tile-reading output.reading-unknown { font-size: 13px; font-weight: 400; letter-spacing: 0; }
+:is(.deck-section, .phone-section)[data-appearance="subway"] :is(.tile-reading .value-unit, .volume-readout .value-unit) { font-size: 14px; font-weight: 400; color: var(--text-muted); }
+:is(.deck-section, .phone-section)[data-appearance="subway"] .reading-time { font-size: 10px; letter-spacing: .02em; color: var(--text-faint); }
+:is(.deck-section, .phone-section)[data-appearance="subway"] .control-tile[data-presentation="dial"] { justify-content: center; gap: 6px; }
+:is(.deck-section, .phone-section)[data-appearance="subway"] .control-tile[data-presentation="dial"] .tile-volume { justify-content: center; gap: 20px; }
+:is(.deck-section, .phone-section)[data-appearance="subway"] .tile-dial { flex: none; padding: 0 12px; }
+/* Flat ring dial: an outer value arc, an inner hub and an ink needle. No easing or ornament. */
+:is(.deck-section, .phone-section)[data-appearance="subway"] .dial-face { width: 52px; height: 52px; background: var(--surface-2); border-radius: 50%; }
+:is(.deck-section, .phone-section)[data-appearance="subway"] .dial-face::before { inset: 11px; border: 1px solid var(--border); border-radius: 50%; background: var(--surface); box-shadow: none; }
+:is(.deck-section, .phone-section)[data-appearance="subway"] .dial-scale { stroke-width: 2; stroke-linecap: butt; }
+:is(.deck-section, .phone-section)[data-appearance="subway"] .dial-scale-track { stroke: var(--surface-3); }
+:is(.deck-section, .phone-section)[data-appearance="subway"] .dial-scale-value { stroke: var(--control-accent); }
+:is(.deck-section, .phone-section)[data-appearance="subway"] .dial-indicator::before { width: 2px; height: 9px; border-radius: 0; background: var(--text); box-shadow: none; }
+/* Square grips on both engines and every axis; the track stays flat gray, the accent marks
+   only the grip, and an ink edge separates it from the track. Never a gradient. */
+:is(.deck-section, .phone-section)[data-appearance="subway"] .tile-volume input::-webkit-slider-runnable-track { height: 4px; border: 0; border-radius: 0; background: var(--surface-3); box-shadow: none; }
+:is(.deck-section, .phone-section)[data-appearance="subway"] .tile-volume input::-moz-range-track { height: 4px; border: 0; border-radius: 0; background: var(--surface-3); box-shadow: none; }
+:is(.deck-section, .phone-section)[data-appearance="subway"] .tile-volume input::-webkit-slider-thumb { width: 16px; height: 16px; margin-top: -6px; border: 2px solid var(--text); border-radius: 0; background: var(--control-accent); box-shadow: none; }
+:is(.deck-section, .phone-section)[data-appearance="subway"] .tile-volume input::-moz-range-thumb { width: 12px; height: 12px; border: 2px solid var(--text); border-radius: 0; background: var(--control-accent); box-shadow: none; }
+:is(.deck-section, .phone-section)[data-appearance="subway"] .tile-toggle { border-radius: 0; border-color: transparent; background: transparent; color: var(--text-muted); font-weight: 400; transition: color .12s; }
+:is(.deck-section, .phone-section)[data-appearance="subway"] .toggle-button::before { width: 10px; height: 10px; border: 2px solid currentColor; border-radius: 0; background: transparent; box-shadow: none; }
+:is(.deck-section, .phone-section)[data-appearance="subway"] .toggle-button[aria-pressed="true"] { color: var(--text); }
+:is(.deck-section, .phone-section)[data-appearance="subway"] .toggle-button[aria-pressed="true"]::before { background: var(--control-accent); border-color: var(--control-accent); box-shadow: none; }
+:is(.deck-section, .phone-section)[data-appearance="subway"] .toggle-switch .toggle-track { width: 44px; height: 24px; padding: 4px; border: 1px solid var(--border-strong); border-radius: 0; background: var(--surface); box-shadow: none; }
+:is(.deck-section, .phone-section)[data-appearance="subway"] .toggle-switch .toggle-track span { width: 14px; height: 14px; border-radius: 0; background: var(--text-muted); box-shadow: none; }
+:is(.deck-section, .phone-section)[data-appearance="subway"] .toggle-switch[aria-checked="true"] { color: var(--text); }
+:is(.deck-section, .phone-section)[data-appearance="subway"] .toggle-switch[aria-checked="true"] .toggle-track { background: var(--control-accent); border-color: var(--control-accent); }
+:is(.deck-section, .phone-section)[data-appearance="subway"] .toggle-switch[aria-checked="true"] .toggle-track span { transform: translateX(20px); background: var(--surface); }
+:is(.deck-section, .phone-section)[data-appearance="subway"] .toggle-switch:not([aria-checked]) .toggle-track { border-style: dashed; background: transparent; }
+:is(.deck-section, .phone-section)[data-appearance="subway"] .toggle-switch:not([aria-checked]) .toggle-track span { transform: translateX(9px); opacity: .4; }
+/* On tiles stay flat: accent edge, no fill wash and no dimmed neighbours. */
+:is(.deck-section, .phone-section)[data-appearance="subway"] .control-tile:has(.toggle-button[aria-pressed="true"], .toggle-switch[aria-checked="true"]) {
+  background-color: var(--tile-surface);
+  background-image: none;
+  border-color: var(--control-accent);
+  outline: 2px solid var(--control-accent);
+  outline-offset: -2px;
+}
+.phone-shell[data-appearance="subway"] .phone-page-heading h1,
+.remote-app[data-appearance="subway"] .phone-page-heading h1 { font-size: 30px; font-weight: 300; letter-spacing: -.02em; }
+.phone-shell[data-appearance="subway"] :is(.phone-status, .phone-notice),
+.remote-app[data-appearance="subway"] :is(.phone-status, .phone-notice) { color: var(--text-muted); }
+@media (forced-colors: active) {
+  [data-theme="subway"], [data-appearance="subway"] {
+    --bg: Canvas; --bg-soft: Canvas; --surface: Canvas; --surface-2: Canvas; --surface-3: CanvasText;
+    --app-bg-image: none; --section-bg: Canvas; --section-border: CanvasText; --section-shadow: none;
+    --tile-surface: Canvas; --tile-border: CanvasText; --tile-shadow: none; --tile-press-shadow: none;
+    --card-bg: Canvas; --card-border: CanvasText; --text: CanvasText; --text-muted: CanvasText; --text-faint: CanvasText;
+    --border: CanvasText; --border-strong: CanvasText; --focus: Highlight; --control-accent: Highlight;
+    --material-filter: none; --tile-backdrop-filter: none;
+  }
+  :is(.deck-section, .phone-section)[data-appearance="subway"] .control-tile,
+  :is(.deck-section, .phone-section)[data-appearance="subway"] .control-tile[data-presentation="button"] { background-color: Canvas; border-color: CanvasText; box-shadow: none; outline-color: Highlight; }
+  :is(.deck-section, .phone-section)[data-appearance="subway"] .control-tile[data-presentation="button"] :is(.tile-icon, .tile-label) { color: CanvasText; }
+  :is(.deck-section, .phone-section)[data-appearance="subway"] .dial-face { background: Canvas; box-shadow: none; }
+  :is(.deck-section, .phone-section)[data-appearance="subway"] .dial-face::before { border-color: CanvasText; background: Canvas; box-shadow: none; }
+  :is(.deck-section, .phone-section)[data-appearance="subway"] .dial-scale-track { stroke: CanvasText; }
+  :is(.deck-section, .phone-section)[data-appearance="subway"] .dial-scale-value { stroke: Highlight; }
+  :is(.deck-section, .phone-section)[data-appearance="subway"] .dial-indicator::before { background: CanvasText; box-shadow: none; }
+  :is(.deck-section, .phone-section)[data-appearance="subway"] .tile-volume input::-webkit-slider-runnable-track { background: Canvas; border: 1px solid CanvasText; box-shadow: none; }
+  :is(.deck-section, .phone-section)[data-appearance="subway"] .tile-volume input::-moz-range-track { background: Canvas; border: 1px solid CanvasText; box-shadow: none; }
+  :is(.deck-section, .phone-section)[data-appearance="subway"] .tile-volume input::-webkit-slider-thumb { background: Highlight; border-color: Canvas; box-shadow: none; }
+  :is(.deck-section, .phone-section)[data-appearance="subway"] .tile-volume input::-moz-range-thumb { background: Highlight; border-color: Canvas; box-shadow: none; }
+  :is(.deck-section, .phone-section)[data-appearance="subway"] .toggle-switch .toggle-track { background: Canvas; border-color: CanvasText; box-shadow: none; }
+  :is(.deck-section, .phone-section)[data-appearance="subway"] .toggle-switch .toggle-track span { background: CanvasText; box-shadow: none; }
+  :is(.deck-section, .phone-section)[data-appearance="subway"] .toggle-switch[aria-checked="true"] .toggle-track { background: Highlight; border-color: Highlight; }
+  :is(.deck-section, .phone-section)[data-appearance="subway"] .toggle-switch[aria-checked="true"] .toggle-track span { background: HighlightText; }
+  :is(.deck-section, .phone-section)[data-appearance="subway"] .toggle-button[aria-pressed="true"]::before { background: Highlight; border-color: Highlight; box-shadow: none; }
 }
 .reorder-note { margin: 20px 0 10px; color: var(--text-faint); font-size: 11px; line-height: 1.5; }
 .control-tile.is-reorderable, .control-tile.is-reorderable * { cursor: grab; touch-action: none; user-select: none; }

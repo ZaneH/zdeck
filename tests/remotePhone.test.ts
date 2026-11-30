@@ -338,6 +338,8 @@ describe("protocol validation", () => {
     expect(parseSnapshot(snapshotBody(3, terminal))).toEqual({ revision: 3, deck: terminal });
     const macintosh = { ...sampleDeck, theme: "macintosh" as const };
     expect(parseSnapshot(snapshotBody(3, macintosh))).toEqual({ revision: 3, deck: macintosh });
+    const subway = { ...sampleDeck, theme: "subway" as const };
+    expect(parseSnapshot(snapshotBody(3, subway))).toEqual({ revision: 3, deck: subway });
     expect(parseSnapshot(snapshotBody(3, { ...sampleDeck, theme: "midnight" as never }))).toBeNull();
   });
 

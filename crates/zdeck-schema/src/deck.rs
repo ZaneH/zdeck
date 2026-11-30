@@ -27,6 +27,7 @@ pub enum Theme {
     Glass,
     Terminal,
     Macintosh,
+    Subway,
 }
 
 fn presentation_valid(action: &str, p: &str) -> bool {
@@ -765,7 +766,7 @@ mod tests {
     #[test]
     fn opt_in_themes_round_trip_globally_and_per_section_and_unknown_is_rejected() {
         use serde_json::json;
-        for theme in ["glass", "terminal", "macintosh"] {
+        for theme in ["glass", "terminal", "macintosh", "subway"] {
             let mut value = serde_json::to_value(default_deck()).unwrap();
             value["theme"] = json!(theme);
             value["pages"][0]["sections"][0]["theme"] = json!(theme);

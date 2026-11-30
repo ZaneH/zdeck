@@ -41,7 +41,7 @@ describe("theme presentation validation", () => {
       expect(valid!.rules).not.toBe(presentationProfiles[theme].rules);
     }
     expect(presentationProfiles.glass.sliderAxis).toBe("vertical");
-    for (const theme of ["dark", "light", "terminal", "macintosh"] as const) {
+    for (const theme of ["dark", "light", "terminal", "macintosh", "subway"] as const) {
       expect(presentationProfiles[theme].sliderAxis).toBe("horizontal");
     }
   });

@@ -8,7 +8,7 @@ expand that format's capabilities. See [theme packages](theme-packages.md) for w
 
 Built-in appearances must eventually be shipped through the same package validator, presentation
 contract and renderer as third-party appearances. No first-party-only styling path, private motif
-API or privileged layout preset should be required to reproduce a built-in. The five existing
+API or privileged layout preset should be required to reproduce a built-in. The six existing
 built-in identifiers remain migration/fallback aliases, not permission to bypass the public format.
 
 Parity means type, local fonts and raster assets, gradients/textures, borders/shadows/materials,
@@ -45,7 +45,7 @@ built-ins too. Screenshots cannot prove accessibility or native support.
   `Themes/App chrome boundary` covers explicit dark/light chrome, isolated Terminal/custom
   sections, and hostile colors.
 - `src/lib/themePresentation.ts` now validates ordered presentation profiles: slider axis, action/
-  presentation matches, bounded default/min/max spans and shape hooks. All five built-in profiles
+  presentation matches, bounded default/min/max spans and shape hooks. All six built-in profiles
   use that validator and the same resolver; `ControlTile` accepts only the validated profile type.
   Geometry and input semantics no longer branch on a theme name. Glass vertical paint now keys
   on the resolved `data-slider-axis`, so a supplied horizontal profile does not retain vertical
@@ -347,7 +347,7 @@ npm run theme:boundary-check -- --storybook-url http://127.0.0.1:6006/
 
 `ThemeSurfaceExperiment.stories.tsx` renders the actual `ControlTile` and `Dropdown` components
 through host-owned React portals in script-disabled frames. The additional Playwright checks use
-real keyboard/pointer input: five built-ins and local fonts, button callbacks, range keys, Glass
+real keyboard/pointer input: six built-ins and local fonts, button callbacks, range keys, Glass
 vertical dragging, dropdown Arrow/Home/End navigation, Enter/Space selection, Escape from a menu
 row, outside-click and tile pointer reordering. They also verify hostile CSS cannot style or paint over the parent sample, and that
 blocked resource requests never reach network interception. These checks pass against both dev
@@ -364,13 +364,13 @@ full CSS security or rendering-performance verification; no imported stylesheet 
 
 ## Implementation gates
 
-1. Separate trusted chrome from themed surfaces without changing the five existing appearances.
+1. Separate trusted chrome from themed surfaces without changing the six existing appearances.
    Test settings/install/setup styling and mixed-section isolation.
 2. Implement the parser/policy and archive/resource validation with hostile fixtures before any
    external stylesheet reaches a renderer. Choose documented budgets using real built-in assets.
 3. Implement the shared surface renderer and public presentation data. Audit shadow retargeting,
    `document.activeElement`, document-level listeners, pointer capture, section drag/drop and menus.
-4. Migrate **all five built-ins** into packages using that exact path, preserving IDs, decks,
+4. Migrate **all six built-ins** into packages using that exact path, preserving IDs, decks,
    geometry, fonts, licenses, fallback behavior and the standard sample fixture. Remove the old
    privileged appearance rules and name-based interaction branches after fidelity tests pass.
 5. Add expressive external import/preview/install/removal and authenticated offline phone assets,

@@ -3,7 +3,7 @@ import type { CustomThemeReference } from "./themePackage";
 
 export const DECK_VERSION = 4 as const;
 
-export const THEMES = ["dark", "light", "glass", "terminal", "macintosh"] as const;
+export const THEMES = ["dark", "light", "glass", "terminal", "macintosh", "subway"] as const;
 export type Theme = (typeof THEMES)[number];
 
 export const ACCENTS = [
