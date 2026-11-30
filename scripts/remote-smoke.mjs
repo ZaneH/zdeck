@@ -309,7 +309,7 @@ const rectOf = (selector) =>
 
 async function waitForActivity(page, expression, timeout = 12000) {
   const previous = await page.eval("document.querySelector('.phone-page-tab[aria-current=page]').textContent");
-  await page.eval(clickText('.phone-page-tab', 'Activity'));
+  await page.eval(clickText('.phone-page-tab', 'Settings'));
   const found = await page.waitFor(expression, timeout);
   await page.eval(clickText('.phone-page-tab', previous));
   await page.waitFor("!!document.querySelector('.phone-grid')");
@@ -625,13 +625,13 @@ async function main() {
   check(
     "routine confirmed outcome stays off the control page, not a visible toast",
     await phone.eval(
-      "!document.querySelector('.remote-activity, .remote-status')",
+      "!document.querySelector('.remote-activity-list, .remote-status')",
     ),
   );
-  await phone.eval(clickText('.phone-page-tab', 'Activity'));
+  await phone.eval(clickText('.phone-page-tab', 'Settings'));
   check(
-    "the final Activity page shows the routine outcome message without controls",
-    await phone.waitFor("document.querySelector('.phone-page-heading h1')?.textContent === 'Activity' && !document.querySelector('.phone-grid') && (document.querySelector('.remote-activity-message')?.textContent.length ?? 0) > 0"),
+    "the final Settings page shows the routine outcome message without controls",
+    await phone.waitFor("document.querySelector('.phone-page-heading h1')?.textContent === 'Settings' && !document.querySelector('.phone-grid') && (document.querySelector('.remote-activity-message')?.textContent.length ?? 0) > 0"),
   );
   writeFileSync("/tmp/deck-remote-activity.png", Buffer.from(
     (await phone.send("Page.captureScreenshot", { format: "png" })).data, "base64"));
@@ -773,7 +773,7 @@ async function main() {
     sawUnknown &&
       droppedKind === "unknown" &&
       (await phone.eval("document.querySelector('.remote-warning')?.textContent.includes('Check the desktop before trying again')")) &&
-      (await phone.eval("!document.querySelector('.remote-activity')")),
+      (await phone.eval("!document.querySelector('.remote-activity-list')")),
     `sawUnknown=${sawUnknown} kind=${droppedKind}`,
   );
   check(
@@ -1105,7 +1105,7 @@ async function main() {
   await themed.eval(
     "document.querySelector('iframe[title$=\"themed controls\"]').contentDocument.querySelector('[data-action=\"media-play-pause\"] .tile-primary').click()",
   );
-  await themed.eval(clickText('.phone-page-tab', 'Activity'));
+  await themed.eval(clickText('.phone-page-tab', 'Settings'));
   check(
     "themed frame runs one real action and shows the typed outcome",
     await themed.waitFor("!!document.querySelector('.remote-activity-list li[data-state=\"confirmed\"]')", 12000),

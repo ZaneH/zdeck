@@ -102,13 +102,13 @@ These Settings screenshots use an owned fake native-IPC adapter in an isolated b
 
 Preview now has an explicit 44px **Close preview** X at the top right: outside the device frame on desktop, in the header at narrow sizes. Only one is visible at each breakpoint. Authenticated phones never gain an editor route/close button. Neither surface shows a redundant control count.
 
-Routine action outcomes live on a dedicated **Activity** page after the deck pages, with the last ten completed results, newest first, saved control labels and no persistence. Swipe left from the final deck page to reach diagnostics at the top of their own scrollable page, rather than below the controls. Connection status stays visible; pending marks the key. Unknown outcomes deliberately retain a visible check-the-desktop warning outside Activity, even after another action succeeds, until a new session/terminal cleanup. This avoids disguising an uncertain side effect as a failure that is safe to repeat.
+Routine action outcomes live in an **Activity** section on a dedicated **Settings** page after the deck pages, with the last ten completed results, newest first, saved control labels and no persistence. Swipe left from the final deck page to reach Settings and its bounded Activity section at the top of their own scrollable page, rather than below the controls. Connection status stays visible; pending marks the key. Unknown outcomes deliberately retain a visible check-the-desktop warning outside the Activity section, even after another action succeeds, until a new session/terminal cleanup. This avoids disguising an uncertain side effect as a failure that is safe to repeat.
 
-![Activity diagnostics (earlier disclosure layout)](design/remote-activity.png)
+![Settings Activity section (earlier disclosure layout)](design/remote-activity.png)
 
-![Unknown warning remains visible outside Activity (earlier disclosure layout)](design/remote-unknown.png)
+![Unknown warning remains visible outside the Activity section (earlier disclosure layout)](design/remote-unknown.png)
 
-Both screenshots use the real service with fake action adapters. Settings navigation/grouping, Spotify-specific player targeting, and QR artwork are separate future work.
+Both screenshots use the real service with fake action adapters. Spotify-specific player targeting and QR artwork remain separate future work.
 
 ## Home Assistant refinement
 

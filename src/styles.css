@@ -804,6 +804,9 @@ details[open] > .disclosure::before { transform: rotate(45deg); }
 .phone-section { flex: 0 0 auto; min-height: 100%; }
 .phone-page-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .phone-page-heading h1 { min-width: 0; overflow-wrap: anywhere; font-size: 18px; font-weight: 550; letter-spacing: -.3px; }
+.remote-app .settings-heading { position: relative; display: flex; align-items: center; gap: 8px; }
+.remote-app .settings-heading .setting-help { position: static; }
+.remote-app .settings-heading .setting-tooltip { top: 100%; left: 0; right: auto; width: min(280px, calc(100vw - 32px)); }
 .phone-grid { --grid-columns: 2; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 116px; gap: 8px; }
 .phone-grid .tile-label { font-size: 14px; }
 
@@ -919,7 +922,6 @@ details[open] > .disclosure::before { transform: rotate(45deg); }
 .remote-error { color: var(--danger); font-size: 12px; line-height: 1.5; }
 .remote-warning { color: var(--warning); font-size: 12px; line-height: 1.5; }
 .remote-status { min-height: 1.6em; color: var(--text-muted); font-size: 12px; line-height: 1.6; }
-.remote-activity { border: 1px solid var(--border); border-radius: 6px; background: var(--bg-soft); }
 .remote-activity-list { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 12px; }
 .remote-activity-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; font-size: 11px; line-height: 1.5; }
 .remote-activity-label { color: var(--text); font-weight: 550; overflow-wrap: anywhere; }

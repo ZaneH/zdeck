@@ -6,7 +6,7 @@ import type { RuntimeThemeRow } from "../src/lib/runtimeThemes";
 
 const fixture = vi.hoisted(() => ({
   remote: {} as Record<string, unknown>,
-  showActivity: false,
+  showSettings: false,
   updateCheck: null as null | { status: string; message?: string },
   navigation: {} as { pageId: string; pageIds: string[]; sectionIds: string[]; onPageChange: (id: string) => void },
   catalog: {
@@ -26,7 +26,7 @@ const fixture = vi.hoisted(() => ({
 vi.mock("react", async (original) => {
   const react = await original<typeof import("react")>();
   return { ...react, useState: (initial: unknown) => {
-    if (initial === false) return [fixture.showActivity, (value: boolean) => { fixture.showActivity = value; }];
+    if (initial === false) return [fixture.showSettings, (value: boolean) => { fixture.showSettings = value; }];
     if (initial === undefined && fixture.updateCheck) return [fixture.updateCheck, () => {}];
     return react.useState(initial);
   } };
@@ -71,7 +71,7 @@ const buttonFor = (html: string, text: string) => {
 
 describe("remote phone command gating", () => {
   beforeEach(() => {
-    fixture.showActivity = false;
+    fixture.showSettings = false;
     fixture.updateCheck = null;
     fixture.catalog = { rows: [], themes: [], error: null, retry: vi.fn(), pending: false };
     fixture.catalogInput = null;
@@ -79,33 +79,38 @@ describe("remote phone command gating", () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  it("puts activity on the final swipe page, not below the controls, and returns to the deck", () => {
+  it("puts Settings on the final swipe page, not below the controls, and returns to the deck", () => {
     fixture.remote = makeRemote({ activity: [{ id: "entry", label: "Test action", state: "confirmed", message: "Delivered" }] });
     const render = () => renderToStaticMarkup(createElement(RemotePhoneApp, { initialInvite: null }));
     const controls = render();
-    expect(controls).not.toContain('aria-label="Activity log"');
-    expect(controls).toContain("Activity</button>");
-    const activityId = fixture.navigation.pageIds.at(-1)!;
+    expect(controls).not.toContain('id="phone-activity-heading"');
+    expect(controls).not.toContain("Delivered");
+    expect(controls).toContain("Settings</button>");
+    const settingsId = fixture.navigation.pageIds.at(-1)!;
+    expect(settingsId).toBe("__zdeck_settings__");
     expect(fixture.navigation.pageIds.slice(0, -1)).toEqual(deck.pages.map((page) => page.id));
-    fixture.navigation.onPageChange(activityId);
-    const activity = render();
-    expect(activity).toContain("<h1>Activity</h1>");
-    expect(activity).toContain('aria-label="Activity log"');
-    expect(activity).toContain("Delivered");
-    expect(activity).not.toContain('class="control-tile');
+    fixture.navigation.onPageChange(settingsId);
+    const settings = render();
+    expect(settings).toContain("<h1>Settings</h1>");
+    expect(settings).toContain('aria-current="page">Settings</button>');
+    expect(settings).toContain(`aria-label="Settings, page ${deck.pages.length + 1} of ${deck.pages.length + 1}"`);
+    expect(settings).toContain('<section class="settings-card" aria-labelledby="phone-activity-heading">');
+    expect(settings).toContain('<h2 id="phone-activity-heading">Activity</h2>');
+    expect(settings).toContain("Delivered");
+    expect(settings).not.toContain('class="control-tile');
     expect(fixture.navigation.sectionIds).toEqual([]);
     expect(fixture.remote.setPage).not.toHaveBeenCalled();
     fixture.navigation.onPageChange(deck.pages[0].id);
     expect(fixture.remote.setPage).toHaveBeenCalledWith(deck.pages[0].id);
-    expect(render()).not.toContain('aria-label="Activity log"');
+    expect(render()).not.toContain('id="phone-activity-heading"');
   });
 
-  it("shows the logo by default and provides a saved display option on Activity", () => {
+  it("shows the logo by default and provides a saved display option on Settings", () => {
     fixture.remote = makeRemote();
     const render = () => renderToStaticMarkup(createElement(RemotePhoneApp, { initialInvite: null }));
     expect(render()).toContain('class="phone-brand"');
     expect(render()).toContain('aria-label="Page and section navigation"');
-    fixture.showActivity = true;
+    fixture.showSettings = true;
     expect(render()).toContain("Show zDeck logo");
     expect(render()).toMatch(/type="checkbox"[^>]*checked=""/);
     vi.stubGlobal("window", { location: { protocol: "https:" }, localStorage: { getItem: () => "false" } });
@@ -115,11 +120,12 @@ describe("remote phone command gating", () => {
     expect(hidden).toContain('class="phone-header remote-header" hidden=""');
   });
 
-  it("offers an empty activity page before the first command", () => {
+  it("offers an empty Activity section on Settings before the first command", () => {
     fixture.remote = makeRemote();
-    fixture.showActivity = true;
+    fixture.showSettings = true;
     const html = renderToStaticMarkup(createElement(RemotePhoneApp, { initialInvite: null }));
     expect(html).toContain("No activity yet.");
+    expect(html).toContain('<h2 id="phone-activity-heading">Activity</h2>');
     expect(html).not.toContain('class="control-tile');
   });
 
@@ -294,19 +300,21 @@ describe("remote phone command gating", () => {
     expect(html).not.toContain("Retry theme resources");
   });
 
-  it("offers a manual phone-interface check on Activity without desktop-updater wording", () => {
+  it("offers a manual phone-interface check on Settings without desktop-updater wording", () => {
     fixture.remote = makeRemote();
-    fixture.showActivity = true;
+    fixture.showSettings = true;
     const html = renderToStaticMarkup(createElement(RemotePhoneApp, { initialInvite: null }));
     expect(html).toContain("App updates");
     expect(html).toContain("Check for updates");
     expect(html).toContain("Updates the phone interface from this desktop. It does not update the desktop app.");
     expect(html).not.toContain("desktop updater");
+    expect(html).toMatch(/<h2 id="phone-updates-heading" class="settings-heading">App updates<span class="setting-help">/);
+    expect(html).toContain('role="tooltip"');
   });
 
-  it("keeps a ready update visible with an explicit Reload on Activity", () => {
+  it("keeps a ready update visible with an explicit Reload on Settings", () => {
     fixture.remote = makeRemote();
-    fixture.showActivity = true;
+    fixture.showSettings = true;
     fixture.updateCheck = { status: "ready" };
     const html = renderToStaticMarkup(createElement(RemotePhoneApp, { initialInvite: null }));
     expect(html).toContain("A new phone interface is ready.");
@@ -317,7 +325,7 @@ describe("remote phone command gating", () => {
 
   it("blocks Reload while a control action is still in flight", () => {
     fixture.remote = makeRemote({ busyControlId: "ctl_volume" });
-    fixture.showActivity = true;
+    fixture.showSettings = true;
     fixture.updateCheck = { status: "ready" };
     const html = renderToStaticMarkup(createElement(RemotePhoneApp, { initialInvite: null }));
     expect(html).toContain("Finish the control action before reloading.");
@@ -326,16 +334,16 @@ describe("remote phone command gating", () => {
 
   it("blocks Reload rather than discarding an unresolved action warning", () => {
     fixture.remote = makeRemote({ warning: "Unknown — check the desktop before retrying." });
-    fixture.showActivity = true;
+    fixture.showSettings = true;
     fixture.updateCheck = { status: "ready" };
     const html = renderToStaticMarkup(createElement(RemotePhoneApp, { initialInvite: null }));
     expect(html).toContain("An unresolved action result would be lost. Check the desktop first.");
     expect(buttonFor(html, "Reload")).toContain('disabled=""');
   });
 
-  it("keeps current and failed check results visible on Activity", () => {
+  it("keeps current and failed check results visible on Settings", () => {
     fixture.remote = makeRemote();
-    fixture.showActivity = true;
+    fixture.showSettings = true;
     fixture.updateCheck = { status: "current" };
     expect(renderToStaticMarkup(createElement(RemotePhoneApp, { initialInvite: null })))
       .toContain("Up to date with this desktop.");

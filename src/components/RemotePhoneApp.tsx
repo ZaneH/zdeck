@@ -32,7 +32,7 @@ import { UpdateBanner } from "./UpdateBanner";
 import { HelpTooltip } from "./HelpTooltip";
 
 const DEFAULT_NAME = "My phone";
-const ACTIVITY_PAGE_ID = "__zdeck_activity__";
+const SETTINGS_PAGE_ID = "__zdeck_settings__";
 
 function terminalMessage(phase: RemotePhase): string | null {
   switch (phase) {
@@ -199,13 +199,13 @@ export function RemotePhoneApp({ initialInvite }: { initialInvite: string | null
   const [name, setName] = useState(DEFAULT_NAME);
   const [manualLink, setManualLink] = useState("");
   const [targets, setTargets] = useState<Record<string, number>>({});
-  const [showActivity, setShowActivity] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
   const [updateCheck, setUpdateCheck] = useState<ServiceWorkerUpdateCheck | undefined>(undefined);
   const [updateActivity, setUpdateActivity] = useState<"idle" | "checking" | "applying">("idle");
   const [logoPreference, setLogoPreference] = useState(() => loadPhoneLogo(getStorage()));
   const selectPage = (id: string) => {
-    setShowActivity(id === ACTIVITY_PAGE_ID);
-    if (id !== ACTIVITY_PAGE_ID) remote.setPage(id);
+    setShowSettings(id === SETTINGS_PAGE_ID);
+    if (id !== SETTINGS_PAGE_ID) remote.setPage(id);
   };
   const scrollerRef = useRef<HTMLElement>(null);
   const deck = remote.deck;
@@ -235,9 +235,9 @@ export function RemotePhoneApp({ initialInvite }: { initialInvite: string | null
     if (theme && accent) applyTheme(theme, accent);
   }, [theme, accent, remote.externalThemes, deck?.customTheme?.digest]);
   const navigation = usePhoneNavigation({
-    pageId: showActivity ? ACTIVITY_PAGE_ID : page?.id ?? "",
-    pageIds: [...(deck?.pages.map((item) => item.id) ?? []), ACTIVITY_PAGE_ID],
-    sectionIds: showActivity ? [] : page?.sections.map((section) => section.id) ?? [],
+    pageId: showSettings ? SETTINGS_PAGE_ID : page?.id ?? "",
+    pageIds: [...(deck?.pages.map((item) => item.id) ?? []), SETTINGS_PAGE_ID],
+    sectionIds: showSettings ? [] : page?.sections.map((section) => section.id) ?? [],
     onPageChange: selectPage,
     scrollerRef,
   });
@@ -397,10 +397,10 @@ export function RemotePhoneApp({ initialInvite }: { initialInvite: string | null
 
       <main className="phone-main" id="main" ref={scrollerRef} {...navigation.pagerProps}>
         <div className="phone-page-heading">
-          <h1>{showActivity ? "Activity" : page.name}</h1>
+          <h1>{showSettings ? "Settings" : page.name}</h1>
         </div>
 
-        {!showActivity && page.sections.map((section) => {
+        {!showSettings && page.sections.map((section) => {
           const resolved = resolveSectionTheme(deck, section, externalThemes);
           const sectionTheme = sectionAppearance(deck, section).customTheme;
           const awaitingTheme = sectionTheme ? pendingThemeKeys.has(referenceKey(sectionTheme)) : false;
@@ -445,7 +445,7 @@ export function RemotePhoneApp({ initialInvite }: { initialInvite: string | null
           );
         })}
 
-        {!showActivity && pageControls(page).length === 0 ? (
+        {!showSettings && pageControls(page).length === 0 ? (
           <p className="empty-note">This page has no controls yet.</p>
         ) : null}
 
@@ -492,9 +492,9 @@ export function RemotePhoneApp({ initialInvite }: { initialInvite: string | null
         ) : null}
 
         {logoPreference.error ? <p className="remote-error" role="alert">{logoPreference.error}</p> : null}
-        {showActivity ? (
+        {showSettings ? (
           <section className="settings-card" aria-labelledby="phone-updates-heading">
-            <h2 id="phone-updates-heading">
+            <h2 id="phone-updates-heading" className="settings-heading">
               App updates
               <HelpTooltip label="About app updates">
                 Updates the phone interface from this desktop. It does not update the desktop app.
@@ -540,7 +540,7 @@ export function RemotePhoneApp({ initialInvite }: { initialInvite: string | null
           </section>
         ) : null}
 
-        {showActivity ? (
+        {showSettings ? (
           <section className="settings-card" aria-labelledby="phone-display-heading">
             <h2 id="phone-display-heading">Display</h2>
             <label className="desktop-close-choice">
@@ -554,33 +554,36 @@ export function RemotePhoneApp({ initialInvite }: { initialInvite: string | null
           </section>
         ) : null}
 
-        {showActivity && remote.activity.length > 0 ? (
-          <section className="remote-activity" aria-label="Activity log">
-            <ol className="remote-activity-list">
-              {remote.activity.map((entry) => (
-                <li key={entry.id} data-state={entry.state}>
-                  <span className="remote-activity-label">{entry.label}</span>
-                  <span className="remote-activity-state">{stateLabel(entry.state)}</span>
-                  <span className="remote-activity-message">{entry.message}</span>
-                </li>
-              ))}
-            </ol>
+        {showSettings ? (
+          <section className="settings-card" aria-labelledby="phone-activity-heading">
+            <h2 id="phone-activity-heading">Activity</h2>
+            {remote.activity.length > 0 ? (
+              <ol className="remote-activity-list">
+                {remote.activity.map((entry) => (
+                  <li key={entry.id} data-state={entry.state}>
+                    <span className="remote-activity-label">{entry.label}</span>
+                    <span className="remote-activity-state">{stateLabel(entry.state)}</span>
+                    <span className="remote-activity-message">{entry.message}</span>
+                  </li>
+                ))}
+              </ol>
+            ) : <p className="empty-note">No activity yet.</p>}
           </section>
-        ) : showActivity ? <p className="empty-note">No activity yet.</p> : null}
+        ) : null}
       </main>
 
       <PhoneNavigationIndicators
-        pages={[...deck.pages, { id: ACTIVITY_PAGE_ID, name: "Activity" }]}
-        pageId={showActivity ? ACTIVITY_PAGE_ID : page.id}
+        pages={[...deck.pages, { id: SETTINGS_PAGE_ID, name: "Settings" }]}
+        pageId={showSettings ? SETTINGS_PAGE_ID : page.id}
         onPageSelect={selectPage}
-        sections={showActivity ? [] : page.sections}
+        sections={showSettings ? [] : page.sections}
         sectionIndex={navigation.sectionIndex}
         onSectionSelect={navigation.goToSection}
         scrollerRef={scrollerRef}
       />
       <footer className="phone-footer">
         <PhoneSectionNav
-          count={showActivity ? 0 : page.sections.length}
+          count={showSettings ? 0 : page.sections.length}
           index={navigation.sectionIndex}
           onSelect={navigation.goToSection}
           announcement={navigation.announcement}
@@ -592,7 +595,7 @@ export function RemotePhoneApp({ initialInvite }: { initialInvite: string | null
               type="button"
               className="phone-page-tab"
               onClick={() => selectPage(item.id)}
-              aria-current={!showActivity && item.id === page.id ? "page" : undefined}
+              aria-current={!showSettings && item.id === page.id ? "page" : undefined}
             >
               {item.name}
             </button>
@@ -600,10 +603,10 @@ export function RemotePhoneApp({ initialInvite }: { initialInvite: string | null
           <button
             type="button"
             className="phone-page-tab"
-            onClick={() => selectPage(ACTIVITY_PAGE_ID)}
-            aria-current={showActivity ? "page" : undefined}
+            onClick={() => selectPage(SETTINGS_PAGE_ID)}
+            aria-current={showSettings ? "page" : undefined}
           >
-            Activity
+            Settings
           </button>
         </nav>
       </footer>
