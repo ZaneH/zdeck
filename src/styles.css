@@ -688,6 +688,11 @@ input[type="range"] { min-height: 44px; accent-color: var(--text-muted); cursor:
 .settings-help > p, .settings-help > ol, .remote-help > p, .remote-help > ol { max-width: 72ch; margin: 0; color: var(--text-muted); font-size: var(--settings-label-size); line-height: 1.7; }
 .settings-help > ol, .remote-help > ol { padding-left: 20px; }
 .settings-help li + li, .remote-help li + li { margin-top: var(--settings-gap-small); }
+.plugin-connection-content, .plugin-connection-content form { display: grid; gap: 16px; min-width: 0; }
+.plugin-connection-content { padding-top: 16px; }
+.plugin-connection-content p { margin: 0; }
+.plugin-connection-content .settings-actions { align-items: center; }
+.plugin-connection-content .setting-help { margin-left: auto; }
 .plugin-settings { container-type: inline-size; }
 .plugin-list { margin: 0; padding: 0; list-style: none; border: 1px solid var(--border); border-radius: 8px; background: color-mix(in srgb, var(--bg) 90%, black); }
 .plugin-list:empty { display: none; }
