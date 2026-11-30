@@ -3,7 +3,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor } from "storybook/test";
 import { PhoneNavigationIndicators, PhoneSectionNav, usePhoneNavigation } from "./phoneNavigation";
 
-function NavigationFixture({ tall = false, landscape = false, extraPage = false }: { tall?: boolean; landscape?: boolean; extraPage?: boolean }) {
+function NavigationFixture({ tall = false, tallFirst = false, landscape = false, extraPage = false }: { tall?: boolean; tallFirst?: boolean; landscape?: boolean; extraPage?: boolean }) {
   const scrollerRef = useRef<HTMLElement>(null);
   const [pageId, setPageId] = useState("a");
   const pages = [{ id: "a", name: "First" }, { id: "b", name: "Second" }, ...(extraPage ? [{ id: "c", name: "Third" }] : [])];
@@ -20,8 +20,9 @@ function NavigationFixture({ tall = false, landscape = false, extraPage = false 
       gap: navigation.sectionIndex === 1 ? 22 : 18,
       background: navigation.sectionIndex === 1 ? "#eee" : "#234",
     }}>
+      <div className="phone-page-heading"><h1>{pages.find((page) => page.id === pageId)?.name}</h1></div>
       {["one", "two", "three"].map((id, index) => <section key={id} data-phone-section={id}
-        style={{ height: tall && index === 1 ? 1000 : 320, flexShrink: 0 }}>
+        style={{ height: (tall && index === 1) || (tallFirst && index === 0) ? 1000 : 320, minHeight: "100%", flexShrink: 0 }}>
         <h2 className="section-heading">{id}</h2>
         <button type="button">Action {id}</button>
         <input type="range" aria-label={`Volume ${id}`} />
@@ -74,7 +75,8 @@ function elements(canvas: HTMLElement) {
     await waitFor(() => {
       expect(shell.dataset.sectionIndex).toBe(String(index));
       const top = main.getBoundingClientRect().top + parseFloat(getComputedStyle(main).paddingTop);
-      expect(Math.abs(sections[index].getBoundingClientRect().top - top)).toBeLessThanOrEqual(1);
+      if (index === 0) expect(main.scrollTop).toBe(0);
+      else expect(Math.abs(sections[index].getBoundingClientRect().top - top)).toBeLessThanOrEqual(1);
     });
     await frame();
     await frame();
@@ -114,6 +116,53 @@ export const SequentialSwipes: Story = {
     } finally {
       observer.disconnect();
     }
+  },
+};
+
+export const FirstSectionRestoresPageTitle: Story = {
+  play: async ({ canvasElement }) => {
+    const { main, sections, atSection } = elements(canvasElement);
+    const title = main.querySelector<HTMLElement>(".phone-page-heading")!;
+    const atTop = async () => {
+      await atSection(0);
+      expect(title.getBoundingClientRect().top).toBeGreaterThanOrEqual(main.getBoundingClientRect().top);
+      expect(sections[1].querySelector(".section-heading")!.getBoundingClientRect().top).toBeGreaterThanOrEqual(main.getBoundingClientRect().bottom);
+    };
+    await atTop();
+    for (let repeat = 0; repeat < 3; repeat += 1) {
+      for (const [dy, index] of [[-120, 1], [120, 0]]) {
+        touch(main, "touchstart", 100, 200);
+        touch(main, "touchmove", 100, 200 + dy);
+        touch(main, "touchend", 100, 200 + dy);
+        await atSection(index);
+      }
+      await atTop();
+    }
+  },
+};
+
+export const TallFirstSectionRestoresPageTitle: Story = {
+  args: { tallFirst: true },
+  play: async ({ canvasElement }) => {
+    const { main, atSection } = elements(canvasElement);
+    // A short scroll can hide the title while the section itself is still at its start.
+    touch(main, "touchstart", 100, 200);
+    touch(main, "touchmove", 100, 180);
+    touch(main, "touchend", 100, 180);
+    expect(main.scrollTop).toBe(20);
+    touch(main, "touchstart", 100, 200);
+    touch(main, "touchmove", 100, 320);
+    touch(main, "touchend", 100, 320);
+    await atSection(0);
+    // Scrolling back through a tall first section must also include the page heading.
+    touch(main, "touchstart", 100, 200);
+    touch(main, "touchmove", 100, -200);
+    touch(main, "touchend", 100, -200);
+    expect(main.scrollTop).toBe(400);
+    touch(main, "touchstart", 100, 200);
+    touch(main, "touchmove", 100, 1000);
+    touch(main, "touchend", 100, 1000);
+    await atSection(0);
   },
 };
 

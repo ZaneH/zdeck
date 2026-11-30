@@ -159,8 +159,9 @@ export function usePhoneNavigation({
       const target = scroller?.querySelectorAll<HTMLElement>("[data-phone-section]")[index];
       if (!scroller || !target) return;
       const padding = parseFloat(getComputedStyle(scroller).paddingTop);
+      // Returning to the first section also restores the page heading above it.
       scroller.scrollTo({
-        top: scroller.scrollTop + target.getBoundingClientRect().top - scroller.getBoundingClientRect().top - padding,
+        top: index === 0 ? 0 : scroller.scrollTop + target.getBoundingClientRect().top - scroller.getBoundingClientRect().top - padding,
         behavior: "instant",
       });
     },
@@ -233,7 +234,7 @@ export function usePhoneNavigation({
       const rect = section.getBoundingClientRect();
       const viewport = scroller.getBoundingClientRect();
       const style = getComputedStyle(scroller);
-      const min = scroller.scrollTop + rect.top - viewport.top - parseFloat(style.paddingTop);
+      const min = from.index === 0 ? 0 : scroller.scrollTop + rect.top - viewport.top - parseFloat(style.paddingTop);
       const max = Math.max(min, scroller.scrollTop + rect.bottom - viewport.bottom + parseFloat(style.paddingBottom));
       scroller.scrollTo({ top: Math.max(min, Math.min(max, from.scrollTop - dy)), behavior: "instant" });
     };
@@ -286,6 +287,7 @@ export function usePhoneNavigation({
     if (!direction) return;
     const target = phoneSectionTarget(from.index, from.count, direction, from.edges);
     if (target !== null) goToSection(target);
+    else if (from.index === 0 && direction === -1 && from.edges.atStart) goToSection(0);
   };
 
   const onTouchCancel = () => {
