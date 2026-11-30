@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type {
-  CSSProperties,
   PointerEvent as ReactPointerEvent,
   RefObject,
   TouchEvent as ReactTouchEvent,
@@ -109,8 +108,8 @@ export function usePhoneNavigation({
   onPageChangeRef.current = onPageChange;
   const sectionKey = sectionIds.join("|");
 
-  // A page change resets the section position; deck snapshots on the same page do not.
-  useEffect(() => {
+  // Reset before paint so a new page never shows or animates from the previous page's section.
+  useLayoutEffect(() => {
     start.current = null;
     touchStart.current = null;
     pendingSection.current = null;
@@ -353,12 +352,13 @@ export function PhoneNavigationIndicators({
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) delete event.currentTarget.dataset.pointerFocus;
       }}
       onKeyDownCapture={(event) => { delete event.currentTarget.dataset.pointerFocus; }}>
-      <nav className="phone-position-dots" aria-label="Page and section navigation"
-        style={{ "--phone-page-count": showPages ? pages.length : 1, "--phone-section-count": showSections ? sections.length : 1 } as CSSProperties}>
+      <nav className="phone-position-dots" aria-label="Page and section navigation">
+        <div className="phone-position-rail" data-axis="page"
+          style={{ transform: `translateX(${-pageIndex * 28}px)` }}>
         {showPages && pages.map((page, index) => (
           <button key={`page-${page.id}`} type="button" className="phone-position-dot" data-axis="page"
             ref={index === pageIndex ? activePageButton : undefined}
-            style={{ gridColumn: index + 1, gridRow: showSections ? sectionIndex + 1 : 1 }}
+            style={{ left: index * 28 }}
             aria-label={`${page.name}, page ${index + 1} of ${pages.length}`}
             aria-current={index === pageIndex ? "page" : undefined}
             aria-description={index === pageIndex ? sectionDescription : undefined}
@@ -366,9 +366,15 @@ export function PhoneNavigationIndicators({
             <span aria-hidden="true" />
           </button>
         ))}
-        {showSections && sections.map((section, index) => showPages && index === sectionIndex ? null : (
+        </div>
+        <div key={pageId} className="phone-position-rail" data-axis="section"
+          style={{ transform: `translateY(${-sectionIndex * 28}px)` }}>
+        {showSections && sections.map((section, index) => (
           <button key={`section-${section.id}`} type="button" className="phone-position-dot" data-axis="section"
-            style={{ gridColumn: showPages ? pageIndex + 1 : 1, gridRow: index + 1 }}
+            style={{ top: index * 28 }}
+            data-shared={showPages && index === sectionIndex || undefined}
+            aria-hidden={showPages && index === sectionIndex || undefined}
+            tabIndex={showPages && index === sectionIndex ? -1 : 0}
             aria-label={`${section.name}, section ${index + 1} of ${sections.length}`}
             aria-current={index === sectionIndex ? "step" : undefined}
             onClick={() => {
@@ -378,6 +384,7 @@ export function PhoneNavigationIndicators({
             <span aria-hidden="true" />
           </button>
         ))}
+        </div>
       </nav>
     </div>
   );

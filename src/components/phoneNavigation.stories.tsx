@@ -3,11 +3,12 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor } from "storybook/test";
 import { PhoneNavigationIndicators, PhoneSectionNav, usePhoneNavigation } from "./phoneNavigation";
 
-function NavigationFixture({ tall = false, landscape = false }: { tall?: boolean; landscape?: boolean }) {
+function NavigationFixture({ tall = false, landscape = false, extraPage = false }: { tall?: boolean; landscape?: boolean; extraPage?: boolean }) {
   const scrollerRef = useRef<HTMLElement>(null);
   const [pageId, setPageId] = useState("a");
+  const pages = [{ id: "a", name: "First" }, { id: "b", name: "Second" }, ...(extraPage ? [{ id: "c", name: "Third" }] : [])];
   const navigation = usePhoneNavigation({
-    pageId, pageIds: ["a", "b"], sectionIds: ["one", "two", "three"],
+    pageId, pageIds: pages.map((page) => page.id), sectionIds: ["one", "two", "three"],
     onPageChange: setPageId, scrollerRef,
   });
   return <div data-page={pageId} data-section-index={navigation.sectionIndex} style={{ position: "relative" }}>
@@ -29,7 +30,7 @@ function NavigationFixture({ tall = false, landscape = false }: { tall?: boolean
       </section>)}
       <div aria-hidden="true" style={{ height: 400, flexShrink: 0 }} />
     </main>
-    <PhoneNavigationIndicators pages={[{ id: "a", name: "First" }, { id: "b", name: "Second" }]}
+    <PhoneNavigationIndicators pages={pages}
       pageId={pageId} onPageSelect={setPageId}
       sections={["one", "two", "three"].map((id) => ({ id, name: id }))}
       sectionIndex={navigation.sectionIndex} onSectionSelect={navigation.goToSection} scrollerRef={scrollerRef} />
@@ -172,17 +173,55 @@ export const PageDots: Story = {
     const first = canvasElement.querySelector<HTMLButtonElement>('[aria-label="First, page 1 of 2"]')!;
     const second = canvasElement.querySelector<HTMLButtonElement>('[aria-label="Second, page 2 of 2"]')!;
     expect(first).toHaveAttribute("aria-current", "page");
-    const dots = canvasElement.querySelectorAll<HTMLButtonElement>(".phone-position-dot");
-    expect(dots.length).toBe(4); // Two pages + three sections, sharing one active dot.
-    expect(canvasElement.querySelector<HTMLButtonElement>('button[data-axis="section"]')?.style.gridColumn).toBe("1");
+    const dots = canvasElement.querySelectorAll<HTMLButtonElement>(".phone-position-dot:not([data-shared])");
+    expect(dots.length).toBe(4); // Two pages + three sections, sharing one visible active dot.
+    expect(canvasElement.querySelector<HTMLElement>('.phone-position-rail[data-axis="page"]')?.style.transform).toBe("translateX(0px)");
     second.click();
     await waitFor(() => expect(second).toHaveAttribute("aria-current", "page"));
     expect(first).not.toHaveAttribute("aria-current");
-    expect(canvasElement.querySelector<HTMLButtonElement>('button[data-axis="section"]')?.style.gridColumn).toBe("2");
+    expect(canvasElement.querySelector<HTMLElement>('.phone-position-rail[data-axis="page"]')?.style.transform).toBe("translateX(-28px)");
     pointer(main, "pointerdown", 60, 200);
     pointer(main, "pointerup", 200, 200);
     await waitFor(() => expect(shell.dataset.page).toBe("a"));
     expect(first).toHaveAttribute("aria-current", "page");
+  },
+};
+
+export const FixedCenteredRails: Story = {
+  args: { extraPage: true },
+  play: async ({ canvasElement }) => {
+    const nav = canvasElement.querySelector<HTMLElement>(".phone-position-dots")!;
+    const center = () => {
+      const rect = nav.getBoundingClientRect();
+      return { x: (rect.left + rect.right) / 2, y: (rect.top + rect.bottom) / 2 };
+    };
+    const rowY = center().y;
+    const settled = async () => {
+      await waitFor(() => {
+        const active = nav.querySelector<HTMLElement>('[data-axis="page"][aria-current="page"]')!.getBoundingClientRect();
+        expect(Math.abs((active.left + active.right) / 2 - center().x)).toBeLessThan(1);
+        for (const dot of nav.querySelectorAll<HTMLElement>('button[data-axis="page"]')) {
+          const rect = dot.getBoundingClientRect();
+          expect(Math.abs((rect.top + rect.bottom) / 2 - rowY)).toBeLessThan(1);
+        }
+      });
+    };
+    await settled();
+    for (const name of ["Second", "Third", "First"]) {
+      nav.querySelector<HTMLButtonElement>(`[aria-label^="${name}, page"]`)!.click();
+      await settled();
+      expect(nav.querySelectorAll('.phone-position-rail[data-axis="section"]').length).toBe(1);
+    }
+    const rail = nav.querySelector<HTMLElement>('.phone-position-rail[data-axis="section"]')!;
+    expect(getComputedStyle(rail).transitionProperty).toContain("transform");
+    const before = rail.getBoundingClientRect().top;
+    nav.querySelector<HTMLButtonElement>('[aria-label="two, section 2 of 3"]')!.click();
+    await waitFor(() => expect(rail.getBoundingClientRect().top).toBeLessThan(before - 1));
+    await waitFor(() => expect(Math.abs(rail.getBoundingClientRect().top - (before - 28))).toBeLessThan(1));
+    await settled();
+    nav.querySelector<HTMLButtonElement>('[aria-label="one, section 1 of 3"]')!.click();
+    await waitFor(() => expect(Math.abs(rail.getBoundingClientRect().top - before)).toBeLessThan(1));
+    await settled();
   },
 };
 
@@ -202,7 +241,7 @@ export const FadingIndicators: Story = {
     await atSection(1);
     const shared = canvasElement.querySelector<HTMLButtonElement>('[aria-current="page"]')!;
     expect(shared).toHaveAttribute("aria-description", "two, section 2 of 3");
-    expect(shared.style.gridRow).toBe("2");
+    expect(canvasElement.querySelector<HTMLElement>('.phone-position-rail[data-axis="section"]')?.style.transform).toBe("translateY(-28px)");
     expect(document.activeElement).toBe(shared);
     shared.blur();
     await waitFor(() => expect(indicators.dataset.visible).toBe("false"), { timeout: 4500 });
