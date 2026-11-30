@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type {
+  CSSProperties,
   PointerEvent as ReactPointerEvent,
   RefObject,
   TouchEvent as ReactTouchEvent,
@@ -308,27 +309,77 @@ export function usePhoneNavigation({
   };
 }
 
-export function PhonePageDots({
-  pages,
-  pageId,
-  onSelect,
+export function PhoneNavigationIndicators({
+  pages, pageId, onPageSelect, sections, sectionIndex, onSectionSelect, scrollerRef,
 }: {
   pages: { id: string; name: string }[];
   pageId: string;
-  onSelect: (id: string) => void;
+  onPageSelect: (id: string) => void;
+  sections: { id: string; name: string }[];
+  sectionIndex: number;
+  onSectionSelect: (index: number) => void;
+  scrollerRef: RefObject<HTMLElement | null>;
 }) {
-  if (pages.length < 2) return null;
+  const [visible, setVisible] = useState(true);
+  const activePageButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    const reveal = () => {
+      setVisible(true);
+      clearTimeout(timer);
+      timer = setTimeout(() => setVisible(false), 3000);
+    };
+    const scroller = scrollerRef.current;
+    reveal();
+    const events = ["pointerdown", "touchstart", "scroll"] as const;
+    events.forEach((event) => scroller?.addEventListener(event, reveal, { passive: true }));
+    return () => {
+      clearTimeout(timer);
+      events.forEach((event) => scroller?.removeEventListener(event, reveal));
+    };
+  }, [pageId, sectionIndex, pages.length, sections.length, scrollerRef]);
+
+  const showPages = pages.length > 1;
+  const showSections = sections.length > 1;
+  if (!showPages && !showSections) return null;
+  const pageIndex = Math.max(0, pages.findIndex((page) => page.id === pageId));
+  const currentSection = sections[sectionIndex];
+  const sectionDescription = currentSection ? `${currentSection.name}, section ${sectionIndex + 1} of ${sections.length}` : undefined;
+
   return (
-    <nav className="phone-page-dots" aria-label="Page navigation">
-      {pages.map((page, index) => (
-        <button key={page.id} type="button" className="phone-page-dot"
-          aria-label={`${page.name}, page ${index + 1} of ${pages.length}`}
-          aria-current={page.id === pageId ? "page" : undefined}
-          onClick={() => onSelect(page.id)}>
-          <span aria-hidden="true" />
-        </button>
-      ))}
-    </nav>
+    <div className="phone-navigation-indicators" data-visible={visible}
+      onPointerDownCapture={(event) => { event.currentTarget.dataset.pointerFocus = ""; }}
+      onBlurCapture={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) delete event.currentTarget.dataset.pointerFocus;
+      }}
+      onKeyDownCapture={(event) => { delete event.currentTarget.dataset.pointerFocus; }}>
+      <nav className="phone-position-dots" aria-label="Page and section navigation"
+        style={{ "--phone-page-count": showPages ? pages.length : 1, "--phone-section-count": showSections ? sections.length : 1 } as CSSProperties}>
+        {showPages && pages.map((page, index) => (
+          <button key={`page-${page.id}`} type="button" className="phone-position-dot" data-axis="page"
+            ref={index === pageIndex ? activePageButton : undefined}
+            style={{ gridColumn: index + 1, gridRow: showSections ? sectionIndex + 1 : 1 }}
+            aria-label={`${page.name}, page ${index + 1} of ${pages.length}`}
+            aria-current={index === pageIndex ? "page" : undefined}
+            aria-description={index === pageIndex ? sectionDescription : undefined}
+            onClick={() => onPageSelect(page.id)}>
+            <span aria-hidden="true" />
+          </button>
+        ))}
+        {showSections && sections.map((section, index) => showPages && index === sectionIndex ? null : (
+          <button key={`section-${section.id}`} type="button" className="phone-position-dot" data-axis="section"
+            style={{ gridColumn: showPages ? pageIndex + 1 : 1, gridRow: index + 1 }}
+            aria-label={`${section.name}, section ${index + 1} of ${sections.length}`}
+            aria-current={index === sectionIndex ? "step" : undefined}
+            onClick={() => {
+              if (showPages) activePageButton.current?.focus();
+              onSectionSelect(index);
+            }}>
+            <span aria-hidden="true" />
+          </button>
+        ))}
+      </nav>
+    </div>
   );
 }
 

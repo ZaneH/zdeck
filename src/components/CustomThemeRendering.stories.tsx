@@ -1,6 +1,6 @@
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect } from "storybook/test";
+import { expect, waitFor } from "storybook/test";
 import sample from "../../packages/themes/midnight-maze.zdeck-theme.json";
 import { controlVolume } from "../lib/actions";
 import { createDefaultDeck, pageControls } from "../lib/deck";
@@ -11,6 +11,7 @@ import type { InstalledTheme } from "../lib/customThemes";
 import type { Deck } from "../lib/types";
 import { customThemeStyle, resolveSectionTheme } from "../lib/customThemes";
 import { applyTheme } from "../lib/theme";
+import { usePhoneViewportTheme } from "../lib/usePhoneViewportTheme";
 import { ControlTile } from "./ControlTile";
 import { PhoneDeck } from "./PhoneDeck";
 import { SectionList } from "./SectionList";
@@ -70,6 +71,26 @@ function PhoneExample() {
   </div>;
 }
 
+function PhoneViewportSurface({ custom }: { custom: boolean }) {
+  const scrollerRef = useRef<HTMLElement>(null);
+  const deck = custom ? themed : createDefaultDeck();
+  const surface = resolveSectionTheme(deck, deck.pages[0].sections[0], [installed]);
+  usePhoneViewportTheme(scrollerRef, surface);
+  return <div className="remote-app" data-appearance={surface.appearance} style={surface.style}>
+    <main className="phone-main" ref={scrollerRef}>Phone viewport</main>
+  </div>;
+}
+
+function PhoneViewportExample() {
+  const [mode, setMode] = useState<"custom" | "builtin" | "closed">("closed");
+  return <>
+    <button type="button" onClick={() => setMode("custom")}>Open phone</button>
+    <button type="button" onClick={() => setMode("builtin")}>Built-in section</button>
+    <button type="button" onClick={() => setMode("closed")}>Close phone</button>
+    {mode !== "closed" ? <PhoneViewportSurface custom={mode === "custom"} /> : null}
+  </>;
+}
+
 const meta = {
   title: "Settings/External theme rendering",
   component: SectionExample,
@@ -126,6 +147,43 @@ export const TrustedChrome: Story = {
     const builtin = canvasElement.querySelector<HTMLElement>(".deck-section:not([data-custom-theme])")!;
     expect(builtin.style.getPropertyValue("--bg")).toBe("");
     expect(getComputedStyle(builtin).getPropertyValue("--bg").trim()).toBe("#18191b");
+  },
+};
+
+export const PhoneViewport: Story = {
+  render: () => <PhoneViewportExample />,
+  beforeEach: () => {
+    const root = document.documentElement;
+    const body = document.body;
+    const rootColor = root.style.backgroundColor;
+    const bodyColor = body.style.backgroundColor;
+    const meta = document.createElement("meta");
+    meta.name = "theme-color";
+    meta.content = "#18191b";
+    document.head.append(meta);
+    return () => {
+      root.style.backgroundColor = rootColor;
+      body.style.backgroundColor = bodyColor;
+      meta.remove();
+    };
+  },
+  play: async ({ canvasElement }) => {
+    const root = document.documentElement;
+    const body = document.body;
+    const meta = document.querySelector('meta[name="theme-color"]')!;
+    const buttons = canvasElement.querySelectorAll<HTMLButtonElement>("button");
+    buttons[0].click();
+    await waitFor(() => expect(body.style.backgroundColor).toBe("rgb(5, 6, 12)"));
+    expect(root.style.backgroundColor).toBe("rgb(5, 6, 12)");
+    expect(meta.getAttribute("content")).toBe("rgb(5, 6, 12)");
+    expect(root.style.getPropertyValue("--bg")).toBe("");
+    buttons[1].click();
+    await waitFor(() => expect(body.style.backgroundColor).toBe("rgb(24, 25, 27)"));
+    expect(meta.getAttribute("content")).toBe("rgb(24, 25, 27)");
+    buttons[2].click();
+    await waitFor(() => expect(body.style.backgroundColor).toBe(""));
+    expect(root.style.backgroundColor).toBe("");
+    expect(meta.getAttribute("content")).toBe("#18191b");
   },
 };
 

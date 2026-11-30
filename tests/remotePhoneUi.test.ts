@@ -96,7 +96,7 @@ describe("remote phone command gating", () => {
     fixture.remote = makeRemote();
     const render = () => renderToStaticMarkup(createElement(RemotePhoneApp, { initialInvite: null }));
     expect(render()).toContain('class="phone-brand"');
-    expect(render()).toContain('aria-label="Page navigation"');
+    expect(render()).toContain('aria-label="Page and section navigation"');
     fixture.showActivity = true;
     expect(render()).toContain("Show zDeck logo");
     expect(render()).toMatch(/type="checkbox"[^>]*checked=""/);

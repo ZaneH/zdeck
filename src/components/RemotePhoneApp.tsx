@@ -17,9 +17,10 @@ import type { RemotePhase } from "../lib/remotePhone";
 import { BrandMark } from "./BrandMark";
 import { ControlTile } from "./ControlTile";
 import { StyledControlSurface } from "./StyledControlSurface";
-import { PhonePageDots, PhoneSectionNav, usePhoneNavigation } from "./phoneNavigation";
+import { PhoneNavigationIndicators, PhoneSectionNav, usePhoneNavigation } from "./phoneNavigation";
 import { getStorage } from "../lib/persistence";
 import { loadPhoneLogo, savePhoneLogo } from "../lib/phonePreferences";
+import { usePhoneViewportTheme } from "../lib/usePhoneViewportTheme";
 
 const DEFAULT_NAME = "My phone";
 const ACTIVITY_PAGE_ID = "__zdeck_activity__";
@@ -221,6 +222,10 @@ export function RemotePhoneApp({ initialInvite }: { initialInvite: string | null
     scrollerRef,
   });
 
+  const surfaceSection = page?.sections[navigation.sectionIndex] ?? page?.sections[0];
+  const surface = deck && surfaceSection ? resolveSectionTheme(deck, surfaceSection, externalThemes) : null;
+  usePhoneViewportTheme(scrollerRef, surface);
+
   const secure =
     typeof window !== "undefined" && window.location.protocol === "https:";
 
@@ -286,7 +291,7 @@ export function RemotePhoneApp({ initialInvite }: { initialInvite: string | null
     );
   }
 
-  if (!deck || !page) {
+  if (!deck || !page || !surface || !surfaceSection) {
     return (
       <div className="remote-app">
         <header className="phone-header remote-header">
@@ -307,8 +312,6 @@ export function RemotePhoneApp({ initialInvite }: { initialInvite: string | null
   const controlsDisabled = !active || remote.busyControlId !== null;
   const transientCommand = active && remote.busyControlId !== null;
   const latestActivity = remote.activity[0];
-  const surfaceSection = page.sections[navigation.sectionIndex] ?? page.sections[0];
-  const surface = resolveSectionTheme(deck, surfaceSection, externalThemes);
 
   return (
     <div className="remote-app" data-state={remote.phase} data-appearance={surface.appearance}
@@ -442,10 +445,14 @@ export function RemotePhoneApp({ initialInvite }: { initialInvite: string | null
         ) : showActivity ? <p className="empty-note">No activity yet.</p> : null}
       </main>
 
-      <PhonePageDots
+      <PhoneNavigationIndicators
         pages={[...deck.pages, { id: ACTIVITY_PAGE_ID, name: "Activity" }]}
         pageId={showActivity ? ACTIVITY_PAGE_ID : page.id}
-        onSelect={selectPage}
+        onPageSelect={selectPage}
+        sections={showActivity ? [] : page.sections}
+        sectionIndex={navigation.sectionIndex}
+        onSectionSelect={navigation.goToSection}
+        scrollerRef={scrollerRef}
       />
       <footer className="phone-footer">
         <PhoneSectionNav

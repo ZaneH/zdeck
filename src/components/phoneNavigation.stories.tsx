@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, waitFor } from "storybook/test";
-import { PhonePageDots, PhoneSectionNav, usePhoneNavigation } from "./phoneNavigation";
+import { expect, userEvent, waitFor } from "storybook/test";
+import { PhoneNavigationIndicators, PhoneSectionNav, usePhoneNavigation } from "./phoneNavigation";
 
 function NavigationFixture({ tall = false, landscape = false }: { tall?: boolean; landscape?: boolean }) {
   const scrollerRef = useRef<HTMLElement>(null);
@@ -10,7 +10,7 @@ function NavigationFixture({ tall = false, landscape = false }: { tall?: boolean
     pageId, pageIds: ["a", "b"], sectionIds: ["one", "two", "three"],
     onPageChange: setPageId, scrollerRef,
   });
-  return <div data-page={pageId} data-section-index={navigation.sectionIndex}>
+  return <div data-page={pageId} data-section-index={navigation.sectionIndex} style={{ position: "relative" }}>
     <main ref={scrollerRef} {...navigation.pagerProps} aria-label="Swipe sections" style={{
       width: landscape ? 640 : 360, height: landscape ? 220 : 400, boxSizing: "border-box", overflowY: "auto",
       display: "flex", flexDirection: "column", touchAction: "pan-y", overscrollBehavior: "contain",
@@ -29,7 +29,10 @@ function NavigationFixture({ tall = false, landscape = false }: { tall?: boolean
       </section>)}
       <div aria-hidden="true" style={{ height: 400, flexShrink: 0 }} />
     </main>
-    <PhonePageDots pages={[{ id: "a", name: "First" }, { id: "b", name: "Second" }]} pageId={pageId} onSelect={setPageId} />
+    <PhoneNavigationIndicators pages={[{ id: "a", name: "First" }, { id: "b", name: "Second" }]}
+      pageId={pageId} onPageSelect={setPageId}
+      sections={["one", "two", "three"].map((id) => ({ id, name: id }))}
+      sectionIndex={navigation.sectionIndex} onSectionSelect={navigation.goToSection} scrollerRef={scrollerRef} />
     <PhoneSectionNav count={3} index={navigation.sectionIndex} onSelect={navigation.goToSection}
       announcement={navigation.announcement} />
   </div>;
@@ -169,13 +172,56 @@ export const PageDots: Story = {
     const first = canvasElement.querySelector<HTMLButtonElement>('[aria-label="First, page 1 of 2"]')!;
     const second = canvasElement.querySelector<HTMLButtonElement>('[aria-label="Second, page 2 of 2"]')!;
     expect(first).toHaveAttribute("aria-current", "page");
+    const dots = canvasElement.querySelectorAll<HTMLButtonElement>(".phone-position-dot");
+    expect(dots.length).toBe(4); // Two pages + three sections, sharing one active dot.
+    expect(canvasElement.querySelector<HTMLButtonElement>('button[data-axis="section"]')?.style.gridColumn).toBe("1");
     second.click();
     await waitFor(() => expect(second).toHaveAttribute("aria-current", "page"));
     expect(first).not.toHaveAttribute("aria-current");
+    expect(canvasElement.querySelector<HTMLButtonElement>('button[data-axis="section"]')?.style.gridColumn).toBe("2");
     pointer(main, "pointerdown", 60, 200);
     pointer(main, "pointerup", 200, 200);
     await waitFor(() => expect(shell.dataset.page).toBe("a"));
     expect(first).toHaveAttribute("aria-current", "page");
+  },
+};
+
+export const FadingIndicators: Story = {
+  play: async ({ canvasElement }) => {
+    const { main, atSection } = elements(canvasElement);
+    const indicators = canvasElement.querySelector<HTMLElement>(".phone-navigation-indicators")!;
+    const section = canvasElement.querySelector<HTMLButtonElement>('[aria-label="two, section 2 of 3"]')!;
+    expect(indicators.dataset.visible).toBe("true");
+    await waitFor(() => expect(getComputedStyle(indicators).opacity).toBe("0"), { timeout: 4500 });
+    expect(getComputedStyle(section).pointerEvents).toBe("none");
+    // Hidden dots remain keyboard reachable, and focus restores their visibility.
+    section.focus();
+    await waitFor(() => expect(getComputedStyle(indicators).opacity).toBe("1"));
+    expect(getComputedStyle(section).pointerEvents).toBe("auto");
+    section.click();
+    await atSection(1);
+    const shared = canvasElement.querySelector<HTMLButtonElement>('[aria-current="page"]')!;
+    expect(shared).toHaveAttribute("aria-description", "two, section 2 of 3");
+    expect(shared.style.gridRow).toBe("2");
+    expect(document.activeElement).toBe(shared);
+    shared.blur();
+    await waitFor(() => expect(indicators.dataset.visible).toBe("false"), { timeout: 4500 });
+    touch(main, "touchstart", 100, 200);
+    await waitFor(() => expect(indicators.dataset.visible).toBe("true"));
+    touch(main, "touchmove", 100, 80);
+    touch(main, "touchend", 100, 80);
+    await atSection(2);
+    expect(canvasElement.querySelector('[aria-current="page"]')).toHaveAttribute("aria-description", "three, section 3 of 3");
+  },
+};
+
+export const TappedIndicatorsFade: Story = {
+  play: async ({ canvasElement }) => {
+    const indicators = canvasElement.querySelector<HTMLElement>(".phone-navigation-indicators")!;
+    const second = canvasElement.querySelector<HTMLButtonElement>('[aria-label="Second, page 2 of 2"]')!;
+    await userEvent.click(second);
+    expect(second).toHaveAttribute("aria-current", "page");
+    await waitFor(() => expect(getComputedStyle(indicators).opacity).toBe("0"), { timeout: 4500 });
   },
 };
 
