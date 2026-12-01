@@ -84,6 +84,47 @@ Organize controls into pages and sections              // deck.sections
     └── Validate section data at import and synchronization boundaries; report failures visibly
 ```
 
+## Workflows
+
+Status: next feature priority; product direction recorded, not implemented. First-party orchestration, not a workflow plugin. The linear editor and reusable workflows are requested; the execution safeguards below are proposed first-version defaults.
+
+```text
+Run several actions with one button                    // workflows
+├── Create a named, reusable workflow                   // workflows.edit
+│   ├── Use a linear list of action blocks, not a node/flow graph
+│   ├── Add and configure actions from existing built-in and trusted, enabled plugin actions
+│   ├── Reuse existing action configuration controls and validation
+│   ├── Drag blocks to reorder, following the section-reordering interaction
+│   ├── Provide keyboard / move-menu alternatives to dragging
+│   └── Edit and remove individual steps without changing unrelated steps
+├── Assign a workflow to a button                       // workflows.bind
+│   ├── One button runs the ordered list; multiple buttons may reference the same workflow
+│   ├── Existing single-action controls keep working without conversion
+│   └── Deleting a referenced workflow requires resolving its button references; never silently retarget them
+├── Execute on the authoritative desktop                // workflows.run
+│   ├── Desktop and paired-phone buttons use the same action engine and safety gates
+│   ├── Run steps in order; wait for each action's result before starting the next
+│   ├── Action acknowledgement is not proof that a physical device finished changing state
+│   ├── Validate the complete workflow and required integration availability before any side effects
+│   ├── Failure, uncertain delivery or lost integration -> stop; identify the affected step
+│   ├── Already completed effects remain; no automatic rollback, replay or retry
+│   ├── Prevent overlapping runs of the same workflow, including from different buttons / phones
+│   ├── Allow cancellation between steps; do not promise to undo or interrupt an action already sent
+│   ├── Bound execution; timeouts stop further steps and preserve uncertain-result reporting
+│   └── Preserve button icon / label; expose busy state without flashing routine status messages
+├── Preserve configuration                              // workflows.persistence
+│   ├── Persist workflow identities, names, ordered steps and button references when applied
+│   ├── Migration preserves existing single-action controls, identities and appearance
+│   ├── Validate at storage, synchronization and any supported import boundaries
+│   ├── Keep credentials in the OS credential store, never in workflow steps or phone data
+│   ├── Restart restores definitions, never resumes or replays a previous run
+│   └── Require restart / round-trip, ordering, failure, duplicate-run and phone-command coverage
+└── First-version boundary                              // workflows.scope
+    ├── Example: Home Assistant light on -> OBS scene selection -> another light on
+    ├── zDeck owns orchestration; plugins remain action providers, not a requirement for workflows
+    └── Defer branching, loops, nested workflows, automatic triggers and a graphical editor
+```
+
 ## Phone display preferences
 
 Status: implemented with automated browser/unit coverage; physical-phone and Windows/macOS/Linux native verification remain open.
