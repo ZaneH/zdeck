@@ -91,9 +91,13 @@ export function WorkflowEditor({ deck, disabled, obs, system, plugin, onChange, 
               value: control.id, label: control.label, description: `${page.name} / ${section.name}`,
             }))} onChange={locate} />}
         </> : null}
-        {plugin.native ? <button type="button" className="button secondary small" disabled={cancelBusy} onClick={async () => {
+        {plugin.native ? <div className="workflow-toolbar"><button type="button" className="button secondary small" disabled={cancelBusy} onClick={async () => {
           setCancelBusy(true); setError(null); try { await cancelWorkflow(workflow.id); } catch { setError("Cancellation could not be delivered. Inspect the workflow before retrying."); } finally { setCancelBusy(false); }
-        }}>Stop after current action</button> : null}
+        }}>Stop after current action</button>
+          <HelpTooltip label="About stopping a workflow">
+            Stops the selected workflow after the action in progress finishes. Later actions will not run; completed actions are not undone. Does nothing if this workflow is not running.
+          </HelpTooltip>
+        </div> : null}
         {error ? <p className="settings-error" role="alert">{error}</p> : null}
         <ActionLibrary dialogRef={picker} pageName={workflow.name} stepsOnly manifests={enabledPluginManifests(plugin.snapshots)} disabled={disabled || workflow.steps.length >= MAX_WORKFLOW_STEPS}
           onAdd={(kind, options) => { if (!disabled) { const next = addWorkflowStep(deck, workflow.id, kind, options); onChange(next); setStepId(next.workflows?.find(w => w.id === workflow.id)?.steps.at(-1)?.id ?? null); } }} />

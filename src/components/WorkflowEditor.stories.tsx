@@ -11,7 +11,7 @@ import type { PluginConsole } from "../lib/usePluginConsole";
 const obs = { native: false, status: "disconnected", scenes: [] } as unknown as ObsConsole;
 const system = { native: false } as SystemConsole;
 const plugin = { native: false, snapshots: {}, busy: {}, errors: {} } as unknown as PluginConsole;
-function Example({ width = 340, disabled = false, references = 0 }: { width?: number; disabled?: boolean; references?: number }) {
+function Example({ width = 340, disabled = false, references = 0, native = false }: { width?: number; disabled?: boolean; references?: number; native?: boolean }) {
   const [deck, setDeck] = useState(() => {
     const added = addWorkflow(createDefaultDeck())!;
     let deck = addWorkflowStep(addWorkflowStep(added.deck, added.workflow.id, "obs-scene", { scene: "Live" }), added.workflow.id, "volume", { volume: 70 });
@@ -23,7 +23,7 @@ function Example({ width = 340, disabled = false, references = 0 }: { width?: nu
   const [assigned, setAssigned] = useState("");
   const [located, setLocated] = useState("");
   return <div style={{ width, maxWidth: "100%" }} data-assigned={assigned} data-located={located}>
-    <WorkflowEditor deck={deck} disabled={disabled} obs={obs} system={system} plugin={plugin} onChange={setDeck} onAddButton={workflow => setAssigned(workflow.name)} onLocateControl={(pageId, sectionId, controlId) => setLocated(`${pageId}/${sectionId}/${controlId}`)} />
+    <WorkflowEditor deck={deck} disabled={disabled} obs={obs} system={system} plugin={{ ...plugin, native }} onChange={setDeck} onAddButton={workflow => setAssigned(workflow.name)} onLocateControl={(pageId, sectionId, controlId) => setLocated(`${pageId}/${sectionId}/${controlId}`)} />
   </div>;
 }
 const meta = { title: "Editor/Workflows", component: Example } satisfies Meta<typeof Example>;
@@ -136,6 +136,20 @@ export const LocateMultipleControls: Story = { args: { references: 2 }, play: as
   await userEvent.click(canvas.getAllByRole("menuitem", { name: "Run workflow" })[1]);
   expect(canvasElement.querySelector("[data-located]")?.getAttribute("data-located")).toMatch(/^page_media\/page_media_section\//);
   expect(canvas.queryByRole("menu")).not.toBeInTheDocument();
+} };
+export const StopWorkflowHelp: Story = { args: { native: true }, play: async ({ canvasElement }) => {
+  const canvas = within(canvasElement);
+  const help = canvas.getByRole("button", { name: "About stopping a workflow" });
+  await userEvent.hover(help);
+  expect(canvas.getByRole("tooltip")).toHaveTextContent("completed actions are not undone");
+  await userEvent.unhover(help);
+  help.focus();
+  expect(await canvas.findByRole("tooltip")).toHaveTextContent("Does nothing if this workflow is not running");
+  await userEvent.keyboard("{Escape}");
+  expect(canvas.queryByRole("tooltip")).not.toBeInTheDocument();
+  expect(help).toHaveFocus();
+  await userEvent.click(help);
+  expect(canvas.getByRole("tooltip")).toHaveTextContent("Later actions will not run");
 } };
 export const Running: Story = { args: { disabled: true }, play: async ({ canvasElement }) => {
   const canvas = within(canvasElement);
