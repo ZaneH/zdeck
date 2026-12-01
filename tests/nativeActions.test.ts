@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { desktopRunControl, parseDesktopResult, toDesktopActionError, validDesktopCommand } from "../src/lib/nativeActions";
+import { runningWorkflows, desktopRunControl, parseDesktopResult, toDesktopActionError, validDesktopCommand } from "../src/lib/nativeActions";
 import type { DesktopCommand } from "../src/lib/nativeActions";
 const mocks = vi.hoisted(() => ({ invoke: vi.fn(), native: vi.fn(() => true) }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: mocks.invoke }));
@@ -9,6 +9,21 @@ const result = { id: "cmd-1", state: "confirmed", message: "Action confirmed." }
 beforeEach(() => { mocks.invoke.mockReset().mockResolvedValue(result); mocks.native.mockReturnValue(true); });
 
 describe("saved desktop control bridge", () => {
+  it("reads workflow activity without dispatching actions and rejects unusable replies", async () => {
+    mocks.invoke.mockResolvedValue(["stream"]);
+    await expect(runningWorkflows()).resolves.toEqual(["stream"]);
+    expect(mocks.invoke).toHaveBeenCalledExactlyOnceWith("desktop_running_workflows");
+    for (const value of [null, {}, [""], ["bad\n"], [42], Array(65).fill("stream")]) {
+      mocks.invoke.mockResolvedValue(value);
+      await expect(runningWorkflows()).rejects.toThrow("Invalid workflow activity reply");
+    }
+    mocks.invoke.mockRejectedValue(new Error("offline"));
+    await expect(runningWorkflows()).rejects.toThrow("offline");
+    mocks.invoke.mockClear();
+    mocks.native.mockReturnValue(false);
+    await expect(runningWorkflows()).rejects.toThrow("desktop app");
+    expect(mocks.invoke).not.toHaveBeenCalled();
+  });
   it("uses the actual flat Tauri JSON body, with no request wrapper, action or args", async () => {
     await desktopRunControl(command);
     await desktopRunControl({ ...command, value: 50 });

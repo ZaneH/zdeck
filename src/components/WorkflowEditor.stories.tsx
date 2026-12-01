@@ -11,7 +11,7 @@ import type { PluginConsole } from "../lib/usePluginConsole";
 const obs = { native: false, status: "disconnected", scenes: [] } as unknown as ObsConsole;
 const system = { native: false } as SystemConsole;
 const plugin = { native: false, snapshots: {}, busy: {}, errors: {} } as unknown as PluginConsole;
-function Example({ width = 340, disabled = false, references = 0, native = false }: { width?: number; disabled?: boolean; references?: number; native?: boolean }) {
+function Example({ width = 340, disabled = false, references = 0, native = false, running = false, activityFailed = false }: { width?: number; disabled?: boolean; references?: number; native?: boolean; running?: boolean; activityFailed?: boolean }) {
   const [deck, setDeck] = useState(() => {
     const added = addWorkflow(createDefaultDeck())!;
     let deck = addWorkflowStep(addWorkflowStep(added.deck, added.workflow.id, "obs-scene", { scene: "Live" }), added.workflow.id, "volume", { volume: 70 });
@@ -23,7 +23,7 @@ function Example({ width = 340, disabled = false, references = 0, native = false
   const [assigned, setAssigned] = useState("");
   const [located, setLocated] = useState("");
   return <div style={{ width, maxWidth: "100%" }} data-assigned={assigned} data-located={located}>
-    <WorkflowEditor deck={deck} disabled={disabled} obs={obs} system={system} plugin={{ ...plugin, native }} onChange={setDeck} onAddButton={workflow => setAssigned(workflow.name)} onLocateControl={(pageId, sectionId, controlId) => setLocated(`${pageId}/${sectionId}/${controlId}`)} />
+    <WorkflowEditor deck={deck} disabled={disabled} obs={obs} system={system} plugin={{ ...plugin, native }} onChange={setDeck} runningWorkflowIds={running ? [deck.workflows![0].id] : []} workflowStatusError={activityFailed} onAddButton={workflow => setAssigned(workflow.name)} onLocateControl={(pageId, sectionId, controlId) => setLocated(`${pageId}/${sectionId}/${controlId}`)} />
   </div>;
 }
 const meta = { title: "Editor/Workflows", component: Example } satisfies Meta<typeof Example>;
@@ -137,19 +137,36 @@ export const LocateMultipleControls: Story = { args: { references: 2 }, play: as
   expect(canvasElement.querySelector("[data-located]")?.getAttribute("data-located")).toMatch(/^page_media\/page_media_section\//);
   expect(canvas.queryByRole("menu")).not.toBeInTheDocument();
 } };
-export const StopWorkflowHelp: Story = { args: { native: true }, play: async ({ canvasElement }) => {
+export const InterruptIdleWorkflow: Story = { args: { native: true }, play: async ({ canvasElement }) => {
   const canvas = within(canvasElement);
-  const help = canvas.getByRole("button", { name: "About stopping a workflow" });
-  await userEvent.hover(help);
-  expect(canvas.getByRole("tooltip")).toHaveTextContent("completed actions are not undone");
-  await userEvent.unhover(help);
+  const button = canvas.getByRole("button", { name: "Interrupt" });
+  expect(button).toBeDisabled();
+  await userEvent.hover(button);
+  expect(canvas.getByRole("tooltip")).toHaveTextContent("Only available when the workflow is running.");
+  await userEvent.unhover(button);
+  const help = button.parentElement!;
   help.focus();
-  expect(await canvas.findByRole("tooltip")).toHaveTextContent("Does nothing if this workflow is not running");
+  expect(await canvas.findByRole("tooltip")).toHaveTextContent("Only available when the workflow is running.");
   await userEvent.keyboard("{Escape}");
   expect(canvas.queryByRole("tooltip")).not.toBeInTheDocument();
   expect(help).toHaveFocus();
+  canvas.getByLabelText("Name").focus();
   await userEvent.click(help);
-  expect(canvas.getByRole("tooltip")).toHaveTextContent("Later actions will not run");
+  expect(await canvas.findByRole("tooltip")).toHaveTextContent("Only available when the workflow is running.");
+} };
+export const InterruptRunningWorkflow: Story = { args: { native: true, running: true }, play: async ({ canvasElement }) => {
+  const canvas = within(canvasElement);
+  const button = canvas.getByRole("button", { name: "Interrupt" });
+  expect(button).toBeEnabled();
+  await userEvent.hover(button);
+  expect(canvas.queryByRole("tooltip")).not.toBeInTheDocument();
+  await userEvent.click(canvas.getByRole("button", { name: "New workflow" }));
+  expect(canvas.getByRole("button", { name: "Interrupt" })).toBeDisabled();
+} };
+export const InterruptStatusUnavailable: Story = { args: { native: true, running: true, activityFailed: true }, play: async ({ canvasElement }) => {
+  const canvas = within(canvasElement);
+  expect(canvas.getByRole("button", { name: "Interrupt" })).toBeDisabled();
+  expect(canvas.getByRole("alert")).toHaveTextContent("Could not check workflow activity");
 } };
 export const Running: Story = { args: { disabled: true }, play: async ({ canvasElement }) => {
   const canvas = within(canvasElement);

@@ -118,19 +118,23 @@ async fn workflow_keeps_running_when_a_phone_caller_drops_its_future() {
 async fn workflow_overlap_is_rejected_and_cancellation_finishes_only_the_current_step() {
     let env = Env::new(&["Volume: 0.50", "Volume: 0.50", "", "Volume: 0.20"], Duration::from_millis(10), Duration::from_secs(1)).await;
     save_workflow(&env).await;
+    assert!(env.dispatcher.running_workflows().is_empty());
     let (first, duplicate, ()) = tokio::join!(
         env.desktop.run(&env.store, command("first", 2, "workflow_button", None)),
         env.desktop.run(&env.store, command("second", 2, "workflow_button_other", None)),
         async {
             for _ in 0..100 { if env.runner.calls().len() >= 3 { break; } tokio::time::sleep(Duration::from_millis(1)).await; }
             assert!(env.runner.calls().len() >= 3);
+            assert_eq!(env.dispatcher.running_workflows(), vec!["stream".to_string()]);
             env.dispatcher.cancel_workflow("stream");
+            assert_eq!(env.dispatcher.running_workflows(), vec!["stream".to_string()]);
         }
     );
     let results = [first.unwrap(), duplicate.unwrap()];
     assert!(results.iter().any(|r| r.message.contains("already running")));
     assert!(results.iter().any(|r| r.message.contains("cancelled before step 2")));
     assert_eq!(env.runner.calls().len(), 4, "cancel never drops the in-flight set/readback or sends step 2");
+    assert!(env.dispatcher.running_workflows().is_empty());
 }
 
 fn without_timestamps(mut result:Value) -> Value {

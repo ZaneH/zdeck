@@ -62,6 +62,13 @@ export function validDesktopCommand(value: DesktopCommand): boolean {
     && id(value.commandId) && id(value.controlId) && Number.isSafeInteger(value.revision) && value.revision >= 0
     && (!Object.hasOwn(value, "value") || (typeof value.value === "number" && Number.isFinite(value.value) && Math.abs(value.value) <= Number.MAX_SAFE_INTEGER));
 }
+export async function runningWorkflows(): Promise<string[]> {
+  if (!nativeAvailable()) throw new Error("Workflow activity requires the desktop app.");
+  const value: unknown = await invoke("desktop_running_workflows");
+  if (!Array.isArray(value) || value.length > 64 || !value.every(id)) throw new Error("Invalid workflow activity reply.");
+  return value;
+}
+
 export async function cancelWorkflow(workflowId: string): Promise<void> {
   if (!nativeAvailable() || !id(workflowId)) throw new Error("Workflow cancellation requires the desktop app.");
   await invoke("desktop_cancel_workflow", { workflowId });

@@ -107,6 +107,10 @@ impl ActionDispatcher {
     pub fn new(obs: Arc<ObsState>, system: Arc<SystemState>, plugin: Arc<PluginRegistry>) -> Self {
         Self { obs, system, plugin, effect: Mutex::new(()), workflows: SyncMutex::new(HashMap::new()) }
     }
+    pub fn running_workflows(&self) -> Vec<String> {
+        self.workflows.lock().unwrap_or_else(|e| e.into_inner()).keys().cloned().collect()
+    }
+
     /// Cancellation stops later steps, never drops an already dispatched side effect.
     pub fn cancel_workflow(&self, workflow_id: &str) {
         if let Some(cancelled) = self.workflows.lock().unwrap_or_else(|e| e.into_inner()).get(workflow_id) {

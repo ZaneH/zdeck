@@ -102,6 +102,7 @@ import { loadFooter, saveFooter } from "./lib/footerPreferences";
 import { loadAppearance, saveAppearance, loadSubwayAppearance, saveSubwayAppearance, resolveSubwayAppearance, publishSubwayAppearance, type AppAppearance, type SubwayAppearance } from "./lib/appearancePreferences";
 import type { FooterPreferences } from "./lib/footerPreferences";
 import { useServiceStatus } from "./lib/useServiceStatus";
+import { useWorkflowActivity } from "./lib/useWorkflowActivity";
 import {
   addSection,
   duplicateSection,
@@ -228,6 +229,7 @@ export default function App() {
     setAppearance({ value, error: saved ? null : "App appearance was not saved. This choice may not survive a restart." });
   };
   const service = useServiceStatus(nativeMode && route !== "phone");
+  const workflowActivity = useWorkflowActivity(nativeMode && route !== "phone");
   const changeFooter = (key: keyof FooterPreferences, enabled: boolean) => {
     const value = { ...footer.value, [key]: enabled };
     const saved = saveFooter(getStorage(), value);
@@ -1110,6 +1112,7 @@ export default function App() {
             />
             <WorkflowEditor deck={deck} disabled={desktop.live || desktop.inflight || !!desktop.pending || nativeLoading || !!nativeBlocked}
               obs={obs} system={system} plugin={plugin} onChange={commitDeck}
+              runningWorkflowIds={workflowActivity.ids} workflowStatusError={workflowActivity.failed}
               onAddButton={workflow => handleAddControl("workflow", { workflowId: workflow.id, label: workflow.name })}
               onLocateControl={(pageId, sectionId, controlId) => {
                 handleSelectPage(pageId);
