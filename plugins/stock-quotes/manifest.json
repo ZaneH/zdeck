@@ -1,0 +1,21 @@
+{
+  "id": "stock-quotes",
+  "version": "0.1.0",
+  "protocolVersion": 1,
+  "settings": {
+    "tickers": { "type": "text", "label": "Tickers (1–10, comma-separated; e.g. AAPL, MSFT; blank = AAPL)" }
+  },
+  "values": [
+    {
+      "id": "price", "title": "Stock price (may be delayed)", "stateKey": "prices", "entityKey": "stock",
+      "config": { "stock": { "type": "integer", "minimum": 1, "maximum": 281474976710655, "choicesKey": "prices" } }
+    },
+    {
+      "id": "daily-change", "title": "Stock daily change (%)", "stateKey": "changes", "entityKey": "stock",
+      "config": { "stock": { "type": "integer", "minimum": 1, "maximum": 281474976710655, "choicesKey": "changes" } }
+    }
+  ],
+  "actions": [
+    { "id": "refresh", "title": "Refresh stock quotes", "config": {} }
+  ]
+}

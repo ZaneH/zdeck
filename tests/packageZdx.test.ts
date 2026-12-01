@@ -6,13 +6,13 @@ import { unzipSync } from 'fflate';
 // @ts-expect-error project packaging module deliberately uses plain Node ESM
 import { packageZdx } from '../scripts/package-zdx.mjs';
 // @ts-expect-error existing offline folder packagers
-import { packageSpotify, packageHomeAssistant } from '../scripts/package-spotify.mjs';
+import { packageSpotify, packageHomeAssistant, packageStockQuotes } from '../scripts/package-spotify.mjs';
 
 describe('offline root-layout .zdx packaging', () => {
-  it('packages complete self-contained Spotify and HA archives without evaluating entrypoints', async () => {
+  it('packages complete self-contained Spotify, HA and Stock Quotes archives without evaluating entrypoints', async () => {
     const temp = await realpath(await mkdtemp(join(tmpdir(), 'zdeck-zdx-')));
     try {
-      for (const [id, build] of [['spotify', packageSpotify], ['home-assistant', packageHomeAssistant]] as const) {
+      for (const [id, build] of [['spotify', packageSpotify], ['home-assistant', packageHomeAssistant], ['stock-quotes', packageStockQuotes]] as const) {
         const folder = await build(join(temp, id)); const output = join(temp, `${id}.zdx`);
         const result = await packageZdx(folder, output);
         expect(result.id).toBe(id); expect(result.sha256).toMatch(/^[a-f0-9]{64}$/);

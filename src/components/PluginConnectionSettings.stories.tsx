@@ -8,12 +8,13 @@ const schema: PluginSettingsSchema = {
   url: { type: "text", label: "Home Assistant URL" },
   token: { type: "secret", label: "Long-lived access token" },
 };
-type Fixture = "empty" | "configured" | "load-failure" | "save-failure" | "connected" | "untrusted" | "corrupt";
+type Fixture = "empty" | "configured" | "load-failure" | "save-failure" | "connected" | "untrusted" | "corrupt" | "stocks";
 
 function SettingsExample({ initial = "empty", width = 720 }: { initial?: Fixture; width?: number }) {
   const secretSaved = useRef(initial === "configured");
   const corrupt = useRef(initial === "corrupt");
-  const values = useRef<Record<string, string>>(initial === "configured" ? { url: "http://homeassistant.local:8123" } : {});
+  const values = useRef<Record<string, string>>(initial === "stocks" ? { tickers: "AAPL, MSFT" }
+    : initial === "configured" ? { url: "http://homeassistant.local:8123" } : {});
   const [note, setNote] = useState("Local fixture only. The injected fake never calls native IPC, a keyring or Home Assistant.");
   const io = {
     load: async (): Promise<PluginSettingsView> => {
@@ -34,7 +35,8 @@ function SettingsExample({ initial = "empty", width = 720 }: { initial?: Fixture
     },
   };
   return <div style={{ width, maxWidth: "100%" }}><p className="field-note" role="status">{note}</p>
-    <PluginConnectionSettings id="home-assistant" schema={schema} trusted={initial !== "untrusted"}
+    <PluginConnectionSettings id={initial === "stocks" ? "stock-quotes" : "home-assistant"}
+      schema={initial === "stocks" ? { tickers: { type: "text", label: "Tickers" } } : schema} trusted={initial !== "untrusted"}
       connected={initial === "connected"} io={io} />
   </div>;
 }
@@ -125,6 +127,35 @@ export const UntrustedDisabled: Story = { args: { initial: "untrusted" }, play: 
   const canvas = await open(canvasElement);
   expect(canvas.getByText("Trust this exact package before configuring it. Settings do not enable the plugin.")).toBeVisible();
   expect(canvas.getByRole("button", { name: "Load settings" })).toBeDisabled();
+}};
+
+export const StockTickersSpacingAndHelp: Story = { args: { initial: "stocks", width: 320 }, play: async ({ canvasElement }) => {
+  const canvas = await open(canvasElement);
+  const summary = canvas.getByText("Connection settings");
+  const load = canvas.getByRole("button", { name: "Load settings" });
+  expect(load.getBoundingClientRect().top - summary.getBoundingClientRect().bottom).toBeGreaterThanOrEqual(16);
+  const help = canvas.getByRole("button", { name: "About saved plugin settings" });
+  expect(canvas.queryByRole("tooltip")).not.toBeInTheDocument();
+  await userEvent.hover(help);
+  await waitFor(() => expect(canvas.getByRole("tooltip")).toBeVisible());
+  expect(canvas.getByRole("tooltip")).toHaveTextContent("saved securely on this computer");
+  await userEvent.keyboard("{Escape}");
+  expect(canvas.queryByRole("tooltip")).not.toBeInTheDocument();
+  await userEvent.unhover(help);
+  help.focus();
+  await waitFor(() => expect(canvas.getByRole("tooltip")).toBeVisible());
+  await userEvent.keyboard("{Escape}");
+  expect(canvas.queryByRole("tooltip")).not.toBeInTheDocument();
+  await userEvent.click(load);
+  const tickers = await canvas.findByLabelText("Tickers");
+  expect(tickers).toHaveValue("AAPL, MSFT");
+  expect(tickers.closest("label")!.getBoundingClientRect().top - summary.getBoundingClientRect().bottom).toBeGreaterThanOrEqual(16);
+  expect(canvas.getByRole("button", { name: "Apply settings" }).getBoundingClientRect().top - tickers.getBoundingClientRect().bottom).toBeGreaterThanOrEqual(16);
+  await userEvent.click(canvas.getByRole("button", { name: "About saved plugin settings" }));
+  const tooltip = canvas.getByRole("tooltip");
+  await waitFor(() => expect(tooltip).toBeVisible());
+  expect(tooltip.getBoundingClientRect().left).toBeGreaterThanOrEqual(canvasElement.getBoundingClientRect().left);
+  expect(tooltip.getBoundingClientRect().right).toBeLessThanOrEqual(canvasElement.getBoundingClientRect().right);
 }};
 
 export const Narrow: Story = { args: { initial: "configured", width: 320 }, play: async ({ canvasElement }) => {

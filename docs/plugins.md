@@ -41,6 +41,33 @@ Desktop startup requests `plugin_catalog` and cached `plugin_snapshots` only. Na
 
 Deck schema v2 stores only plugin IDs, action IDs and bounded integer/boolean arguments—not launch paths, connection settings or secrets. Valid v1 decks migrate in memory; migration alone does not rewrite stored data. A later explicit edit/save writes v2. The native filename remains `deck.v1.json`; older app versions cannot read the new schema.
 
+## Stock Quotes: external no-key plugin (unreleased)
+
+Stock Quotes lives in `plugins/stock-quotes`, not in the built-in action library.
+Build the app, then run `npm run plugin:zdx:stock-quotes` for a self-contained
+`dist/plugins/stock-quotes.zdx` (or `npm run plugin:package:stock-quotes` for a
+complete folder). Local archive installation uses the same disabled/untrusted
+review flow as other plugins. The registry catalogue entry remains in development
+until an authorized signed release, immutable hosting and native QA are complete.
+
+Trust the package, load its settings, enter up to ten comma-separated Yahoo Finance
+tickers (`AAPL, MSFT`; blank uses `AAPL`), Apply, Enable and Read state. Add a
+**Stock price (may be delayed)** or **Stock daily change (%)** value and choose its
+ticker in the existing Inspector dropdown. The existing OS credential-store settings
+path persists the list; the deck stores only deterministic numeric bindings.
+Reordering or restarting does not retarget a saved stock tile.
+
+The plugin uses Yahoo's unofficial no-key HTTPS chart endpoint. Quotes are
+regular-session, possibly delayed, with source market timestamps and currencies;
+not live trading or after-hours prices. Refresh is deliberate, with a 30-second
+cache and no background polling/retries. Each unavailable ticker loses its
+observation without stopping other tickers. No network access happens on enable
+or configure. See the [plugin README](../plugins/stock-quotes/README.md) for setup,
+provider terms, limits, privacy and release gaps. No remote autocomplete, new
+frontend component, dependency or protocol extension was added. Fake tests run
+with `npm run plugin:test:stock-quotes`; three-OS CI is configured but native
+Windows/macOS/Linux installation and rendering still require verification.
+
 ## Home Assistant: first usable slice
 
 Package offline with `npm run plugin:package:home-assistant` **after** `npm run build`.
