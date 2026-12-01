@@ -136,7 +136,7 @@ export function patchControl(control: Control, patch: ControlPatch): Control {
   const icon = patch.icon === undefined ? control.icon : patch.icon;
   if (patch.rowSpan !== undefined && !isSpan(patch.rowSpan, MAX_ROW_SPAN)) return control;
   if (patch.columnSpan !== undefined && !isSpan(patch.columnSpan, MAX_COLUMN_SPAN)) return control;
-  const presentation = actionChanged ? undefined : patch.presentation ?? control.presentation;
+  const presentation = patch.presentation ?? (actionChanged ? undefined : control.presentation);
   if (presentation !== undefined && !validPresentation(action, presentation)) return control;
   const base = {
     ...(presentation ? { presentation } : {}),

@@ -77,6 +77,31 @@ export const AddAndConfigure: Story = { play: async ({ canvasElement }) => {
   await userEvent.click(canvas.getByRole("button", { name: "Remove Live" }));
   expect(within(canvas.getByRole("list", { name: "Workflow actions" })).queryAllByRole("listitem")).toHaveLength(0);
 } };
+export const ChangeAction: Story = { play: async ({ canvasElement }) => {
+  const canvas = within(canvasElement);
+  await userEvent.click(canvas.getByRole("button", { name: /^2.*Volume/ }));
+  const card = canvas.getByLabelText("Default volume").closest("li")!;
+  const trigger = within(card).getByRole("button", { name: "Action" });
+  trigger.focus(); await userEvent.keyboard("{Enter}");
+  const dialog = within(canvas.getByRole("dialog", { name: "Choose an action" }));
+  expect(dialog.getByRole("searchbox", { name: "Search actions" })).toHaveFocus();
+  expect(dialog.queryByRole("button", { name: "Workflows" })).not.toBeInTheDocument();
+  await userEvent.click(dialog.getByRole("button", { name: "System" }));
+  expect(dialog.queryByRole("button", { name: "Choose OBS scene" })).not.toBeInTheDocument();
+  await userEvent.type(dialog.getByRole("searchbox"), "mic");
+  await userEvent.click(dialog.getByRole("button", { name: "Choose Microphone mute" }));
+  expect(canvas.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(trigger).toHaveFocus();
+  expect(within(card).getByRole("button", { name: /^2.*Mic mute/ })).toBeVisible();
+  expect(within(card).queryByLabelText("Default volume")).not.toBeInTheDocument();
+  await userEvent.click(trigger);
+  const reopened = within(canvas.getByRole("dialog", { name: "Choose an action" }));
+  expect(reopened.getByRole("searchbox")).toHaveValue("");
+  expect(reopened.getByRole("button", { name: "All" })).toHaveAttribute("aria-pressed", "true");
+  await userEvent.click(reopened.getByRole("button", { name: "Close action picker" }));
+  expect(trigger).toHaveFocus();
+  expect(within(card).getByRole("button", { name: /^2.*Mic mute/ })).toBeVisible();
+} };
 export const Narrow: Story = { args: { width: 260 }, play: async ({ canvasElement }) => {
   const canvas = within(canvasElement);
   await userEvent.click(canvas.getByRole("button", { name: /^2.*Volume/ }));

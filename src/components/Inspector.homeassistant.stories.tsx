@@ -51,6 +51,25 @@ const assertFits = (element: HTMLElement) => {
     expect(node.getBoundingClientRect().right).toBeLessThanOrEqual(element.getBoundingClientRect().right + 1);
   }
 };
+export const SearchableActionPicker: Story = { args: { fixture: "fixed", long: false }, play: async ({ canvasElement }) => {
+  const canvas = within(canvasElement);
+  const trigger = canvas.getByRole("button", { name: "Action" });
+  await userEvent.click(trigger);
+  let dialog = within(canvas.getByRole("dialog", { name: "Choose an action" }));
+  await userEvent.click(dialog.getByRole("button", { name: "Plugins" }));
+  await userEvent.click(dialog.getByRole("button", { name: "Choose Power (home-assistant)" }));
+  expect(canvas.getByRole("button", { name: "On press: Turn on" })).toBeVisible();
+  expect(canvas.getByRole("button", { name: "Entity: Kitchen light" })).toBeVisible();
+  expect(canvas.getByLabelText("Label")).toHaveValue("Kitchen light");
+  expect(trigger).toHaveFocus();
+  await userEvent.click(trigger);
+  dialog = within(canvas.getByRole("dialog", { name: "Choose an action" }));
+  await userEvent.type(dialog.getByRole("searchbox"), "temperature");
+  await userEvent.click(dialog.getByRole("button", { name: "Choose Temperature (home-assistant)" }));
+  expect(canvas.getByLabelText("Temperature reading")).toBeVisible();
+  expect(canvas.queryByRole("button", { name: "On press: Turn on" })).not.toBeInTheDocument();
+  expect(trigger).toHaveFocus();
+} };
 export const SelectedLongEntity: Story = { play: async ({ canvasElement }) => {
   const canvas = within(canvasElement);
   expect(canvas.queryByRole("button", { name: /^On press:/ })).not.toBeInTheDocument();

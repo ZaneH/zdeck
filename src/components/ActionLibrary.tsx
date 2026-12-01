@@ -21,6 +21,8 @@ const CATEGORIES: CategoryFilter[] = [
 interface ActionLibraryProps {
   workflows?: Workflow[];
   stepsOnly?: boolean;
+  selecting?: boolean;
+  onClose?: () => void;
   pageName: string;
   disabled?: boolean;
   dialogRef: RefObject<HTMLDialogElement | null>;
@@ -28,7 +30,7 @@ interface ActionLibraryProps {
   onAdd: (kind: ActionKind, options?: ControlOptions) => void;
 }
 
-export function ActionLibrary({ pageName, disabled = false, dialogRef, manifests = [], workflows = [], stepsOnly = false, onAdd }: ActionLibraryProps) {
+export function ActionLibrary({ pageName, disabled = false, dialogRef, manifests = [], workflows = [], stepsOnly = false, selecting = false, onClose, onAdd }: ActionLibraryProps) {
   const titleId = useId();
   const searchId = useId();
   const [query, setQuery] = useState("");
@@ -52,7 +54,7 @@ export function ActionLibrary({ pageName, disabled = false, dialogRef, manifests
       options: { label: action.title, pluginId: manifest.id, pluginAction: action.id, pluginArgs: pluginDefaults(action),
         ...(manifest.values?.some((value) => value.id === action.id) ? { presentation: "value" as const }
           : pluginControlField(action)?.[1].type === "integer" ? { presentation: "slider" as const }
-          : pluginControlField(action)?.[1].type === "boolean" ? { presentation: "toggle-switch" as const } : {}) },
+          : pluginControlField(action)?.[1].type === "boolean" ? { presentation: "toggle-switch" as const } : {}) } as ControlOptions,
     }))),
   ];
   const filtered = catalog.filter(
@@ -65,16 +67,16 @@ export function ActionLibrary({ pageName, disabled = false, dialogRef, manifests
   );
 
   return (
-    <dialog ref={dialogRef} className="action-library dialog" aria-labelledby={stepsOnly ? titleId : "action-picker-title"} onClose={reset}>
+    <dialog ref={dialogRef} className="action-library dialog" aria-labelledby={stepsOnly || selecting ? titleId : "action-picker-title"} onClose={() => { reset(); onClose?.(); }}>
       <div className="dialog-heading">
-        <h2 id={stepsOnly ? titleId : "action-picker-title"}>{stepsOnly ? "Add an action" : "Add a control"}</h2>
+        <h2 id={stepsOnly || selecting ? titleId : "action-picker-title"}>{selecting ? "Choose an action" : stepsOnly ? "Add an action" : "Add a control"}</h2>
         <button type="button" className="icon-button" onClick={close} aria-label="Close action picker">
           <X size={16} aria-hidden="true" />
         </button>
       </div>
       <div className="search-field">
         <Search size={16} aria-hidden="true" />
-        <input id={stepsOnly ? searchId : "action-search"} type="search" aria-label="Search actions" placeholder="Search actions…" value={query} onChange={(event) => setQuery(event.target.value)} />
+        <input id={stepsOnly || selecting ? searchId : "action-search"} type="search" aria-label="Search actions" placeholder="Search actions…" value={query} onChange={(event) => setQuery(event.target.value)} />
       </div>
       <div className="action-categories" role="group" aria-label="Filter actions by category">
         {categories.map((item) => (
@@ -99,8 +101,8 @@ export function ActionLibrary({ pageName, disabled = false, dialogRef, manifests
               <h3 className="action-group-title">{item}</h3>
               {actions.map((action) => (
                 <button
-                  key={`${action.kind}-${action.options?.pluginId ?? ""}-${action.options?.pluginAction ?? ""}`} type="button" className="action-row" disabled={disabled}
-                  aria-label={`Add ${action.name}${action.options?.pluginId ? ` (${action.options.pluginId})` : ""} to ${pageName}`}
+                  key={`${action.kind}-${action.options?.workflowId ?? ""}-${action.options?.pluginId ?? ""}-${action.options?.pluginAction ?? ""}`} type="button" className="action-row" disabled={disabled}
+                  aria-label={`${selecting ? "Choose" : "Add"} ${action.name}${action.options?.pluginId ? ` (${action.options.pluginId})` : ""}${selecting ? "" : ` to ${pageName}`}`}
                   onClick={() => { onAdd(action.kind, action.options); close(); }}
                 >
                   <ActionIcon kind={action.kind} icon={action.icon ? { type: "image", src: action.icon } : undefined} size={20} />
@@ -108,7 +110,7 @@ export function ActionLibrary({ pageName, disabled = false, dialogRef, manifests
                     <span className="action-row-name">{action.name}</span>
                     <span className="action-row-note">{action.description}{action.kind === "mic-mute" ? " Not an OBS input." : ""}</span>
                   </span>
-                  <Plus size={16} aria-hidden="true" />
+                  {!selecting ? <Plus size={16} aria-hidden="true" /> : null}
                 </button>
               ))}
             </section>

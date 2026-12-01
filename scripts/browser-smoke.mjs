@@ -593,7 +593,7 @@ try {
   check('icon search filters choices', await editor.waitFor("document.querySelectorAll('.icon-picker-grid button').length === 1"));
   await editor.eval("document.querySelector('.icon-picker-grid button').focus()");
   await pressKey(editor, 'Enter', 'Enter', 13, '\r');
-  check('keyboard selects a custom icon without changing the action', await editor.waitFor("!!document.querySelector('.control-tile.is-selected .lucide-star') && document.querySelector('.action-picker [aria-pressed=\"true\"]').textContent === 'OBS scene'"));
+  check('keyboard selects a custom icon without changing the action', await editor.waitFor("!!document.querySelector('.control-tile.is-selected .lucide-star') && document.querySelector('button.action-picker .icon-picker-status').textContent === 'OBS scene'"));
   await editor.eval(setValue('.icon-picker input[type=search]', ''));
   await editor.screenshot('/tmp/zdeck-custom-icons-builtins.png');
   check("remove button keeps danger text with a visible tinted surface and border", await editor.eval("(() => { const cs = getComputedStyle(document.querySelector('.inspector-actions .button.danger')); return cs.color === 'rgb(239, 167, 176)' && cs.borderTopWidth === '1px' && cs.borderTopColor !== 'rgba(0, 0, 0, 0)' && cs.backgroundColor !== 'rgba(0, 0, 0, 0)' && cs.boxShadow !== 'none'; })()"));
@@ -655,7 +655,7 @@ try {
   await editor.eval(clickText('.control-tile .tile-primary', 'Go live edited'));
 
   // Spans persist without forcing extra implicit columns on narrower grids.
-  check('action dropdown header has no action icon', await editor.eval("!document.querySelector('.action-picker > summary .lucide:not(.icon-picker-toggle)')"));
+  check('action picker trigger has only its disclosure icon', await editor.eval("document.querySelectorAll('button.action-picker svg').length === 1 && !!document.querySelector('button.action-picker .lucide-chevron-down')"));
   check('layout omits the redundant note', await editor.eval("!document.querySelector('.span-fields .field-note')"));
   check('sizing uses Width and Height without renaming persisted spans', await editor.eval("[...document.querySelectorAll('.span-fields label > span')].map(n => n.textContent).join('|') === 'Width|Height'"));
   await typeInput(editor, '.span-fields label:first-child input', '4');
@@ -692,12 +692,12 @@ try {
   await editor.eval(clickText('.icon-picker:not(.action-picker) button', 'Use action default'));
   check('reset restores action default', await editor.waitFor("!!document.querySelector('.control-tile.is-selected .lucide-clapperboard') && !document.querySelector('.control-tile.is-selected .lucide-star')"));
 
-  await editor.eval("document.querySelector('.action-picker > summary').focus()");
+  await editor.eval("document.querySelector('button.action-picker').focus()");
   await pressKey(editor, 'Enter', 'Enter', 13, '\r');
-  check('action dropdown opens with a keyboard and exposes its selected action', await editor.eval("document.querySelector('.action-picker').open && document.querySelector('.action-picker [aria-pressed=true]').textContent === 'OBS scene'"));
-  await editor.eval("document.querySelector('.action-picker [aria-pressed=true]').focus()");
+  check('action chooser opens with a keyboard and focuses searchable filters', await editor.waitFor("!!document.querySelector('.action-library[open] .action-categories') && document.activeElement === document.querySelector('.action-library[open] input[type=search]')"));
+  await editor.eval("document.querySelector('.action-library[open] [aria-label=\"Choose OBS scene\"]').focus()");
   await pressKey(editor, 'Enter', 'Enter', 13, '\r');
-  check('action choice closes the picker and restores focus to its trigger', await editor.waitFor("!document.querySelector('.action-picker').open && document.activeElement === document.querySelector('.action-picker > summary')"));
+  check('action choice closes the picker and restores focus to its trigger', await editor.waitFor("!document.querySelector('.action-library[open]') && document.activeElement === document.querySelector('button.action-picker')"));
 
   // ------------------------------------------------------------ settings + theme dropdowns
   await editor.eval(click('[aria-label="Open settings"]'));

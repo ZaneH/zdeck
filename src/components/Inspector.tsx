@@ -1,9 +1,9 @@
 import { compatiblePresentations, effectivePresentation, controlContract } from "../lib/presentations";
 import type { Presentation } from "../lib/types";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { ChevronDown, Trash2 } from "lucide-react";
-import { ActionIcon } from "./ActionIcon";
+import { ActionLibrary } from "./ActionLibrary";
 import { Dropdown } from "./Dropdown";
 import { isSpan, MAX_COLUMN_SPAN, MAX_ROW_SPAN } from "../lib/deck";
 import { ACTION_CATALOG, clampVolume } from "../lib/actions";
@@ -177,6 +177,14 @@ export function Inspector({
   onPreviewPress,
   onPreviewVolume,
 }: InspectorProps) {
+  const actionPicker = useRef<HTMLDialogElement>(null);
+  const [choosingAction, setChoosingAction] = useState(false);
+  useEffect(() => {
+    if (choosingAction) {
+      actionPicker.current?.showModal();
+      actionPicker.current?.querySelector<HTMLInputElement>('input[type="search"]')?.focus();
+    }
+  }, [choosingAction]);
   const obsActive = obs.native && obs.status === "connected";
   const systemNative = system.native;
   const obsScene = control?.action === "obs-scene" ? control.scene : null;
@@ -234,24 +242,18 @@ export function Inspector({
               />
             </label>
 
-            <details className="icon-picker action-picker">
-              <summary><span>Action</span>
-                <span className="icon-picker-status">{control.action === "workflow" ? "Workflow" : control.action === "plugin" ? control.pluginId : ACTION_CATALOG.find((action) => action.kind === control.action)?.name}</span>
-                <ChevronDown className="icon-picker-toggle" size={16} aria-hidden="true" />
-              </summary>
-              <div className="icon-picker-body" role="group" aria-label="Choose action">
-                {!configurationOnly ? workflows.map(workflow => <button type="button" key={workflow.id}
-                  aria-pressed={control.action === "workflow" && control.workflowId === workflow.id}
-                  onClick={() => onPatch({ action: "workflow", workflowId: workflow.id })}><ActionIcon kind="workflow" size={18} />{workflow.name}</button>) : null}
-                {ACTION_CATALOG.map((action) => <button type="button" key={action.kind} aria-pressed={control.action === action.kind}
-                  onClick={(event) => {
-                    onPatch({ action: action.kind });
-                    const details = event.currentTarget.closest("details")!;
-                    details.open = false;
-                    details.querySelector("summary")?.focus();
-                  }}><ActionIcon kind={action.kind} size={18} />{action.name}</button>)}
-              </div>
-            </details>
+            <button type="button" className="dropdown-trigger action-picker" aria-label="Action" aria-haspopup="dialog"
+              onClick={() => setChoosingAction(true)}>
+              <span>Action</span>
+              <span className="icon-picker-status">{control.action === "workflow" ? "Workflow" : control.action === "plugin" ? control.pluginId : ACTION_CATALOG.find((action) => action.kind === control.action)?.name}</span>
+              <ChevronDown size={16} aria-hidden="true" />
+            </button>
+            {choosingAction ? <ActionLibrary dialogRef={actionPicker} selecting stepsOnly={configurationOnly} pageName={pageName} onClose={() => setChoosingAction(false)}
+              workflows={workflows} manifests={enabledPluginManifests(plugin.snapshots)} onAdd={(kind, options) => {
+                if (kind === control.action && (control.action === "plugin" ? control.pluginId === options?.pluginId && control.pluginAction === options?.pluginAction
+                  : control.action === "workflow" ? control.workflowId === options?.workflowId : true)) return;
+                onPatch({ action: kind, ...options, ...(configurationOnly ? { presentation: "button" } : {}) });
+              }} /> : null}
 
             {!configurationOnly ? <><details className="icon-picker action-picker presentation-picker">
               <summary><span>Presentation</span>

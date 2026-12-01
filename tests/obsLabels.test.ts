@@ -1,5 +1,7 @@
 import { expect, it, vi } from "vitest";
+import { createElement } from "react";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { Inspector } from "../src/components/Inspector";
 import { createControl } from "../src/lib/actions";
 import type { Control } from "../src/lib/types";
@@ -13,12 +15,17 @@ function find(node: ReactNode, predicate: (node: Node) => boolean): Node | undef
 }
 function editor(control: Control, connected = false) {
   const onPatch = vi.fn();
-  const tree = Inspector({
-    control, pageName: "Stream", previewVolume: 50,
-    obs: { native: connected, status: connected ? "connected" : "disconnected", pendingScene: null, scenes: ["Camera", "Break"], lastSwitch: null },
-    system: { native: false }, plugin: { snapshots: {} },
-    onPatch, onRemove: vi.fn(), onPreviewPress: vi.fn(), onPreviewVolume: vi.fn(),
-  } as unknown as ComponentProps<typeof Inspector>);
+  let tree!: ReturnType<typeof Inspector>;
+  function RenderInspector() {
+    tree = Inspector({
+      control, pageName: "Stream", previewVolume: 50,
+      obs: { native: connected, status: connected ? "connected" : "disconnected", pendingScene: null, scenes: ["Camera", "Break"], lastSwitch: null },
+      system: { native: false }, plugin: { snapshots: {} },
+      onPatch, onRemove: vi.fn(), onPreviewPress: vi.fn(), onPreviewVolume: vi.fn(),
+    } as unknown as ComponentProps<typeof Inspector>);
+    return null;
+  }
+  renderToStaticMarkup(createElement(RenderInspector));
   return { tree, onPatch, input: find(tree, node => node.type === "input" && node.key?.endsWith("-label") === true)!.props };
 }
 

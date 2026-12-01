@@ -10,6 +10,7 @@ import {
   MAX_PAGES,
   normalizeDeck,
   pageControls,
+  patchControl,
   moveControl,
   movePage,
   removeControl,
@@ -22,6 +23,14 @@ import {
 describe("deck editing", () => {
   it("creates a valid sample deck", () => {
     expect(isDeck(createDefaultDeck())).toBe(true);
+  });
+
+  it("uses the picker's explicit presentation when changing actions without retaining stale presentation", () => {
+    const control = createControl("volume");
+    const plugin = patchControl(control, { action: "plugin", pluginId: "test-plugin", pluginAction: "value", pluginArgs: {}, presentation: "value" });
+    expect(plugin).toMatchObject({ id: control.id, action: "plugin", presentation: "value" });
+    expect(patchControl(plugin, { action: "mic-mute" })).not.toHaveProperty("presentation");
+    expect(patchControl(control, { action: "mic-mute", presentation: "slider" })).toBe(control);
   });
 
   it("adds a control and reports the new control", () => {
