@@ -35,7 +35,28 @@ export const AllActions: Story = { render: () => <div style={{ display: "grid", 
 export const Busy: Story = { args: { busy: true, disabled: true, semantics: "remote" },
   decorators: [(Story) => <div style={{ maxWidth: 240 }}><Story /></div>] };
 export const Disabled: Story = { render: () => <div style={{ maxWidth: 240 }}><TileExample control={controls[1]} disabled /></div> };
-export const SelectedEditor: Story = { render: () => <div style={{ maxWidth: 240 }}><TileExample control={controls[0]} selected /></div> };
+export const SelectedEditor: Story = {
+  render: () => <div style={{ display: "grid", gap: 20, maxWidth: 300 }}>
+    {(["plain", "glass", "terminal", "macintosh", "subway"] as const).map(appearance => <section key={appearance} className="deck-section" data-appearance={appearance} aria-label={appearance}>
+      <TileExample control={controls[0]} selected />
+      <TileExample control={controls[1]} />
+    </section>)}
+  </div>,
+  play: async ({ canvasElement }) => {
+    const selected = canvasElement.querySelectorAll<HTMLElement>(".control-tile.is-selected");
+    expect(selected).toHaveLength(5);
+    for (const tile of selected) {
+      const style = getComputedStyle(tile);
+      expect(style.outlineStyle).toBe("solid");
+      expect(style.outlineWidth).toBe("2px");
+      expect(style.outlineOffset).toBe("3px");
+      expect(style.outlineColor).not.toBe("rgba(0, 0, 0, 0)");
+    }
+    for (const tile of canvasElement.querySelectorAll<HTMLElement>(".control-tile:not(.is-selected)")) {
+      expect(getComputedStyle(tile).outlineStyle).toBe("none");
+    }
+  },
+};
 export const LongLabel: Story = { render: () => <div style={{ width: 200, maxWidth: "100%" }}>
   <TileExample control={{ ...controls[0], label: "A deliberately long control label to check wrapping and truncation" }} />
 </div> };
