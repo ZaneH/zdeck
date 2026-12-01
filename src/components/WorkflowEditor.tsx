@@ -28,7 +28,6 @@ export function WorkflowEditor({ deck, disabled, obs, system, plugin, onChange, 
   const picker = useRef<HTMLDialogElement>(null);
   const workflows = deck.workflows ?? [];
   const workflow = workflows.find(w => w.id === selectedId) ?? workflows[0];
-  const step = workflow?.steps.find(s => s.id === stepId) ?? null;
   const move = (id: string, delta: number) => { if (!disabled && workflow) onChange(moveWorkflowStep(deck, workflow.id, id, delta)); };
   return <details className="panel workflow-editor" open>
     <summary className="panel-head"><span>Workflows</span><span className="panel-hint">{workflows.length || "Chain actions"}</span></summary>
@@ -62,11 +61,14 @@ export function WorkflowEditor({ deck, disabled, obs, system, plugin, onChange, 
                 if (from >= 0 && to >= 0 && from !== to) move(gesture!.id, to - from);
                 drag.current = null; setDraggingId(null); if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId); }}
               onPointerCancel={() => { drag.current = null; setDraggingId(null); }} onLostPointerCapture={() => { drag.current = null; setDraggingId(null); }}><GripVertical size={16} aria-hidden="true" /></button>
-            <button type="button" className="workflow-step-select" aria-pressed={item.id === stepId} onClick={() => setStepId(item.id)}>
+            <button type="button" className="workflow-step-select" aria-expanded={item.id === stepId} onClick={() => setStepId(current => current === item.id ? null : item.id)}>
               <span className="workflow-step-number">{index + 1}</span><ActionIcon kind={item.action} size={18} /><span><strong>{item.label}</strong><small>{controlSummary(item)}</small></span>
             </button>
             <div className="workflow-step-moves"><button type="button" className="icon-button" disabled={disabled || index === 0} aria-label={`Move step ${index + 1} up`} onClick={() => move(item.id, -1)}><ArrowUp size={14} aria-hidden="true" /></button>
               <button type="button" className="icon-button" disabled={disabled || index === workflow.steps.length - 1} aria-label={`Move step ${index + 1} down`} onClick={() => move(item.id, 1)}><ArrowDown size={14} aria-hidden="true" /></button></div>
+            {item.id === stepId ? <fieldset className="workflow-step-settings" disabled={disabled}><legend className="sr-only">Selected step configuration</legend><Inspector configurationOnly control={item} pageName={workflow.name} obs={obs} system={system} plugin={plugin} previewVolume={0}
+              onPatch={patch => onChange(patchWorkflowStep(deck, workflow.id, item.id, patch))} onRemove={() => onChange(removeWorkflowStep(deck, workflow.id, item.id))}
+              onPreviewPress={() => {}} onPreviewVolume={() => {}} /></fieldset> : null}
           </li>)}
         </ol>
         {workflow.steps.length === 0 ? <p className="empty-note">Add the first action. Nothing runs while editing.</p> : null}
@@ -81,9 +83,6 @@ export function WorkflowEditor({ deck, disabled, obs, system, plugin, onChange, 
           setCancelBusy(true); setError(null); try { await cancelWorkflow(workflow.id); } catch { setError("Cancellation could not be delivered. Inspect the workflow before retrying."); } finally { setCancelBusy(false); }
         }}>Stop after current action</button> : null}
         {error ? <p className="settings-error" role="alert">{error}</p> : null}
-        {step ? <fieldset className="workflow-step-settings" disabled={disabled}><legend className="sr-only">Selected step configuration</legend><Inspector key={step.id} configurationOnly control={step} pageName={workflow.name} obs={obs} system={system} plugin={plugin} previewVolume={0}
-          onPatch={patch => onChange(patchWorkflowStep(deck, workflow.id, step.id, patch))} onRemove={() => onChange(removeWorkflowStep(deck, workflow.id, step.id))}
-          onPreviewPress={() => {}} onPreviewVolume={() => {}} /></fieldset> : null}
         <ActionLibrary dialogRef={picker} pageName={workflow.name} stepsOnly manifests={enabledPluginManifests(plugin.snapshots)} disabled={disabled || workflow.steps.length >= MAX_WORKFLOW_STEPS}
           onAdd={(kind, options) => { if (!disabled) { const next = addWorkflowStep(deck, workflow.id, kind, options); onChange(next); setStepId(next.workflows?.find(w => w.id === workflow.id)?.steps.at(-1)?.id ?? null); } }} />
       </>}

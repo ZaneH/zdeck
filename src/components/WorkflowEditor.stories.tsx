@@ -34,10 +34,26 @@ export const LinearActions: Story = { play: async ({ canvasElement }) => {
   handle.focus();
   await userEvent.keyboard("{Alt>}{ArrowDown}{/Alt}");
   expect(within(list).getAllByRole("listitem")[1]).toHaveTextContent("Volume");
-  await userEvent.click(within(list).getByRole("button", { name: /^2.*Volume/ }));
-  expect(canvas.getByLabelText("Default volume")).toHaveValue(70);
-  expect(canvas.queryByRole("button", { name: "Apply 70%" })).not.toBeInTheDocument();
+  const volumeCard = within(list).getAllByRole("listitem")[1];
+  const volumeHeader = within(volumeCard).getByRole("button", { expanded: false });
+  await userEvent.click(volumeHeader);
+  expect(volumeHeader).toHaveAttribute("aria-expanded", "true");
+  const volumeInput = within(volumeCard).getByLabelText("Default volume");
+  expect(volumeInput).toHaveValue(70);
+  await userEvent.clear(volumeInput); await userEvent.type(volumeInput, "45"); await userEvent.tab();
+  expect(canvas.queryByRole("button", { name: /^Apply/ })).not.toBeInTheDocument();
   expect(canvas.queryByRole("button", { name: "Preview press" })).not.toBeInTheDocument();
+  const sceneCard = within(list).getAllByRole("listitem")[0];
+  await userEvent.click(within(sceneCard).getByRole("button", { expanded: false }));
+  expect(within(sceneCard).getByLabelText("Scene")).toHaveValue("Live");
+  expect(within(volumeCard).queryByLabelText("Default volume")).not.toBeInTheDocument();
+  await userEvent.click(canvas.getByRole("button", { name: "Move step 1 down" }));
+  expect(within(list).getAllByRole("listitem")[1]).toBe(sceneCard);
+  expect(within(sceneCard).getByLabelText("Scene")).toHaveValue("Live");
+  await userEvent.click(volumeHeader);
+  expect(within(volumeCard).getByLabelText("Default volume")).toHaveValue(45);
+  await userEvent.click(volumeHeader);
+  expect(within(volumeCard).queryByLabelText("Default volume")).not.toBeInTheDocument();
   await userEvent.click(canvas.getByRole("button", { name: "Add button" }));
   expect(canvasElement.querySelector("[data-assigned]")).toHaveAttribute("data-assigned", "New workflow");
   expect(canvasElement.scrollWidth).toBeLessThanOrEqual(canvasElement.clientWidth + 1);
@@ -54,13 +70,17 @@ export const AddAndConfigure: Story = { play: async ({ canvasElement }) => {
   await userEvent.click(canvas.getByRole("button", { name: "Add action" }));
   const dialog = within(canvas.getByRole("dialog", { name: "Add an action" }));
   await userEvent.click(dialog.getByRole("button", { name: "Add OBS scene to Start streaming" }));
-  expect(canvas.getByLabelText("Scene")).toHaveValue("Scene 1");
+  const card = within(canvas.getByRole("list", { name: "Workflow actions" })).getByRole("listitem");
+  expect(within(card).getByLabelText("Scene")).toHaveValue("Scene 1");
   await userEvent.clear(canvas.getByLabelText("Scene")); await userEvent.type(canvas.getByLabelText("Scene"), "Live"); await userEvent.tab();
   expect(canvas.getByRole("list", { name: "Workflow actions" })).toHaveTextContent("Live");
   await userEvent.click(canvas.getByRole("button", { name: "Remove Live" }));
   expect(within(canvas.getByRole("list", { name: "Workflow actions" })).queryAllByRole("listitem")).toHaveLength(0);
 } };
 export const Narrow: Story = { args: { width: 260 }, play: async ({ canvasElement }) => {
+  const canvas = within(canvasElement);
+  await userEvent.click(canvas.getByRole("button", { name: /^2.*Volume/ }));
+  expect(canvas.getByLabelText("Default volume")).toBeVisible();
   expect(canvasElement.scrollWidth).toBeLessThanOrEqual(canvasElement.clientWidth + 1);
 } };
 export const Running: Story = { args: { disabled: true }, play: async ({ canvasElement }) => {
@@ -68,4 +88,6 @@ export const Running: Story = { args: { disabled: true }, play: async ({ canvasE
   expect(canvas.getByRole("button", { name: "New workflow" })).toBeDisabled();
   expect(canvas.getByRole("button", { name: "Add action" })).toBeDisabled();
   expect(canvas.getByRole("button", { name: "Move step 2 up" })).toBeDisabled();
+  await userEvent.click(canvas.getByRole("button", { name: /^2.*Volume/ }));
+  expect(canvas.getByLabelText("Default volume")).toBeDisabled();
 } };
