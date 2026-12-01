@@ -1,11 +1,11 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import type { RefObject } from "react";
 import { Plus, Search, X } from "lucide-react";
 import { ACTION_CATALOG } from "../lib/actions";
 import { pluginControlField, pluginDefaults } from "../lib/plugin";
 import type { PluginManifest } from "../lib/plugin";
 import { useDialogBackdrop } from "../lib/useDialogBackdrop";
-import type { ActionKind, ControlOptions } from "../lib/types";
+import type { ActionKind, ControlOptions, Workflow } from "../lib/types";
 import { ActionIcon } from "./ActionIcon";
 
 type ActionCategory = (typeof ACTION_CATALOG)[number]["category"];
@@ -15,9 +15,12 @@ const CATEGORIES: CategoryFilter[] = [
   "All",
   ...Array.from(new Set(ACTION_CATALOG.map((action) => action.category))),
   "Plugins",
+  "Workflows",
 ];
 
 interface ActionLibraryProps {
+  workflows?: Workflow[];
+  stepsOnly?: boolean;
   pageName: string;
   disabled?: boolean;
   dialogRef: RefObject<HTMLDialogElement | null>;
@@ -25,7 +28,9 @@ interface ActionLibraryProps {
   onAdd: (kind: ActionKind, options?: ControlOptions) => void;
 }
 
-export function ActionLibrary({ pageName, disabled = false, dialogRef, manifests = [], onAdd }: ActionLibraryProps) {
+export function ActionLibrary({ pageName, disabled = false, dialogRef, manifests = [], workflows = [], stepsOnly = false, onAdd }: ActionLibraryProps) {
+  const titleId = useId();
+  const searchId = useId();
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<CategoryFilter>("All");
   useDialogBackdrop(dialogRef);
@@ -35,11 +40,14 @@ export function ActionLibrary({ pageName, disabled = false, dialogRef, manifests
     setCategory("All");
   };
   const close = () => { reset(); dialogRef.current?.close(); };
-  const categories = CATEGORIES.filter((item) => item !== "Plugins" || manifests.length > 0);
+  const categories = CATEGORIES.filter((item) => (item !== "Plugins" || manifests.length > 0) && (item !== "Workflows" || !stepsOnly && workflows.length > 0));
   const needle = query.trim().toLowerCase();
   const catalog = [
     ...ACTION_CATALOG.map((action) => ({ ...action, icon: undefined, options: undefined as ControlOptions | undefined })),
-    ...manifests.flatMap((manifest) => [...manifest.actions, ...(manifest.values ?? [])].map((action) => ({ kind: "plugin" as const, name: action.title, category: "Plugins" as const,
+    ...workflows.filter(() => !stepsOnly).map(workflow => ({ kind: "workflow" as const, name: workflow.name, category: "Workflows" as const,
+      description: `${workflow.steps.length} actions in order`, note: undefined, defaultLabel: workflow.name, icon: undefined,
+      options: { workflowId: workflow.id, label: workflow.name } as ControlOptions })),
+    ...manifests.flatMap((manifest) => [...manifest.actions, ...(stepsOnly ? [] : manifest.values ?? [])].map((action) => ({ kind: "plugin" as const, name: action.title, category: "Plugins" as const,
       description: `${manifest.id} · ${action.id}`, note: "Trusted local plugin", defaultLabel: action.title, icon: manifest.icon,
       options: { label: action.title, pluginId: manifest.id, pluginAction: action.id, pluginArgs: pluginDefaults(action),
         ...(manifest.values?.some((value) => value.id === action.id) ? { presentation: "value" as const }
@@ -57,16 +65,16 @@ export function ActionLibrary({ pageName, disabled = false, dialogRef, manifests
   );
 
   return (
-    <dialog ref={dialogRef} className="action-library dialog" aria-labelledby="action-picker-title" onClose={reset}>
+    <dialog ref={dialogRef} className="action-library dialog" aria-labelledby={stepsOnly ? titleId : "action-picker-title"} onClose={reset}>
       <div className="dialog-heading">
-        <h2 id="action-picker-title">Add a control</h2>
+        <h2 id={stepsOnly ? titleId : "action-picker-title"}>{stepsOnly ? "Add an action" : "Add a control"}</h2>
         <button type="button" className="icon-button" onClick={close} aria-label="Close action picker">
           <X size={16} aria-hidden="true" />
         </button>
       </div>
       <div className="search-field">
         <Search size={16} aria-hidden="true" />
-        <input id="action-search" type="search" aria-label="Search actions" placeholder="Search actions…" value={query} onChange={(event) => setQuery(event.target.value)} />
+        <input id={stepsOnly ? searchId : "action-search"} type="search" aria-label="Search actions" placeholder="Search actions…" value={query} onChange={(event) => setQuery(event.target.value)} />
       </div>
       <div className="action-categories" role="group" aria-label="Filter actions by category">
         {categories.map((item) => (
@@ -81,7 +89,7 @@ export function ActionLibrary({ pageName, disabled = false, dialogRef, manifests
           </button>
         ))}
       </div>
-      {disabled ? <p className="field-note">This page has reached its control limit.</p> : null}
+      {disabled ? <p className="field-note">{stepsOnly ? "This workflow has reached its action limit." : "This page has reached its control limit."}</p> : null}
       <div className="action-groups">
         {categories.filter((item) => item !== "All").map((item) => {
           const actions = filtered.filter((action) => action.category === item);

@@ -5,7 +5,7 @@
 
 ### Confirmed decisions
 
-- Next feature priority: **first-party Workflows** — named, reusable linear action lists, draggable action blocks with accessible reorder alternatives, and a button that runs a workflow. Plugins supply actions; zDeck owns orchestration. No node editor for the initial version. See the [workflow behavior tree](docs/features/README.md#workflows) for scope and proposed execution safeguards; implementation remains pending.
+- **First-party Workflows** — named, reusable linear action lists, draggable action blocks with accessible reorder alternatives, and buttons that run a workflow. Plugins supply actions; zDeck owns orchestration. The first version is implemented with automated coverage; physical integration/phone and three-OS native verification remain open. See the [behavior tree](docs/features/README.md#workflows) and [usage/safeguards](docs/workflows.md). No node editor.
 - License: **MIT**.
 - First desktop: **Linux, KDE Plasma, Wayland**; existing machine configuration lives in `~/nix-config` and is not to be changed as part of project scaffolding.
 - Prototype connectivity: **Tailscale first**; do not confuse this with completed LAN-only support.
@@ -101,7 +101,7 @@ The desktop service owns the authoritative deck and invokes the same action engi
 
 - **Deck:** a collection of pages; support multiple independent devices later.
 - **Page:** ordered button layout and presentation settings.
-- **Button:** stable ID, appearance, action reference/configuration, and optional state binding. The first release supports one action per button; action sequences arrive with first-party workflows.
+- **Button:** stable ID, appearance, action reference/configuration, and optional state binding. A button can invoke one action or reference a reusable first-party workflow.
 - **Action definition:** stable namespaced ID, category, configuration schema, and execution contract.
 - **Device:** paired identity, access scope, and revocable credentials.
 - **Later:** typed values, event rules, reusable workflows, slider/connector definitions, and extension manifests.
@@ -170,7 +170,7 @@ The categories below cover the requested direction and researched Touch Portal c
 | Home automation | Deferred | Home Assistant first candidate: services and live entity state; other systems through extensions |
 | Values | Only integration state needed by shipped actions | Typed local/plugin values, bindings, expressions, inspect/reset tools |
 | Events | Connection and button events internally | User rules on value changes, app/page changes, timers, integration events; loop prevention |
-| Workflows | Next priority: first-party named linear action lists, draggable/accessible reorder, reusable button references; not yet implemented | Initial safeguards: sequential execution, stop on failure/uncertainty, no automatic replay, duplicate-run protection and cancellation between steps. Defer branching, loops, nesting and automatic triggers; no node editor |
+| Workflows | Implemented: first-party named linear action lists, draggable/accessible reorder, reusable button references, shared desktop/phone execution; native/physical verification remains open | Sequential execution, stop on failure/uncertainty, no automatic replay, duplicate-run protection and cancellation between steps. Defer branching, loops, delays, nesting and automatic triggers; no node editor |
 | Extensions | Host feasibility spike, no unsafe install shortcut | Public SDK/protocol, install/update/remove, settings, actions, events, values, connectors |
 | Marketplace | No required marketplace service | Curated static directory linking externally hosted packages; inspect permissions, provenance, versions, and licenses |
 | Guides and help | Pairing/install guide and troubleshooting | Searchable guides, example decks, extension docs, tucked-away Discord link when provided |
@@ -259,7 +259,7 @@ The user has approved starting implementation. Begin M1's reversible UI/scaffold
 ### M4 — Automations and broader integration coverage
 
 - [ ] User-facing values and button-state bindings.
-- [ ] First-party linear workflows with reusable button references, draggable/accessible step reordering, bounded sequential execution, cancellation and failure handling; next feature priority (see behavior tree).
+- [x] First-party linear workflows with reusable button references, draggable/accessible step reordering, bounded sequential execution, cancellation and failure handling. Automated schema, persistence, browser and fake-backed native/HTTP coverage added; physical integration/phone and Windows/macOS/Linux native runtime verification remain open (see behavior tree).
 - [ ] Later: events and advanced workflow logic, only after the linear version is proven.
 - [ ] Twitch and Home Assistant integration spikes followed by scoped releases.
 - [ ] Swipeable panels within a page, with accessible non-gesture navigation and explicit schema/protocol migration.

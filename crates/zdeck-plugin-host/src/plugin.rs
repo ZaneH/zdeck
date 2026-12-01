@@ -230,7 +230,8 @@ pub(crate) fn manifest(mut value: Value) -> Result<Manifest, ErrorKind> {
     }
     Ok(m)
 }
-fn arguments(action: &Action, args: &Value) -> bool {
+/// Validate saved arguments without executing or communicating with the plugin.
+pub fn arguments(action: &Action, args: &Value) -> bool {
     let Some(args) = args.as_object() else { return false; };
     args.len() == action.config.len() && action.config.iter().all(|(key, f)| {
         args.get(key).is_some_and(|value| f.accepts(value))

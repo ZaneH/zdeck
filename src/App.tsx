@@ -78,6 +78,7 @@ import { effectivePresentation } from "./lib/presentations";
 import { ControlTile } from "./components/ControlTile";
 import { registerThemeSurfaceKeyHandler } from "./lib/themeSurfaceEvents";
 import { Inspector } from "./components/Inspector";
+import { WorkflowEditor } from "./components/WorkflowEditor";
 import { ObsSettingsCard } from "./components/ObsSettingsCard";
 import { PageList } from "./components/PageList";
 import { SectionList } from "./components/SectionList";
@@ -1094,6 +1095,7 @@ export default function App() {
             <Inspector
               key={selectedControl?.id ?? "empty"}
               control={selectedControl}
+              workflows={deck.workflows}
               pageName={page.name}
               obs={obs}
               system={system}
@@ -1106,9 +1108,12 @@ export default function App() {
                 selectedControl && previewVolume(selectedControl, value)
               }
             />
+            <WorkflowEditor deck={deck} disabled={desktop.live || desktop.inflight || !!desktop.pending || nativeLoading || !!nativeBlocked}
+              obs={obs} system={system} plugin={plugin} onChange={commitDeck}
+              onAddButton={workflow => handleAddControl("workflow", { workflowId: workflow.id, label: workflow.name })} />
           </section>
           <ActionLibrary
-            dialogRef={actionDialog} pageName={page.name}
+            dialogRef={actionDialog} pageName={page.name} workflows={deck.workflows}
             manifests={enabledPluginManifests(plugin.snapshots)}
             disabled={pageControls(page).length >= MAX_CONTROLS_PER_PAGE} onAdd={handleAddControl}
           />

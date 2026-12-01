@@ -13,7 +13,7 @@ import type { PluginControl } from "../lib/types";
 import type { PluginConsole } from "../lib/usePluginConsole";
 import { HelpTooltip } from "./HelpTooltip";
 import { PluginErrorNotice } from "./PluginSettingsCard";
-import type { ActionKind, Control, ControlPatch } from "../lib/types";
+import type { ActionKind, Control, ControlPatch, Workflow } from "../lib/types";
 import type { ObsConsole, SceneSwitchFeedback } from "../lib/useObsConsole";
 import { formatPercent } from "../lib/useSystemConsole";
 import { useMediaPermission } from "../lib/useMediaPermission";
@@ -24,6 +24,8 @@ const PRESENTATION_LABELS: Record<Presentation, string> = {
 };
 
 interface InspectorProps {
+  workflows?: Workflow[];
+  configurationOnly?: boolean;
   control: Control | null;
   pageName: string;
   previewVolume: number;
@@ -93,7 +95,7 @@ function switchFeedbackText(
   }
 }
 
-function PluginControlEditor({ control, plugin, onPatch }: { control: PluginControl; plugin: PluginConsole; onPatch: (patch: ControlPatch) => void }) {
+function PluginControlEditor({ control, plugin, onPatch, configurationOnly = false }: { control: PluginControl; plugin: PluginConsole; onPatch: (patch: ControlPatch) => void; configurationOnly?: boolean }) {
   const snapshot = pluginEntry(plugin.snapshots, control.pluginId) ?? EMPTY_PLUGIN;
   const busy = pluginEntry(plugin.busy, control.pluginId) === true;
   const action = pluginControlAction(snapshot, control);
@@ -112,7 +114,7 @@ function PluginControlEditor({ control, plugin, onPatch }: { control: PluginCont
     </div> : null}
     {action ? Object.entries(action.config).map(([key, field]) => field.type === "boolean" ? field.control && control.presentation?.startsWith("toggle-") ? null : <Dropdown key={key} label={field.control ? "On press" : key}
       value={drafts[key] ?? "false"}
-      options={[...(field.control ? [{ value: "toggle", label: "Toggle" }] : []), { value: "true", label: "Turn on" }, { value: "false", label: "Turn off" }]} disabled={busy} onChange={(text) => {
+      options={[...(field.control && !configurationOnly ? [{ value: "toggle", label: "Toggle" }] : []), { value: "true", label: "Turn on" }, { value: "false", label: "Turn off" }]} disabled={busy} onChange={(text) => {
         if (text === "toggle") onPatch({ presentation: "toggle-switch" });
         else {
           setDrafts((current) => ({ ...current, [key]: text }));
@@ -142,7 +144,7 @@ function PluginControlEditor({ control, plugin, onPatch }: { control: PluginCont
       const selected = pluginChoices(snapshot, field)?.find((choice) => choice.value === control.pluginArgs[key]);
       return selected ? [<details className="binding-details" key={key}><summary>Entity details</summary><p>{selected.label}</p>{selected.description ? <p>{selected.description}</p> : null}</details>] : [];
     }) : null}
-    {control.presentation === "value" ? <p className="native-state">{(() => {
+    {configurationOnly ? null : control.presentation === "value" ? <p className="native-state">{(() => {
       const reading = pluginValue(snapshot, control);
       return `${reading?.value == null ? "Unknown / unavailable" : typeof reading.value === "boolean" ? reading.value ? "On" : "Off" : `${reading.value} ${reading.unit}`} · ${observedLine(reading?.observedAtMs)}`;
     })()}</p> : <div className="native-actions"><button type="button" className={toggle ? `tile-toggle ${control.presentation}` : "button primary"}
@@ -162,6 +164,8 @@ function PluginControlEditor({ control, plugin, onPatch }: { control: PluginCont
 }
 
 export function Inspector({
+  workflows = [],
+  configurationOnly = false,
   control,
   pageName,
   previewVolume,
@@ -185,7 +189,7 @@ export function Inspector({
   return (
     <details className="panel" open>
       <summary className="panel-head">
-        <span>Selected control</span>
+        <span>{configurationOnly ? "Step settings" : "Selected control"}</span>
         <span className="panel-hint">{control ? control.label : "No selection"}</span>
       </summary>
       <div className="panel-body">
@@ -232,10 +236,13 @@ export function Inspector({
 
             <details className="icon-picker action-picker">
               <summary><span>Action</span>
-                <span className="icon-picker-status">{control.action === "plugin" ? control.pluginId : ACTION_CATALOG.find((action) => action.kind === control.action)?.name}</span>
+                <span className="icon-picker-status">{control.action === "workflow" ? "Workflow" : control.action === "plugin" ? control.pluginId : ACTION_CATALOG.find((action) => action.kind === control.action)?.name}</span>
                 <ChevronDown className="icon-picker-toggle" size={16} aria-hidden="true" />
               </summary>
               <div className="icon-picker-body" role="group" aria-label="Choose action">
+                {!configurationOnly ? workflows.map(workflow => <button type="button" key={workflow.id}
+                  aria-pressed={control.action === "workflow" && control.workflowId === workflow.id}
+                  onClick={() => onPatch({ action: "workflow", workflowId: workflow.id })}><ActionIcon kind="workflow" size={18} />{workflow.name}</button>) : null}
                 {ACTION_CATALOG.map((action) => <button type="button" key={action.kind} aria-pressed={control.action === action.kind}
                   onClick={(event) => {
                     onPatch({ action: action.kind });
@@ -246,7 +253,7 @@ export function Inspector({
               </div>
             </details>
 
-            <details className="icon-picker action-picker presentation-picker">
+            {!configurationOnly ? <><details className="icon-picker action-picker presentation-picker">
               <summary><span>Presentation</span>
                 <span className="icon-picker-status">{PRESENTATION_LABELS[effectivePresentation(control, plugin.snapshots)]}</span>
                 <ChevronDown className="icon-picker-toggle" size={16} aria-hidden="true" />
@@ -262,11 +269,11 @@ export function Inspector({
                   }}>{value === "button" && controlContract(control, plugin.snapshots)?.kind === "boolean" ? "Button (fixed on/off)" : PRESENTATION_LABELS[value]}</button>)}
               </div>
             </details>
-            <IconPicker key={control.id} control={control} manifests={enabledPluginManifests(plugin.snapshots)} onPatch={onPatch} />
+            <IconPicker key={control.id} control={control} manifests={enabledPluginManifests(plugin.snapshots)} onPatch={onPatch} /></> : null}
 
               </div>
             </details>
-            <details className="inspector-section" open>
+            {!configurationOnly ? <details className="inspector-section" open>
               <summary className="disclosure">Layout</summary>
               <div className="inspector-section-body span-fields">
                 {([['columnSpan', 'Width', MAX_COLUMN_SPAN], ['rowSpan', 'Height', MAX_ROW_SPAN]] as const).map(([key, label, maximum]) =>
@@ -280,13 +287,17 @@ export function Inspector({
                       event.currentTarget.value = String(Math.max(Number(event.currentTarget.min), control[key] ?? 1));
                     }} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur(); } }} /></label>)}
               </div>
-            </details>
+            </details> : null}
             <details className="inspector-section" open>
               <summary className="disclosure">{control.presentation === "value" ? "Value settings" : "Action settings"}</summary>
               <div className="inspector-section-body">
             {control.action === "plugin" ? <PluginControlEditor
               key={`${control.id}-${control.pluginId}-${control.pluginAction}-${JSON.stringify(pluginControlAction(pluginEntry(plugin.snapshots, control.pluginId) ?? EMPTY_PLUGIN, control)?.config)}`}
-              control={control} plugin={plugin} onPatch={onPatch} /> : null}
+              control={control} plugin={plugin} onPatch={onPatch} configurationOnly={configurationOnly} /> : null}
+
+            {control.action === "workflow" ? <Dropdown label="Workflow" value={control.workflowId}
+              options={[...(!workflows.some(w => w.id === control.workflowId) ? [{ value: control.workflowId, label: "Missing workflow — choose another" }] : []), ...workflows.map(w => ({ value: w.id, label: w.name }))]}
+              onChange={workflowId => onPatch({ workflowId })} /> : null}
 
             {control.action === "obs-scene" ? (
               <label className="field">
@@ -339,7 +350,7 @@ export function Inspector({
               </label>
             ) : null}
 
-            {control.action === "obs-scene" ? (
+            {!configurationOnly && control.action === "obs-scene" ? (
               obsActive || obsFeedback ? (
                 <p
                   className={`obs-switch${obsFeedback ? ` is-${obsFeedback.state}` : ""}`}
@@ -386,7 +397,7 @@ export function Inspector({
                     }}
                   />
                 </label>
-                {systemNative ? (
+                {configurationOnly ? null : systemNative ? (
                   <div className="native-control">
                     <p className="native-state">
                       Current output:{" "}
@@ -444,7 +455,7 @@ export function Inspector({
               </>
             ) : null}
 
-            {control.action === "mic-mute" ? (
+            {!configurationOnly && control.action === "mic-mute" ? (
               systemNative ? (
                 <div className="native-control">
                   <p className="native-state">
@@ -495,7 +506,7 @@ export function Inspector({
               )
             ) : null}
 
-            {control.action === "media-play-pause" ? (
+            {!configurationOnly && control.action === "media-play-pause" ? (
               systemNative ? (
                 <MediaPermissionGate key={control.id}>
                   <div className="native-control">
@@ -538,7 +549,7 @@ export function Inspector({
             ) : null}
 
             <div className="inspector-actions">
-              {control.action !== "volume" && control.presentation !== "value" && control.action !== "plugin" ? (
+              {!configurationOnly && control.action !== "workflow" && control.action !== "volume" && control.presentation !== "value" && control.action !== "plugin" ? (
                 control.action === "obs-scene" && obsActive ? (
                   <button
                     type="button"
@@ -569,7 +580,7 @@ export function Inspector({
               </button>
             </div>
 
-            {(control.action === "obs-scene" && obsActive) || (systemNative && isSystemAction(control.action)) ? (
+            {!configurationOnly && ((control.action === "obs-scene" && obsActive) || (systemNative && isSystemAction(control.action))) ? (
               <p className="preview-note">Runs on this computer.</p>
             ) : null}
               </div>

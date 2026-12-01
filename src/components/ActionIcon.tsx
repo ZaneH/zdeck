@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Clapperboard, MicOff, Play, Volume2, Plug, Pause, SkipBack, SkipForward,
-  Music, Headphones, Camera, Monitor, Power, Lightbulb, Heart, Star } from "lucide-react";
+  Music, Headphones, Camera, Monitor, Power, Lightbulb, Heart, Star, ListOrdered } from "lucide-react";
 import type { ActionKind } from "../lib/types";
 import type { BuiltinIconName, ControlIcon } from "../lib/icons";
 import { isIconSource } from "../lib/icons";
@@ -51,6 +51,6 @@ export function ActionIcon({ kind, icon, size = 20 }: { kind: ActionKind; icon?:
   if (isolated && source && failedSource !== source) {
     return <span aria-hidden="true" style={{ width: size, height: size, display: "inline-block" }} />;
   }
-  const Icon = icons[icon?.type === "builtin" ? icon.name : kind];
+  const Icon = icon?.type === "builtin" ? icons[icon.name] : kind === "workflow" ? ListOrdered : icons[kind];
   return <Icon size={size} aria-hidden="true" />;
 }

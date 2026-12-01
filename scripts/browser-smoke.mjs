@@ -810,7 +810,7 @@ try {
   const glassPhone = await openPage("glass-phone", `${BASE}/#/phone`, { width: 390, height: 844, mobile: true }, glassCtx);
   livePages.push(glassPhone);
   const glassDeck = {
-    version: 4, theme: 'glass', accent: '#4cc9f0', activePageId: 'p1',
+    version: 5, theme: 'glass', accent: '#4cc9f0', activePageId: 'p1',
     pages: [{ id: 'p1', name: 'Studio', sections: [{ id: 's1', name: 'Control Center', controls: [
       { id: 'c1', label: 'Camera', action: 'obs-scene', scene: 'Camera' },
       { id: 'c2', label: 'Mic', action: 'mic-mute' },
@@ -1244,7 +1244,7 @@ try {
   const adminFixture = JSON.parse(readFileSync(join(ROOT, 'tests/fixtures/deck.sample.json'), 'utf8'));
   const adminDeck = {
     ...adminFixture,
-    version: 4,
+    version: 5,
     pages: adminFixture.pages.map((page) => ({
       id: page.id,
       name: page.name,
@@ -2101,7 +2101,7 @@ try {
   const phoneNav = await openPage('phone-sections', `${BASE}/#/phone`, { width: 390, height: 844, mobile: true }, navCtx);
   livePages.push(phoneNav);
   const navDeck = {
-    version: 4, theme: 'dark', accent: '#4cc9f0', activePageId: 'p1',
+    version: 5, theme: 'dark', accent: '#4cc9f0', activePageId: 'p1',
     pages: [
       { id: 'p1', name: 'One', sections: [
         { id: 's1', name: 'First', controls: [{ id: 'c1', label: 'Mute', action: 'mic-mute' }] },
@@ -2196,7 +2196,7 @@ try {
   const phoneTheme = await openPage('phone-theme', `${BASE}/#/phone`, { width: 390, height: 844, mobile: true }, themeCtx);
   livePages.push(phoneTheme);
   const themeDeck = {
-    version: 4, theme: 'light', accent: '#f4b860', activePageId: 'p1',
+    version: 5, theme: 'light', accent: '#f4b860', activePageId: 'p1',
     pages: [{ id: 'p1', name: 'Amber', sections: [
       { id: 's1', name: 'Theme only', theme: 'dark', controls: [{ id: 'c1', label: 'Mute', action: 'mic-mute' }] },
       { id: 's2', name: 'Rose', theme: 'dark', accent: '#ff7a9c', controls: [{ id: 'c2', label: 'Play', action: 'media-play-pause' }] },
@@ -2473,6 +2473,33 @@ try {
   await duplicatePage.eval(clickText('.section-settings-menu [role="menuitem"]', 'Duplicate section'));
   check("section settings menu duplicates the section with its controls", await duplicatePage.waitFor("[...document.querySelectorAll('.section-name-input')].map((input) => input.value).join('|') === 'Stream|Stream copy' && document.querySelector('.deck-section.is-selected .section-name-input')?.value === 'Stream copy' && document.querySelectorAll('.deck-section')[1].querySelectorAll('.control-tile').length === 5 && !document.querySelector('.preview-feedback')"), await duplicatePage.eval("[...document.querySelectorAll('.section-name-input')].map((input) => input.value).join('|')"));
   await duplicatePage.captureArtifacts("duplicate-editor");
+
+  // ------------------------------------------------------------ linear workflows (editing never sends real actions)
+  await duplicatePage.eval(clickText('.workflow-editor button', 'New workflow'));
+  await duplicatePage.eval(setValue('.workflow-editor > .panel-body > .field input', 'Start streaming'));
+  await duplicatePage.eval(clickText('.workflow-editor button', 'Add action'));
+  await duplicatePage.waitFor("document.querySelector('.workflow-editor .action-library')?.open");
+  await duplicatePage.eval(clickText('.workflow-editor .action-row', 'OBS scene'));
+  await duplicatePage.waitFor("document.querySelectorAll('.workflow-step').length === 1");
+  await duplicatePage.eval(clickText('.workflow-editor button', 'Add action'));
+  await duplicatePage.eval(clickText('.workflow-editor .action-row', 'Volume slider'));
+  check('workflow editor adds sequential action blocks without execution buttons', await duplicatePage.waitFor("document.querySelectorAll('.workflow-step').length === 2 && ![...document.querySelectorAll('.workflow-step-settings button')].some(b => ['Run scene', 'Preview press', 'Run plugin action'].includes(b.textContent.trim()))"));
+  await duplicatePage.eval("document.querySelector('.workflow-steps').scrollIntoView({block:'center'})");
+  await duplicatePage.send('Page.bringToFront');
+  const workflowGrip = await duplicatePage.eval(rectOf('.workflow-step:nth-child(2) .section-drag'));
+  const workflowTarget = await duplicatePage.eval(rectOf('.workflow-step:first-child .workflow-step-select'));
+  await duplicatePage.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: workflowGrip.cx, y: workflowGrip.cy, button: 'left', buttons: 1, clickCount: 1 });
+  await duplicatePage.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: workflowGrip.cx + 8, y: workflowGrip.cy + 8, button: 'left', buttons: 1 });
+  await duplicatePage.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: workflowTarget.cx, y: workflowTarget.cy, button: 'left', buttons: 1 });
+  await duplicatePage.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: workflowTarget.cx, y: workflowTarget.cy, button: 'left', buttons: 0, clickCount: 1 });
+  check('workflow action blocks reorder by real pointer drag', await duplicatePage.waitFor("document.querySelector('.workflow-step:first-child strong')?.textContent === 'Volume'"));
+  await duplicatePage.eval(clickText('.workflow-editor button', 'Add button'));
+  check('workflow creates a reusable button binding and guards deletion', await duplicatePage.waitFor("document.querySelector('.control-tile.is-selected .tile-label')?.textContent === 'Start streaming' && [...document.querySelectorAll('.workflow-editor button')].find(b => b.textContent.trim() === 'Delete workflow')?.disabled"));
+  await duplicatePage.reload();
+  check('workflow definitions, step order and button references survive reload', await duplicatePage.waitFor("(() => { const d = JSON.parse(localStorage.getItem('deck.local.v1')).deck; return d.version === 5 && d.workflows[0].name === 'Start streaming' && d.workflows[0].steps.map(s => s.action).join('|') === 'volume|obs-scene' && d.pages.flatMap(p => p.sections).flatMap(s => s.controls).some(c => c.action === 'workflow' && c.workflowId === d.workflows[0].id); })()"));
+  await duplicatePage.eval("document.querySelector('.workflow-editor').scrollIntoView({block:'start'})");
+  await duplicatePage.screenshot('/tmp/zdeck-workflows-editor.png');
+  await duplicatePage.captureArtifacts('workflow-editor');
 
   // ------------------------------------------------------------ console errors
   for (const page of livePages) {

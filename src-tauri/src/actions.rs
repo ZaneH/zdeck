@@ -1,7 +1,7 @@
 //! Saved-control execution shared by native user gestures and authenticated
 //! phone requests. No transport can supply an action, executable, or plugin args.
 
-use std::{collections::HashMap, sync::Arc};
+use std::{collections::HashMap, sync::{Arc, Mutex as SyncMutex, atomic::{AtomicBool, Ordering}}, time::Duration};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tokio::sync::{Mutex, Semaphore};
@@ -101,11 +101,106 @@ pub struct ActionDispatcher {
     system: Arc<SystemState>,
     plugin: Arc<PluginRegistry>,
     effect: Mutex<()>,
+    workflows: SyncMutex<HashMap<String, Arc<AtomicBool>>>,
 }
 impl ActionDispatcher {
     pub fn new(obs: Arc<ObsState>, system: Arc<SystemState>, plugin: Arc<PluginRegistry>) -> Self {
-        Self { obs, system, plugin, effect: Mutex::new(()) }
+        Self { obs, system, plugin, effect: Mutex::new(()), workflows: SyncMutex::new(HashMap::new()) }
     }
+    /// Cancellation stops later steps, never drops an already dispatched side effect.
+    pub fn cancel_workflow(&self, workflow_id: &str) {
+        if let Some(cancelled) = self.workflows.lock().unwrap_or_else(|e| e.into_inner()).get(workflow_id) {
+            cancelled.store(true, Ordering::SeqCst);
+        }
+    }
+
+    pub async fn execute_saved(self: &Arc<Self>, id: &str, control: &Control, deck: &Deck, value: Option<f64>) -> Result<CommandResult, ActionError> {
+        if !matches!(control.action, ControlAction::Workflow { .. }) { return self.execute(id, control, value).await; }
+        let dispatcher = self.clone();
+        let (owned_id, control, deck) = (id.to_owned(), control.clone(), deck.clone());
+        // A disconnected phone must not abandon an admitted sequence or release its overlap guard.
+        let worker = tokio::spawn(async move { dispatcher.execute_workflow(&owned_id, &control, &deck, value).await });
+        worker.await.unwrap_or_else(|_| Ok(interrupted_result(id, false)))
+    }
+
+    async fn execute_workflow(&self, id: &str, control: &Control, deck: &Deck, value: Option<f64>) -> Result<CommandResult, ActionError> {
+        let ControlAction::Workflow { workflow_id } = &control.action else { return Err(ActionError::invalid("Not a workflow button.")); };
+        validate_command_fields(id, &control.id, value)?;
+        validate_action_value(control, value)?;
+        let Some(workflow) = deck.workflows.iter().find(|w| w.id == *workflow_id) else {
+            return Ok(failed_result(id, "The saved workflow is missing. Choose a workflow in the desktop editor.".into()));
+        };
+        if workflow.steps.is_empty() { return Ok(failed_result(id, "Add at least one action to this workflow.".into())); }
+        let cancelled = Arc::new(AtomicBool::new(false));
+        {
+            let mut running = self.workflows.lock().unwrap_or_else(|e| e.into_inner());
+            if running.contains_key(workflow_id) { return Ok(failed_result(id, "This workflow is already running. No second run was started.".into())); }
+            running.insert(workflow_id.clone(), cancelled.clone());
+        }
+        let _run = WorkflowGuard { dispatcher: self, id: workflow_id };
+        let started = tokio::time::Instant::now();
+        let _effect = self.effect.lock().await;
+        // Preflight every step before the first side effect; adapters still revalidate at execution.
+        for (index, step) in workflow.steps.iter().enumerate() {
+            if cancelled.load(Ordering::SeqCst) || started.elapsed() >= Duration::from_secs(120) {
+                return Ok(workflow_stopped(id, CommandState::Failed, index + 1, "Workflow stopped during validation. No actions were started.".into()));
+            }
+            if let Err(message) = self.preflight_step(step).await {
+                return Ok(workflow_stopped(id, CommandState::Failed, index + 1, format!("Step {}: {message} No actions were started.", index + 1)));
+            }
+        }
+        for (index, step) in workflow.steps.iter().enumerate() {
+            if cancelled.load(Ordering::SeqCst) {
+                return Ok(workflow_stopped(id, CommandState::Failed, index + 1, format!("Workflow cancelled before step {}. Earlier actions were not undone.", index + 1)));
+            }
+            // Adapters bound each action; do not drop an executing future on timeout.
+            if started.elapsed() >= Duration::from_secs(120) {
+                return Ok(workflow_stopped(id, CommandState::Failed, index + 1, format!("Workflow stopped before step {} after its time limit. Earlier actions were not undone.", index + 1)));
+            }
+            let mut result = self.execute_action(id, step, None).await?;
+            if result.state != CommandState::Confirmed {
+                result.message = format!("Workflow stopped at step {}: {} Earlier actions were not undone; inspect state before retrying.", index + 1, result.message);
+                // Media-key delivery is routine for one action, but stops a workflow with an uncertain outcome.
+                return Ok(workflow_stopped(id, result.state, index + 1, result.message));
+            }
+        }
+        Ok(CommandResult { id: id.into(), state: CommandState::Confirmed, message: "Workflow completed.".into(), code: None, observed: None })
+    }
+
+    async fn preflight_step(&self, step: &Control) -> Result<(), &'static str> {
+        validate_action_value(step, None).map_err(|_| "The saved action is invalid.")?;
+        match &step.action {
+            ControlAction::Workflow { .. } => return Err("Nested workflows are not supported."),
+            ControlAction::ObsScene { scene, .. } => {
+                let snapshot = self.obs.snapshot().await.map_err(|_| "Connect OBS first.")?;
+                if !snapshot.connected || !snapshot.scenes.contains(scene) { return Err("Connect OBS and choose an available scene."); }
+            }
+            ControlAction::Plugin { plugin_id, plugin_action, plugin_args } => {
+                let snapshot = self.plugin.snapshot(plugin_id).await.map_err(|_| "Connect the trusted plugin first.")?;
+                if snapshot.status != crate::plugin::ConnectionStatus::Connected || snapshot.last_error.is_some() {
+                    return Err("Connect the trusted plugin first.");
+                }
+                let action = snapshot.manifest.as_ref().and_then(|m| m.actions.iter().find(|a| a.id == *plugin_action))
+                    .ok_or("The plugin action is unavailable.")?;
+                if !crate::plugin::arguments(action, &Value::Object(plugin_args.clone())) { return Err("Check the saved plugin arguments."); }
+                for (key, field) in &action.config {
+                    if let crate::plugin::ConfigField::Integer { choices_key: Some(choices_key), .. } = field {
+                        let choices = snapshot.state.as_ref().and_then(|s| s.get(choices_key)).and_then(Value::as_array)
+                            .filter(|rows| rows.len() <= 256).ok_or("Refresh and select an available plugin entity.")?;
+                        let mut matching = choices.iter().filter(|row| row.get("value") == plugin_args.get(key));
+                        if matching.next().and_then(|row| row.get("available")) != Some(&Value::Bool(true)) || matching.next().is_some() {
+                            return Err("Refresh and select an available plugin entity.");
+                        }
+                    }
+                }
+            }
+            ControlAction::MicMute => { self.system.microphone_snapshot().await.map_err(|_| "The system microphone is unavailable.")?; }
+            ControlAction::Volume { .. } => { self.system.output_snapshot().await.map_err(|_| "System output volume is unavailable.")?; }
+            ControlAction::MediaPlayPause => { self.system.media_snapshot().await.map_err(|_| "System media controls are unavailable.")?; }
+        }
+        Ok(())
+    }
+
     /// Only declared boolean/choice observations accompany remote presentation metadata.
     pub async fn presentation_plugins(&self) -> std::collections::BTreeMap<String, crate::plugin::PluginSnapshot> {
         let mut snapshots = self.plugin.snapshots().await;
@@ -156,7 +251,11 @@ impl ActionDispatcher {
         validate_command_fields(id, &control.id, value)?;
         validate_action_value(control, value)?;
         let _effect = self.effect.lock().await;
+        self.execute_action(id, control, value).await
+    }
+    async fn execute_action(&self, id: &str, control: &Control, value: Option<f64>) -> Result<CommandResult, ActionError> {
         let result = match &control.action {
+            ControlAction::Workflow { .. } => return Err(ActionError::invalid("Resolve workflows from the saved deck.")),
             ControlAction::ObsScene { scene, .. } => match self.obs.switch_scene(scene).await {
                 Ok(outcome) => CommandResult {
                     id: id.to_string(),
@@ -222,6 +321,15 @@ impl ActionDispatcher {
         Ok(result)
     }
 }
+fn workflow_stopped(id: &str, state: CommandState, step: usize, message: String) -> CommandResult {
+    CommandResult { id: id.into(), state, message, code: Some("workflow_stopped"), observed: Some(serde_json::json!({"workflowStep":step})) }
+}
+
+struct WorkflowGuard<'a> { dispatcher: &'a ActionDispatcher, id: &'a str }
+impl Drop for WorkflowGuard<'_> {
+    fn drop(&mut self) { self.dispatcher.workflows.lock().unwrap_or_else(|e| e.into_inner()).remove(self.id); }
+}
+
 // Project only the declared display contract; never forward arbitrary plugin state to phones.
 fn display_choices(value: &Value) -> Option<Value> {
     let choices = value.as_array()?;
@@ -373,7 +481,7 @@ impl DesktopActions {
         let worker = tokio::spawn(async move {
             let mut guard = DesktopGuard { records: records.clone(), id: command.command_id.clone(), plugin, complete: false };
             let _permit = permit;
-            let result = dispatcher.execute(&command.command_id, &control, command.value).await;
+            let result = dispatcher.execute_saved(&command.command_id, &control, &snapshot.deck, command.value).await;
             if let Some(record) = records.lock().await.get_mut(&command.command_id) {
                 record.result = result.clone().unwrap_or_else(|_| interrupted_result(&command.command_id, plugin));
             }

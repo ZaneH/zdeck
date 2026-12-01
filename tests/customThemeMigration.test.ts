@@ -127,14 +127,14 @@ describe("deck v4 custom theme references", () => {
     const v3 = { ...structuredClone(createDefaultDeck()), version: 3 };
     const source = JSON.stringify(v3);
     const migrated = normalizeDeck(v3);
-    expect(migrated?.version).toBe(4);
+    expect(migrated?.version).toBe(5);
     expect(isDeck(migrated)).toBe(true);
     expect(JSON.stringify(v3)).toBe(source);
 
     const store = storage(JSON.stringify({ envelopeVersion: 1, deck: v3, trash: [] }));
     const loaded = loadDeck(store);
     expect(loaded.status).toBe("loaded");
-    expect(loaded.deck.version).toBe(4);
+    expect(loaded.deck.version).toBe(5);
     expect(store.written()).toBe(JSON.stringify({ envelopeVersion: 1, deck: v3, trash: [] }));
 
     expect(normalizeDeck({ ...v3, customTheme: REFERENCE })).toBeNull();

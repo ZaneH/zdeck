@@ -129,7 +129,7 @@ export function addControl(
   return { deck: next, control };
 }
 
-function patchControl(control: Control, patch: ControlPatch): Control {
+export function patchControl(control: Control, patch: ControlPatch): Control {
   const action = patch.action ?? control.action;
   const actionChanged = action !== control.action;
   if (patch.icon !== undefined && patch.icon !== null && !isControlIcon(patch.icon)) return control;
@@ -153,6 +153,10 @@ function patchControl(control: Control, patch: ControlPatch): Control {
   };
 
   switch (action) {
+    case "workflow": {
+      const workflowId = patch.workflowId ?? (control.action === "workflow" ? control.workflowId : undefined);
+      return workflowId?.trim() ? { ...base, action, workflowId } : control;
+    }
     case "plugin": {
       const previous = control.action === "plugin" ? control : null;
       const pluginId = patch.pluginId ?? previous?.pluginId;
@@ -393,7 +397,7 @@ function validPresentation(action: unknown, presentation: unknown): presentation
     || (action === "plugin" && ["slider", "dial", "toggle-switch", "toggle-button", "value"].includes(presentation as string));
 }
 
-function isControl(value: unknown): value is Control {
+export function isControl(value: unknown): value is Control {
   if (!isRecord(value)) return false;
   if (typeof value.id !== "string" || !value.id) return false;
   if (typeof value.label !== "string" || !value.label.trim()) return false;
@@ -404,6 +408,9 @@ function isControl(value: unknown): value is Control {
   if (Object.hasOwn(value, "presentation") && !validPresentation(value.action, value.presentation)) return false;
   const fields = ["id", "label", "action", ...["icon", "rowSpan", "columnSpan", "presentation"].filter((key) => Object.hasOwn(value, key))];
   switch (value.action) {
+    case "workflow":
+      return onlyFields(value, [...fields, "workflowId"]) && typeof value.workflowId === "string"
+        && value.workflowId.trim().length > 0 && utf8Length(value.workflowId) <= 128;
     case "plugin":
       return onlyFields(value, [...fields, "pluginId", "pluginAction", "pluginArgs"])
         && pluginIdentifier(value.pluginId) && pluginIdentifier(value.pluginAction) && isPluginArgs(value.pluginArgs);
@@ -447,9 +454,10 @@ function migratedSectionId(pageId: string, index: number, used: Set<string>): st
 export function normalizeDeck(value: unknown): Deck | null {
   if (isDeck(value)) return value;
   if (!isRecord(value)) return null;
-  if (value.version === 3) {
-    // v3 keeps its shape; custom theme references only exist from v4 on.
-    if (!isDeckVersion(value, 3)) return null;
+  if (value.version !== DECK_VERSION && Object.hasOwn(value, "workflows")) return null;
+  if (value.version === 3 || value.version === 4) {
+    // Legacy documents cannot carry workflow fields introduced in v5.
+    if (!isDeckVersion(value, value.version)) return null;
     const promoted = { ...value, version: DECK_VERSION };
     return isDeck(promoted) ? promoted : null;
   }
@@ -462,7 +470,7 @@ export function normalizeDeck(value: unknown): Deck | null {
     if (!isRecord(page) || !onlyFields(page, ["id", "name", "controls"])
       || typeof page.id !== "string" || typeof page.name !== "string"
       || !Array.isArray(page.controls)) return null;
-    if (value.version === 1 && page.controls.some((control) => isRecord(control) && control.action === "plugin")) return null;
+    if (page.controls.some(control => isRecord(control) && (control.action === "workflow" || value.version === 1 && control.action === "plugin"))) return null;
     const sectionId = migratedSectionId(page.id, index, usedSectionIds);
     usedSectionIds.add(sectionId);
     pages.push({
@@ -480,10 +488,10 @@ export function isDeck(value: unknown): value is Deck {
 }
 
 function isDeckVersion(value: unknown, version: number): boolean {
-  const current = version === DECK_VERSION;
+  const current = version >= 4;
   if (!isRecord(value)
     || !onlyFields(value, ["version", "pages", "activePageId", "theme", "accent",
-      ...(current ? ["customTheme"] : [])].filter((key) => Object.hasOwn(value, key)))) return false;
+      ...(current ? ["customTheme"] : []), ...(version === DECK_VERSION ? ["workflows"] : [])].filter((key) => Object.hasOwn(value, key)))) return false;
   if (value.version !== version) return false;
   if (!isTheme(value.theme) || !isAccent(value.accent)) return false;
   if (Object.hasOwn(value, "customTheme") && !validateCustomThemeReference(value.customTheme)) return false;
@@ -493,6 +501,25 @@ function isDeckVersion(value: unknown, version: number): boolean {
     value.pages.length > MAX_PAGES
   ) {
     return false;
+  }
+
+  if (Object.hasOwn(value, "workflows")) {
+    if (!Array.isArray(value.workflows) || value.workflows.length > 64) return false;
+    const workflowIds = new Set<string>();
+    for (const workflow of value.workflows) {
+      if (!isRecord(workflow) || !onlyFields(workflow, ["id", "name", "steps"])
+        || typeof workflow.id !== "string" || !workflow.id.trim() || utf8Length(workflow.id) > 128 || workflowIds.has(workflow.id)
+        || typeof workflow.name !== "string" || !workflow.name.trim() || utf8Length(workflow.name) > 128
+        || !Array.isArray(workflow.steps) || workflow.steps.length > 64) return false;
+      workflowIds.add(workflow.id);
+      const stepIds = new Set<string>();
+      for (const step of workflow.steps) {
+        if (!isControl(step) || step.action === "workflow" || (step.presentation !== undefined && step.presentation !== "button")
+          || stepIds.has(step.id) || utf8Length(step.id) > 128 || utf8Length(step.label) > 256
+          || (step.action === "obs-scene" && utf8Length(step.scene) > 256)) return false;
+        stepIds.add(step.id);
+      }
+    }
   }
 
   const pageIds = new Set<string>();
@@ -523,7 +550,7 @@ function isDeckVersion(value: unknown, version: number): boolean {
       controlCount += section.controls.length;
 
       for (const control of section.controls) {
-        if (!isControl(control) || controlIds.has(control.id)) return false;
+        if (!isControl(control) || controlIds.has(control.id) || (version < 5 && control.action === "workflow")) return false;
         controlIds.add(control.id);
       }
     }

@@ -39,6 +39,13 @@ describe("saved desktop control bridge", () => {
       expect(toDesktopActionError(error).outcome).toBe("unknown");
     }
   });
+  it("projects only a validated workflow step, never raw diagnostics", () => {
+    const stopped = { ...result, state: "unknown", code: "workflow_stopped", message: "private-secret", observed: { workflowStep: 2, secret: "private-secret" } };
+    expect(parseDesktopResult(stopped, "cmd-1")).toMatchObject({ state: "unknown", message: expect.stringContaining("step 2") });
+    expect(JSON.stringify(parseDesktopResult(stopped, "cmd-1"))).not.toContain("private-secret");
+    for (const step of [0, 65, 1.5, "2", null]) expect(parseDesktopResult({ ...stopped, observed: { workflowStep: step } }, "cmd-1")).toBeNull();
+    expect(parseDesktopResult({ ...stopped, state: "confirmed" }, "cmd-1")).toBeNull();
+  });
   it("keeps sent media keys unknown with a distinct non-warning message", () => {
     expect(parseDesktopResult({ ...result, state: "unknown", code: "media_key_sent" }, "cmd-1")).toMatchObject({
       state: "unknown", code: "media_key_sent", message: "Media key sent. Playback state is unavailable.",

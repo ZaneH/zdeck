@@ -49,6 +49,90 @@ impl Env {
 fn command(id:&str,revision:u64,control:&str,value:Option<f64>) -> DesktopCommand {
     DesktopCommand {command_id:id.into(),revision,control_id:control.into(),value}
 }
+async fn save_workflow(env: &Env) {
+    let mut deck = default_deck();
+    let mut first = deck.pages[1].sections[0].controls[0].clone();
+    first.id = "step_first".into();
+    first.presentation = Some("button".into());
+    first.action = ControlAction::Volume { volume: 20.0 };
+    let mut second = first.clone(); second.id = "step_second".into(); second.action = ControlAction::Volume { volume: 70.0 };
+    deck.workflows.push(deck_lib::deck::Workflow { id: "stream".into(), name: "Stream".into(), steps: vec![first, second] });
+    let mut button = deck.pages[0].sections[0].controls[0].clone();
+    button.id = "workflow_button".into(); button.action = ControlAction::Workflow { workflow_id: "stream".into() };
+    deck.pages[0].sections[0].controls.push(button.clone());
+    button.id = "workflow_button_other".into();
+    deck.pages[0].sections[0].controls.push(button);
+    env.store.save(1, deck, vec![]).await.unwrap();
+}
+
+#[tokio::test]
+async fn workflow_runs_in_saved_order_and_command_replay_does_not_repeat_steps() {
+    let env = Env::standard(&["Volume: 0.50", "Volume: 0.50", "", "Volume: 0.20", "", "Volume: 0.70"]).await;
+    save_workflow(&env).await;
+    let request = command("workflow", 2, "workflow_button", None);
+    let result = env.desktop.run(&env.store, request.clone()).await.unwrap();
+    assert_eq!(result.state, CommandState::Confirmed);
+    assert_eq!(env.desktop.run(&env.store, request).await.unwrap().state, CommandState::Confirmed);
+    let calls = env.runner.calls();
+    assert_eq!(calls.len(), 6);
+    assert_eq!(calls.iter().filter(|c| c.args[0] == "set-volume").map(|c| c.args.last().unwrap().as_str()).collect::<Vec<_>>(), ["20%", "70%"]);
+}
+
+#[tokio::test]
+async fn workflow_failure_stops_before_later_steps_and_preflight_has_no_side_effects() {
+    let env = Env::standard(&["Volume: 0.50", "Volume: 0.50", "", "bad-readback"]).await;
+    save_workflow(&env).await;
+    let result = env.desktop.run(&env.store, command("workflow", 2, "workflow_button", None)).await.unwrap();
+    assert_eq!(result.state, CommandState::Unknown);
+    assert_eq!(result.code, Some("workflow_stopped"));
+    assert_eq!(result.observed.unwrap()["workflowStep"], 1);
+    assert_eq!(env.runner.calls().len(), 4);
+
+    let env = Env::standard(&["Volume: 0.50"]).await;
+    save_workflow(&env).await;
+    let mut deck = env.store.load().await.unwrap().deck;
+    deck.workflows[0].steps[1].action = ControlAction::ObsScene { scene: "Missing".into(), auto_label: false };
+    env.store.save(2, deck, vec![]).await.unwrap();
+    let result = env.desktop.run(&env.store, command("preflight", 3, "workflow_button", None)).await.unwrap();
+    assert_eq!(result.state, CommandState::Failed);
+    assert_eq!(result.observed.unwrap()["workflowStep"], 2);
+    assert_eq!(env.runner.calls().len(), 1, "no set-volume before all steps pass preflight");
+}
+
+#[tokio::test]
+async fn workflow_keeps_running_when_a_phone_caller_drops_its_future() {
+    let env = Env::new(&["Volume: 0.50", "Volume: 0.50", "", "Volume: 0.20", "", "Volume: 0.70"], Duration::from_millis(10), Duration::from_secs(1)).await;
+    save_workflow(&env).await;
+    let deck = env.store.load().await.unwrap().deck;
+    let control = deck.pages[0].sections[0].controls.iter().find(|c| c.id == "workflow_button").unwrap().clone();
+    let dispatcher = env.dispatcher.clone();
+    let caller = tokio::spawn(async move { dispatcher.execute_saved("phone_disconnect", &control, &deck, None).await });
+    for _ in 0..100 { if env.runner.calls().len() >= 3 { break; } tokio::time::sleep(Duration::from_millis(1)).await; }
+    assert!(env.runner.calls().len() >= 3);
+    caller.abort();
+    for _ in 0..100 { if env.runner.calls().len() == 6 { break; } tokio::time::sleep(Duration::from_millis(2)).await; }
+    assert_eq!(env.runner.calls().len(), 6, "disconnect must not stop, duplicate, or abandon admitted steps");
+}
+
+#[tokio::test]
+async fn workflow_overlap_is_rejected_and_cancellation_finishes_only_the_current_step() {
+    let env = Env::new(&["Volume: 0.50", "Volume: 0.50", "", "Volume: 0.20"], Duration::from_millis(10), Duration::from_secs(1)).await;
+    save_workflow(&env).await;
+    let (first, duplicate, ()) = tokio::join!(
+        env.desktop.run(&env.store, command("first", 2, "workflow_button", None)),
+        env.desktop.run(&env.store, command("second", 2, "workflow_button_other", None)),
+        async {
+            for _ in 0..100 { if env.runner.calls().len() >= 3 { break; } tokio::time::sleep(Duration::from_millis(1)).await; }
+            assert!(env.runner.calls().len() >= 3);
+            env.dispatcher.cancel_workflow("stream");
+        }
+    );
+    let results = [first.unwrap(), duplicate.unwrap()];
+    assert!(results.iter().any(|r| r.message.contains("already running")));
+    assert!(results.iter().any(|r| r.message.contains("cancelled before step 2")));
+    assert_eq!(env.runner.calls().len(), 4, "cancel never drops the in-flight set/readback or sends step 2");
+}
+
 fn without_timestamps(mut result:Value) -> Value {
     fn strip(v:&mut Value) {
         match v {

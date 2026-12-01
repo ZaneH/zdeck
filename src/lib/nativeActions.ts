@@ -29,6 +29,7 @@ const MESSAGES: Record<DesktopResultState, string> = {
   unknown: "Outcome unknown. The action may already have happened. Inspect the application before manually trying again.",
 };
 const CODES: Record<string, string> = {
+  workflow_stopped: "Workflow stopped. Earlier actions were not undone; inspect state before retrying.",
   media_key_sent: "Media key sent. Playback state is unavailable.",
   platform_unsupported: "This system control backend is unavailable. Use the desktop app on macOS, Windows, or Linux and check its system-control setup.",
   plugin_unavailable: "Enable the trusted plugin in desktop Settings first.",
@@ -47,6 +48,11 @@ export function parseDesktopResult(value: unknown, expectedId: string): DesktopR
   catch { return null; }
   const state = value.state as DesktopResultState;
   const code = value.code as string | undefined;
+  if (code === "workflow_stopped") {
+    const step = record(value.observed) ? value.observed.workflowStep : null;
+    if (!Number.isInteger(step) || (step as number) < 1 || (step as number) > 64 || state === "confirmed" || state === "pending") return null;
+    return { id: value.id, state, code, message: `Workflow stopped at step ${step}. Earlier actions were not undone; check connections and inspect state before retrying.` };
+  }
   // Observed state and raw diagnostic strings never enter the UI or support logs.
   return { id: value.id, state, message: code === "media_key_sent" ? CODES[code] : code ? `${MESSAGES[state]} ${CODES[code]}` : MESSAGES[state], ...(code ? { code } : {}) };
 }
@@ -56,6 +62,11 @@ export function validDesktopCommand(value: DesktopCommand): boolean {
     && id(value.commandId) && id(value.controlId) && Number.isSafeInteger(value.revision) && value.revision >= 0
     && (!Object.hasOwn(value, "value") || (typeof value.value === "number" && Number.isFinite(value.value) && Math.abs(value.value) <= Number.MAX_SAFE_INTEGER));
 }
+export async function cancelWorkflow(workflowId: string): Promise<void> {
+  if (!nativeAvailable() || !id(workflowId)) throw new Error("Workflow cancellation requires the desktop app.");
+  await invoke("desktop_cancel_workflow", { workflowId });
+}
+
 export async function desktopRunControl(command: DesktopCommand): Promise<DesktopResult> {
   if (!nativeAvailable()) throw { code: "unavailable", message: "Live controls require the desktop app.", outcome: "not_started" } satisfies DesktopActionError;
   if (!validDesktopCommand(command)) throw toDesktopActionError({ code: "invalid_request" });

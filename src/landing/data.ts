@@ -86,6 +86,7 @@ export function applyMiniControl(
   volumeValue?: number,
 ): DeckDemoState {
   switch (control.action) {
+    case "workflow": return state;
     case "obs-scene": {
       const sceneIndex = (state.sceneIndex + 1) % SCENES.length;
       return { ...state, sceneIndex, status: `Scene: ${SCENES[sceneIndex]}` };

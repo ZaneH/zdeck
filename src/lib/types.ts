@@ -1,7 +1,7 @@
 import type { ControlIcon } from "./icons";
 import type { CustomThemeReference } from "./themePackage";
 
-export const DECK_VERSION = 4 as const;
+export const DECK_VERSION = 5 as const;
 
 export const THEMES = ["dark", "light", "glass", "terminal", "macintosh", "subway"] as const;
 export type Theme = (typeof THEMES)[number];
@@ -22,6 +22,7 @@ export const ACTION_KINDS = [
   "media-play-pause",
   "volume",
   "plugin",
+  "workflow",
 ] as const;
 
 export type ActionKind = (typeof ACTION_KINDS)[number];
@@ -66,7 +67,20 @@ export interface PluginControl extends ControlBase {
   pluginArgs: PluginArgs;
 }
 
+export interface WorkflowControl extends ControlBase {
+  action: "workflow";
+  workflowId: string;
+}
+
+/** Steps reuse saved action configuration, but cannot invoke another workflow. */
+export interface Workflow {
+  id: string;
+  name: string;
+  steps: Exclude<Control, WorkflowControl>[];
+}
+
 export type ControlOptions = {
+  workflowId?: string;
   autoLabel?: boolean;
   presentation?: Presentation;
   label?: string;
@@ -78,6 +92,7 @@ export type ControlOptions = {
 };
 
 export type Control =
+  | WorkflowControl
   | PluginControl
   | ObsSceneControl
   | MicMuteControl
@@ -102,6 +117,7 @@ export interface Page {
 
 export interface Deck {
   version: typeof DECK_VERSION;
+  workflows?: Workflow[];
   pages: Page[];
   activePageId: string;
   theme: Theme;
@@ -110,6 +126,7 @@ export interface Deck {
 }
 
 export type ControlPatch = {
+  workflowId?: string;
   presentation?: Presentation;
   rowSpan?: number;
   columnSpan?: number;

@@ -269,18 +269,18 @@ describe("legacy local deck migration", () => {
     };
   }
 
-  it("upgrades in memory only and writes v4 on the normal explicit save", () => {
+  it("upgrades in memory only and writes v5 on the normal explicit save", () => {
     const legacy = legacyDeck();
     let stored = JSON.stringify(legacy), writes = 0;
     const storage = { getItem: () => stored, setItem: (_: string, value: string) => { stored = value; writes++; } };
     const loaded = loadDeck(storage);
     expect(loaded.status).toBe("loaded");
-    expect(loaded.deck.version).toBe(4);
+    expect(loaded.deck.version).toBe(5);
     expect(isDeck(legacy)).toBe(false);
     expect(JSON.parse(stored).version).toBe(1);
     expect(writes).toBe(0);
     expect(saveDeck(storage, loaded.deck)).toBe(true);
-    expect(JSON.parse(stored).deck.version).toBe(4);
+    expect(JSON.parse(stored).deck.version).toBe(5);
     expect(writes).toBe(1);
   });
 

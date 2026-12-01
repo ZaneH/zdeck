@@ -4,7 +4,7 @@ import { isPluginArgs, pluginIdentifier } from "./plugin";
 export interface ActionDefinition {
   kind: ActionKind;
   name: string;
-  category: "OBS" | "System" | "Media" | "Plugins";
+  category: "OBS" | "System" | "Media" | "Plugins" | "Workflows";
   description: string;
   defaultLabel: string;
   note?: string;
@@ -44,6 +44,7 @@ export const ACTION_CATALOG: ActionDefinition[] = [
 ];
 
 export function actionDefinition(kind: ActionKind): ActionDefinition {
+  if (kind === "workflow") return { kind, name: "Workflow", category: "Workflows", description: "Run an ordered list of saved actions.", defaultLabel: "Workflow" };
   if (kind === "plugin") return { kind, name: "Plugin action", category: "Plugins", description: "Run a saved external plugin action.", defaultLabel: "Plugin action" };
   const definition = ACTION_CATALOG.find((item) => item.kind === kind);
   if (!definition) {
@@ -81,6 +82,9 @@ export function createControl(
   const label = options.label?.trim() || definition.defaultLabel;
 
   switch (kind) {
+    case "workflow":
+      if (!options.workflowId?.trim()) throw new Error("Choose a saved workflow.");
+      return { id, label, action: kind, workflowId: options.workflowId };
     case "plugin":
       if (!pluginIdentifier(options.pluginId) || !pluginIdentifier(options.pluginAction) || !isPluginArgs(options.pluginArgs)) {
         throw new Error("Invalid plugin control configuration.");
@@ -112,6 +116,8 @@ export function controlVolume(control: Control): number {
 
 export function controlSummary(control: Control): string {
   switch (control.action) {
+    case "workflow":
+      return "Run workflow";
     case "plugin":
       return `${control.pluginId} · ${control.pluginAction}${Object.entries(control.pluginArgs).map(([key, value]) => ` · ${key}: ${value}`).join("")}`;
     case "obs-scene":

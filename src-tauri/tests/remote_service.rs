@@ -1292,7 +1292,7 @@ async fn deck_store_changes_are_published_over_the_socket() {
         .expect("websocket");
     let initial = read_json(&mut websocket).await;
     assert_eq!(initial["revision"], 1);
-    assert_eq!(initial["deck"]["version"], 4);
+    assert_eq!(initial["deck"]["version"], 5);
     assert_eq!(initial["subwayTone"], "dark");
     let http = http_request(port, "GET", "/api/v1/state", PUBLIC_HOST, None, Some(&token), None).await;
     assert_eq!(http.json()["subwayTone"], "dark");
@@ -1576,7 +1576,7 @@ async fn plugin_deck(env: &TestEnv) {
             plugin_args: json!({"volume":50}).as_object().unwrap().clone(),
         },
     });
-    assert_eq!(env.deck.save(1, deck, vec![]).await.unwrap().deck.version,4);
+    assert_eq!(env.deck.save(1, deck, vec![]).await.unwrap().deck.version,5);
 }
 
 #[tokio::test]
@@ -1693,6 +1693,37 @@ rl.on('line',line=>{
         env.plugin.disconnect("fake").await.unwrap();
         env.service.stop().await;
     }
+}
+
+#[tokio::test]
+async fn workflow_phone_commands_resolve_only_saved_steps_and_deduplicate_the_whole_run() {
+    use deck_lib::deck::{ControlAction, Workflow};
+    let runner = Arc::new(FakeRunner::new(vec![ok("Volume: 0.50"), ok("Volume: 0.50"), ok(""), ok("Volume: 0.20"), ok(""), ok("Volume: 0.70")]));
+    let env = env_with(Limits::default(), default_obs(), default_assets(), default_clock(), runner.clone()).await;
+    let mut deck = default_deck();
+    let mut first = deck.pages[1].sections[0].controls[0].clone();
+    first.presentation = Some("button".into()); first.action = ControlAction::Volume { volume: 20.0 };
+    let mut second = first.clone(); second.id = "second_step".into(); second.action = ControlAction::Volume { volume: 70.0 };
+    deck.workflows.push(Workflow { id: "stream".into(), name: "Start streaming".into(), steps: vec![first, second] });
+    let mut button = deck.pages[0].sections[0].controls[0].clone();
+    button.id = "workflow_button".into(); button.action = ControlAction::Workflow { workflow_id: "stream".into() };
+    deck.pages[0].sections[0].controls.push(button);
+    env.deck.save(1, deck, vec![]).await.unwrap();
+    let (_, token) = approved_device(&env, "Workflow phone").await;
+    let snapshot = http_request(env.port, "GET", "/api/v1/state", PUBLIC_HOST, None, Some(&token), None).await;
+    assert_eq!(snapshot.json()["deck"]["workflows"][0]["steps"].as_array().unwrap().len(), 2);
+    let command = json!({"id":"workflow_run","revision":2,"controlId":"workflow_button"});
+    let mut injected = command.clone(); injected["steps"] = json!([]);
+    let response = http_request(env.port, "POST", "/api/v1/commands", PUBLIC_HOST, Some(ORIGIN), Some(&token), Some(&injected.to_string())).await;
+    assert_eq!(response.status, 400);
+    assert!(runner.calls().is_empty());
+    for _ in 0..2 {
+        let response = http_request(env.port, "POST", "/api/v1/commands", PUBLIC_HOST, Some(ORIGIN), Some(&token), Some(&command.to_string())).await;
+        assert_eq!(response.status, 200, "{}", response.text());
+        assert_eq!(response.json()["state"], "confirmed");
+    }
+    assert_eq!(runner.calls().len(), 6, "same command cannot replay any step");
+    env.service.stop().await;
 }
 
 #[tokio::test]

@@ -271,6 +271,13 @@ async fn desktop_run_control(
     state.desktop.run(store, command).await
 }
 
+#[tauri::command]
+fn desktop_cancel_workflow(state: tauri::State<'_, AppState>, workflow_id: String) -> Result<(), ActionError> {
+    actions::validate_command_fields("cancel", &workflow_id, None)?;
+    state.actions.cancel_workflow(&workflow_id);
+    Ok(())
+}
+
 struct PluginStartup {
     task: Option<tauri::async_runtime::JoinHandle<Result<(), PluginError>>>,
     error: Option<PluginError>,
@@ -623,6 +630,7 @@ pub fn run() {
             theme_link::theme_link_dismiss,
             theme_link::theme_link_retry,
             desktop_run_control,
+            desktop_cancel_workflow,
             plugin_catalog,
             plugin_registry::plugin_registry_website_status,
             plugin_registry::plugin_registry_open_website,

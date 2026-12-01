@@ -394,6 +394,11 @@ export function parseCommandResult(payload: unknown, expectedId?: string): Comma
   if (typeof payload.state !== "string") return null;
   if (!(COMMAND_STATES as readonly string[]).includes(payload.state)) return null;
   const state = payload.state as CommandState;
+  if (payload.code === "workflow_stopped") {
+    const step = isRecord(payload.observed) ? payload.observed.workflowStep : null;
+    if (!Number.isInteger(step) || (step as number) < 1 || (step as number) > 64 || state === "confirmed" || state === "pending") return null;
+    return { state, message: `Workflow stopped at step ${step}. Earlier actions were not undone; check connections and inspect state before retrying.` };
+  }
   if (payload.code === "media_key_sent") {
     if (state !== "unknown") return null;
     return { state, code: "media_key_sent", message: "Media key sent. Playback state is unavailable." };

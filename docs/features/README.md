@@ -86,7 +86,7 @@ Organize controls into pages and sections              // deck.sections
 
 ## Workflows
 
-Status: next feature priority; product direction recorded, not implemented. First-party orchestration, not a workflow plugin. The linear editor and reusable workflows are requested; the execution safeguards below are proposed first-version defaults.
+Status: implemented in the editor and shared desktop/phone dispatcher, with automated schema, persistence, browser and fake-backed native/HTTP coverage. Physical Home Assistant/OBS, real-phone execution and native runtime verification on Windows, macOS and Linux remain open. See [workflow usage, limits and verification gaps](../workflows.md). First-party orchestration, not a workflow plugin.
 
 ```text
 Run several actions with one button                    // workflows
@@ -118,11 +118,11 @@ Run several actions with one button                    // workflows
 │   ├── Validate at storage, synchronization and any supported import boundaries
 │   ├── Keep credentials in the OS credential store, never in workflow steps or phone data
 │   ├── Restart restores definitions, never resumes or replays a previous run
-│   └── Require restart / round-trip, ordering, failure, duplicate-run and phone-command coverage
+│   └── Cover restart / round-trip, ordering, failure, duplicate-run and phone-command behavior
 └── First-version boundary                              // workflows.scope
     ├── Example: Home Assistant light on -> OBS scene selection -> another light on
     ├── zDeck owns orchestration; plugins remain action providers, not a requirement for workflows
-    └── Defer branching, loops, nested workflows, automatic triggers and a graphical editor
+    └── Defer branching, loops, delays, nested workflows, automatic triggers and a graphical editor
 ```
 
 ## Phone display preferences

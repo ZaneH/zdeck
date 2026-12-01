@@ -405,6 +405,11 @@ describe("protocol validation", () => {
     });
     expect(parseCommandResult({ state: "unknown" })?.message).toBeTruthy();
     expect(parseCommandResult({ state: "bogus", message: "x" })).toBeNull();
+    const stopped = { state: "unknown", code: "workflow_stopped", observed: { workflowStep: 3 }, message: "private diagnostic" };
+    expect(parseCommandResult(stopped)).toMatchObject({ state: "unknown", message: expect.stringContaining("step 3") });
+    expect(JSON.stringify(parseCommandResult(stopped))).not.toContain("private diagnostic");
+    for (const workflowStep of [0, 65, null, "3"]) expect(parseCommandResult({ ...stopped, observed: { workflowStep } })).toBeNull();
+    expect(parseCommandResult({ ...stopped, state: "confirmed" })).toBeNull();
     expect(parseCommandResult({ state: "failed", message: "line\u0000one" })?.message).toBe("line one");
   });
 });

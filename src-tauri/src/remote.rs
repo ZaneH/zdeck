@@ -2500,7 +2500,7 @@ async fn command(
     }
 
     let mut guard = CommandGuard::new(Arc::clone(&inner), key.clone(), matches!(&control.action, ControlAction::Plugin { .. }));
-    let result = inner.actions.execute(&request.id, control, request.value).await
+    let result = inner.actions.execute_saved(&request.id, control, &snapshot.deck, request.value).await
         .map_err(|error| ApiError::bad_request(error.message))?;
     {
         let now = inner.clock.now();

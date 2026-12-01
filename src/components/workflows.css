@@ -1,0 +1,14 @@
+.workflow-editor .panel-body { display: grid; gap: 12px; }
+.workflow-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.workflow-steps { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.workflow-step { display: flex; align-items: center; gap: 4px; min-width: 0; padding: 6px; border: 1px solid var(--border); border-radius: 8px; }
+.workflow-step.is-selected { border-color: var(--accent); }
+.workflow-step.is-dragging { outline: 1px dashed var(--accent); }
+.workflow-step-select { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; padding: 6px 0; border: 0; background: transparent; color: inherit; text-align: left; cursor: pointer; }
+.workflow-step-select > span:last-child { min-width: 0; }
+.workflow-step-select strong, .workflow-step-select small { display: block; overflow-wrap: anywhere; }
+.workflow-step-select small { margin-top: 3px; color: var(--muted); font-size: 11px; }
+.workflow-step-number { flex-shrink: 0; font-variant-numeric: tabular-nums; color: var(--muted); }
+.workflow-step-moves { display: grid; gap: 2px; }
+.workflow-step-settings { min-width: 0; padding: 0; margin: 0; border: 0; }
+.workflow-step-settings .panel { margin: 0; }

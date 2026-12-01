@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::theme_package::CustomThemeReference;
 
 /// Deck schema version understood by both the frontend and this store.
-pub const DECK_VERSION: u32 = 4;
+pub const DECK_VERSION: u32 = 5;
 pub const MAX_PAGES: usize = 12;
 pub const MAX_CONTROLS_PER_PAGE: usize = 24;
 /// Newest deleted controls and sections kept for restore, outside the deck.
@@ -48,6 +48,8 @@ where
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "action", deny_unknown_fields)]
 pub enum ControlAction {
+    #[serde(rename = "workflow")]
+    Workflow { #[serde(rename = "workflowId")] workflow_id: String },
     #[serde(rename = "obs-scene")]
     ObsScene {
         scene: String,
@@ -145,8 +147,18 @@ pub struct Page {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Workflow {
+    pub id: String,
+    pub name: String,
+    pub steps: Vec<Control>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Deck {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub workflows: Vec<Workflow>,
     pub version: u32,
     pub pages: Vec<Page>,
     pub active_page_id: String,
@@ -211,6 +223,7 @@ fn validate_location(location: &TrashLocation, control: bool) -> Result<(), Deck
 
 fn valid_control_payload(control: &Control) -> bool {
     Deck {
+        workflows: vec![],
         version: DECK_VERSION,
         pages: vec![Page {
             id: "__trash_page".into(),
@@ -235,6 +248,7 @@ fn valid_control_payload(control: &Control) -> bool {
 
 fn valid_section_payload(section: &Section) -> bool {
     Deck {
+        workflows: vec![],
         version: DECK_VERSION,
         pages: vec![Page {
             id: "__trash_page".into(),
@@ -423,6 +437,29 @@ impl Deck {
             return Err(DeckError::invalid_input("Custom theme references must be valid."));
         }
 
+        if self.workflows.len() > 64 {
+            return Err(DeckError::invalid_input("A deck can hold at most 64 workflows."));
+        }
+        let mut workflow_ids = HashSet::new();
+        for workflow in &self.workflows {
+            if workflow.id.trim().is_empty() || workflow.id.len() > MAX_ID_BYTES || !workflow_ids.insert(&workflow.id)
+                || workflow.name.trim().is_empty() || workflow.name.len() > MAX_NAME_BYTES || workflow.steps.len() > 64
+                || workflow.steps.iter().any(|step| matches!(step.action, ControlAction::Workflow { .. })
+                    || step.presentation.as_deref().is_some_and(|p| p != "button")) {
+                return Err(DeckError::invalid_input("Workflows need unique bounded identities, names and at most 64 non-nested button actions."));
+            }
+            let mut steps_deck = default_deck();
+            steps_deck.pages.truncate(1);
+            steps_deck.pages[0].sections.truncate(1);
+            // Validate each step using the same saved-action contract; workflow step count has its own bound.
+            let mut step_ids = HashSet::new();
+            for step in &workflow.steps {
+                if !step_ids.insert(&step.id) { return Err(DeckError::invalid_input("Workflow step IDs must be unique.")); }
+                steps_deck.pages[0].sections[0].controls = vec![step.clone()];
+                steps_deck.validate()?;
+            }
+        }
+
         let mut page_ids: HashSet<&str> = HashSet::new();
         let mut section_ids: HashSet<&str> = HashSet::new();
         let mut control_ids: HashSet<&str> = HashSet::new();
@@ -492,6 +529,12 @@ impl Deck {
                     return Err(DeckError::invalid_input("Control icons require a known built-in icon or a bounded image data URL."));
                 }
                 match &control.action {
+                    ControlAction::Workflow { workflow_id } => {
+                        // Missing references remain inert, including restored trash controls; execution resolves them fail-closed.
+                        if workflow_id.trim().is_empty() || workflow_id.len() > MAX_ID_BYTES {
+                            return Err(DeckError::invalid_input("Workflow references must be non-empty and bounded."));
+                        }
+                    }
                     ControlAction::ObsScene { scene, auto_label } => {
                         if *auto_label && control.label != *scene {
                             return Err(DeckError::invalid_input("Automatic OBS labels must match the scene name."));
@@ -556,6 +599,7 @@ pub fn default_deck() -> Deck {
     }
 
     Deck {
+        workflows: vec![],
         version: DECK_VERSION,
         theme: Theme::Dark,
         accent: ACCENTS[0].to_string(),
@@ -672,16 +716,28 @@ fn contains_custom_theme(value: &serde_json::Value) -> bool {
             })
 }
 
-/// Decode and validate a stored document, promoting valid v1-v3 decks in memory.
+fn contains_workflow_action(value: &serde_json::Value) -> bool {
+    match value {
+        serde_json::Value::Object(fields) => fields.get("action").and_then(serde_json::Value::as_str) == Some("workflow")
+            || fields.values().any(contains_workflow_action),
+        serde_json::Value::Array(values) => values.iter().any(contains_workflow_action),
+        _ => false,
+    }
+}
+
+/// Decode and validate a stored document, promoting valid v1-v4 decks in memory.
 /// This does not rewrite bytes or advance the stored revision.
 pub fn decode_document(bytes: &[u8]) -> Result<DeckDocument, DeckError> {
     let mut value: serde_json::Value = serde_json::from_slice(bytes)
         .map_err(|_| DeckError::invalid_file("The deck file is not valid JSON."))?;
     let version = value.pointer("/deck/version").and_then(serde_json::Value::as_u64);
     if let Some(version) = version {
-        if version != 1 && version != 2 && version != 3 && version != u64::from(DECK_VERSION) {
+        if !(1..=u64::from(DECK_VERSION)).contains(&version) {
             return Err(DeckError::unsupported_version("The deck version is not supported."));
         }
+    }
+    if version.is_some_and(|v| v < 5) && (value.pointer("/deck/workflows").is_some() || contains_workflow_action(&value)) {
+        return Err(DeckError::invalid_file("Workflow controls require deck version 5."));
     }
     let legacy = matches!(version, Some(1 | 2));
     if legacy {
@@ -692,7 +748,7 @@ pub fn decode_document(bytes: &[u8]) -> Result<DeckDocument, DeckError> {
     if matches!(version, Some(1 | 2 | 3)) && contains_custom_theme(&value) {
         return Err(DeckError::invalid_file("The deck file is not a valid versioned deck document."));
     }
-    if version == Some(3) {
+    if matches!(version, Some(3 | 4)) {
         let deck = value
             .get_mut("deck")
             .and_then(serde_json::Value::as_object_mut)
@@ -720,6 +776,40 @@ pub fn decode_document(bytes: &[u8]) -> Result<DeckDocument, DeckError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn workflows_round_trip_and_reject_nesting_and_duplicate_steps() {
+        let mut deck = default_deck();
+        let mut step = deck.pages[0].sections[0].controls[0].clone();
+        step.presentation = Some("button".into());
+        deck.workflows.push(Workflow { id: "workflow_stream".into(), name: "Stream".into(), steps: vec![step.clone()] });
+        deck.pages[0].sections[0].controls[0].action = ControlAction::Workflow { workflow_id: "workflow_stream".into() };
+        assert!(deck.validate().is_ok());
+        let bytes = serde_json::to_vec(&deck).unwrap();
+        assert_eq!(serde_json::from_slice::<Deck>(&bytes).unwrap(), deck);
+        deck.workflows[0].steps.push(step);
+        assert!(deck.validate().is_err());
+        deck.workflows[0].steps = vec![deck.pages[0].sections[0].controls[0].clone()];
+        assert!(deck.validate().is_err());
+    }
+
+    #[test]
+    fn v4_promotes_without_rewriting_or_accepting_workflow_fields() {
+        let mut value = serde_json::json!({"revision":2,"deck":default_deck()});
+        value["deck"]["version"] = 4.into();
+        let bytes = serde_json::to_vec(&value).unwrap();
+        let decoded = decode_document(&bytes).unwrap();
+        assert_eq!(decoded.deck.version, DECK_VERSION);
+        assert_eq!(decoded.revision, 2);
+        assert_eq!(serde_json::from_slice::<serde_json::Value>(&bytes).unwrap()["deck"]["version"], 4);
+        value["deck"]["workflows"] = serde_json::json!([]);
+        assert!(decode_document(&serde_json::to_vec(&value).unwrap()).is_err());
+        value["deck"].as_object_mut().unwrap().remove("workflows");
+        value["trash"] = serde_json::json!([{"kind":"control","id":"restored","deletedAt":1,
+            "control":{"id":"restored","label":"Run","action":"workflow","workflowId":"missing"},
+            "location":{"pageId":"page_stream","pageName":"Stream","sectionId":"page_stream_section","sectionName":"Stream","index":0}}]);
+        assert!(decode_document(&serde_json::to_vec(&value).unwrap()).is_err(), "legacy trash cannot smuggle workflow actions");
+    }
 
     const FIXTURE: &str = include_str!("../../../tests/fixtures/deck.sample.json");
 
@@ -811,7 +901,7 @@ mod tests {
 
     #[test]
     fn stored_document_rejects_unsupported_versions() {
-        for version in [0, 5, u64::MAX] {
+        for version in [0, 6, u64::MAX] {
             let mut value = stored_fixture();
             value["deck"]["version"] = version.into();
             assert_eq!(decode_document(&serde_json::to_vec(&value).unwrap()),
@@ -854,6 +944,7 @@ mod tests {
                     ControlAction::MediaPlayPause => "media-play-pause",
                     ControlAction::Volume { .. } => "volume",
                     ControlAction::Plugin { .. } => "plugin",
+                    ControlAction::Workflow { .. } => "workflow",
                 })
             })
             .collect();
