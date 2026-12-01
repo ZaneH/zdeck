@@ -1,7 +1,20 @@
 import type { StorageLike } from "./types";
 
 const KEY = "deck.phone.showLogo.v1";
+const DISPLAY_KEY = "deck.phone.display.v1";
 const SIGNED_OUT_KEY = "deck.phone.signedOut.v1";
+
+export type PhoneDisplayPreferences = {
+  showSectionLabels: boolean;
+  edgeToEdge: boolean;
+};
+
+export type PhoneDisplayPreference = PhoneDisplayPreferences & { error: string | null };
+
+export const PHONE_DISPLAY_DEFAULTS: PhoneDisplayPreferences = {
+  showSectionLabels: true,
+  edgeToEdge: false,
+};
 
 export function loadPhoneLogo(storage: StorageLike | null): { showLogo: boolean; error: string | null } {
   try {
@@ -22,7 +35,37 @@ export function savePhoneLogo(storage: StorageLike | null, showLogo: boolean): b
   } catch { return false; }
 }
 
-/** Non-secret local intent only; the HttpOnly cookie and desktop approval remain. */
+export function loadPhoneDisplay(storage: StorageLike | null): PhoneDisplayPreference {
+  try {
+    if (!storage) throw new Error("Storage unavailable");
+    const raw = storage.getItem(DISPLAY_KEY);
+    if (raw === null) return { ...PHONE_DISPLAY_DEFAULTS, error: null };
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)
+      || Object.keys(parsed).length !== 2
+      || typeof (parsed as Record<string, unknown>).showSectionLabels !== "boolean"
+      || typeof (parsed as Record<string, unknown>).edgeToEdge !== "boolean") {
+      throw new Error("Invalid preference");
+    }
+    const value = parsed as PhoneDisplayPreferences;
+    return { showSectionLabels: value.showSectionLabels, edgeToEdge: value.edgeToEdge, error: null };
+  } catch {
+    return { ...PHONE_DISPLAY_DEFAULTS, error: "The display preferences could not be loaded. Using the defaults for this session." };
+  }
+}
+
+export function savePhoneDisplay(storage: StorageLike | null, preferences: PhoneDisplayPreferences): boolean {
+  try {
+    if (!storage) return false;
+    storage.setItem(DISPLAY_KEY, JSON.stringify({
+      showSectionLabels: preferences.showSectionLabels,
+      edgeToEdge: preferences.edgeToEdge,
+    }));
+    return true;
+  } catch { return false; }
+}
+
+/** Non-secret intent only; the HttpOnly cookie and desktop approval still decide access. */
 export function loadPhoneSignedOut(storage: StorageLike | null): boolean {
   try { return storage?.getItem(SIGNED_OUT_KEY) === "true"; }
   catch { return false; }

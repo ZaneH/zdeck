@@ -14,6 +14,7 @@ import { ControlTile } from "./ControlTile";
 import { StyledControlSurface } from "./StyledControlSurface";
 import { PhoneNavigationIndicators, PhoneSectionNav, usePhoneNavigation } from "./phoneNavigation";
 import { UpdateBanner } from "./UpdateBanner";
+import { PHONE_DISPLAY_DEFAULTS, type PhoneDisplayPreferences } from "../lib/phonePreferences";
 
 interface PhoneDeckProps {
   plugins?: PluginSnapshots;
@@ -23,9 +24,11 @@ interface PhoneDeckProps {
   mode: "browser" | "native";
   /** Exact installed packages for resolving custom references; empty when unavailable. */
   installedThemes?: RuntimeTheme[];
+  /** Optional test/fixture display override; the live preview keeps the display defaults. */
+  displayPreferences?: PhoneDisplayPreferences;
 }
 
-export function PhoneDeck({ initialDeck, initialStatus, mode, plugins = {}, installedThemes = [] }: PhoneDeckProps) {
+export function PhoneDeck({ initialDeck, initialStatus, mode, plugins = {}, installedThemes = [], displayPreferences = PHONE_DISPLAY_DEFAULTS }: PhoneDeckProps) {
   const [deck, setDeck] = useState(initialDeck);
   const [status, setStatus] = useState<LoadStatus>(initialStatus);
   const [pageId, setPageId] = useState(initialDeck.activePageId);
@@ -87,6 +90,7 @@ export function PhoneDeck({ initialDeck, initialStatus, mode, plugins = {}, inst
 
   const surfaceSection = page.sections[navigation.sectionIndex] ?? page.sections[0];
   const surface = resolveSectionTheme(deck, surfaceSection, installedThemes);
+  const edgeToEdge = displayPreferences.edgeToEdge;
 
   const press = (control: Control) => {
     setPressedId(control.id);
@@ -121,9 +125,10 @@ export function PhoneDeck({ initialDeck, initialStatus, mode, plugins = {}, inst
       <div className="phone-shell" data-appearance={surface.appearance}
         data-custom-theme={surface.custom ? "true" : undefined}
         data-custom-motif={surface.motif ?? undefined}
+        data-phone-edge-to-edge={edgeToEdge ? "true" : undefined}
         style={{ ...sectionStyle(surfaceSection), ...surface.style }}>
       <UpdateBanner />
-      <header className="phone-header">
+      <header className="phone-header" hidden={edgeToEdge || undefined}>
         <div className="phone-brand">
           <BrandMark />
         </div>
@@ -140,7 +145,7 @@ export function PhoneDeck({ initialDeck, initialStatus, mode, plugins = {}, inst
       ) : null}
 
       <main className="phone-main" ref={scrollerRef} {...navigation.pagerProps}>
-        <div className="phone-page-heading">
+        <div className="phone-page-heading" hidden={edgeToEdge}>
           <h1>{page.name}</h1>
         </div>
 
@@ -154,10 +159,12 @@ export function PhoneDeck({ initialDeck, initialStatus, mode, plugins = {}, inst
             data-custom-motif={section.customTheme ? resolved.motif ?? undefined : undefined}
             style={{ ...sectionStyle(section), ...resolved.style }}
             aria-labelledby={`phone-section-${section.id}`}
+            data-phone-edge-to-edge={edgeToEdge ? "true" : undefined}
           >
-            <h2 id={`phone-section-${section.id}`} className="section-heading" data-redundant={section.name === page.name || undefined}>{section.name}</h2>
+            <h2 id={`phone-section-${section.id}`} className="section-heading" data-redundant={section.name === page.name || undefined} data-labels-hidden={!displayPreferences.showSectionLabels || undefined}>{section.name}</h2>
             {resolved.missing ? <p className="theme-recovery" role="alert">Installed theme unavailable; this section uses its built-in base.</p> : null}
-            <StyledControlSurface theme={resolved} title={`${section.name} themed controls`} accent={section.accent ?? deck.accent}>
+            <StyledControlSurface theme={resolved} title={`${section.name} themed controls`} accent={section.accent ?? deck.accent}
+              edgeToEdge={edgeToEdge}>
             <div className="phone-grid">
               {section.controls.map((control) => (
                 <ControlTile

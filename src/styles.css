@@ -1631,3 +1631,59 @@ body:has(.control-tile.is-dragging), body:has(.control-tile.is-dragging) * { cur
   .theme-preview, .theme-row, .theme-recovery { border-color: CanvasText; }
   :is([data-custom-theme], .deck-sections[data-custom-motif]) { background-image: none !important; }
 }
+
+/* Edge-to-edge is an active control-page mode; Settings and pairing keep their normal chrome. */
+.remote-app[data-phone-edge-to-edge="true"] > .phone-header,
+.phone-shell[data-phone-edge-to-edge="true"] > .phone-header,
+.remote-app[data-phone-edge-to-edge="true"] .phone-page-heading,
+.phone-shell[data-phone-edge-to-edge="true"] .phone-page-heading { display: none; }
+.remote-app[data-phone-edge-to-edge="true"] .phone-main,
+.phone-shell[data-phone-edge-to-edge="true"] .phone-main { margin-top: 0; padding: max(0px, env(safe-area-inset-top)) max(0px, env(safe-area-inset-right)) max(0px, env(safe-area-inset-bottom)) max(0px, env(safe-area-inset-left)); gap: 0; }
+.remote-app[data-phone-edge-to-edge="true"] > .phone-header[hidden] + .phone-main { margin-top: 0; }
+.remote-app[data-phone-edge-to-edge="true"] .phone-section,
+.phone-shell[data-phone-edge-to-edge="true"] .phone-section {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  max-width: none;
+}
+.remote-app[data-phone-edge-to-edge="true"] .phone-section + .phone-section,
+.phone-shell[data-phone-edge-to-edge="true"] .phone-section + .phone-section { margin-top: 0; }
+.remote-app[data-phone-edge-to-edge="true"] .phone-section > .section-heading,
+.phone-shell[data-phone-edge-to-edge="true"] .phone-section > .section-heading { margin: 0 0 6px; }
+.remote-app[data-phone-edge-to-edge="true"] .phone-grid,
+.phone-shell[data-phone-edge-to-edge="true"] .phone-grid {
+  flex: 1 1 auto;
+  min-height: 0;
+  align-content: stretch;
+  grid-auto-rows: minmax(116px, 1fr);
+}
+.remote-app[data-phone-edge-to-edge="true"] .phone-section[data-appearance="glass"] .phone-grid,
+.phone-shell[data-phone-edge-to-edge="true"] .phone-section[data-appearance="glass"] .phone-grid {
+  max-width: none;
+  grid-auto-rows: minmax(116px, 1fr);
+}
+.section-heading[data-labels-hidden="true"] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+/* The isolated custom-theme frame receives the same mode through its inner section. */
+.phone-section[data-phone-edge-to-edge="true"] { display: flex; flex-direction: column; padding: 0; border: 0; border-radius: 0; box-shadow: none; max-width: none; }
+.phone-section[data-phone-edge-to-edge="true"] > .phone-grid { flex: 1 1 auto; min-height: 0; align-content: stretch; grid-auto-rows: minmax(116px, 1fr); }
+.phone-section[data-phone-edge-to-edge="true"][data-appearance="glass"] > .phone-grid { max-width: none; grid-auto-rows: minmax(116px, 1fr); }
+@media (orientation: landscape) and (max-height: 500px) {
+  .remote-app[data-phone-edge-to-edge="true"] .phone-grid,
+  .phone-shell[data-phone-edge-to-edge="true"] .phone-grid { grid-auto-rows: minmax(100px, 1fr); }
+  .phone-section[data-phone-edge-to-edge="true"] > .phone-grid { grid-auto-rows: minmax(100px, 1fr); }
+}

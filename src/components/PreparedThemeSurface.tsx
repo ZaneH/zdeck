@@ -13,7 +13,7 @@ import { IsolatedThemeSurface } from "./IsolatedThemeSurface";
  * While pending or after a failure, trusted host children (or the caller's `fallback`) render in a
  * plain host container without package CSS, stylesheets or fonts.
  */
-export function PreparedThemeSurface({ title, descriptor, load, accent, fallback, children, className, style }: {
+export function PreparedThemeSurface({ title, descriptor, load, accent, fallback, children, className, style, fill }: {
   title: string;
   descriptor: ValidatedThemeAssetDescriptor;
   load: ThemeAssetLoader;
@@ -23,6 +23,7 @@ export function PreparedThemeSurface({ title, descriptor, load, accent, fallback
   children?: ReactNode;
   className?: string;
   style?: CSSProperties;
+  fill?: boolean;
 }) {
   // The caller memoizes its loader; changing its authority must restart the resource owner.
   const [state, setState] = useState<{
@@ -65,6 +66,7 @@ export function PreparedThemeSurface({ title, descriptor, load, accent, fallback
   const safeAccent = accent && ACCENTS.some(item => item.value === accent) ? accent : undefined;
   return <IsolatedThemeSurface
     title={title}
+    fill={fill}
     stylesheets={[
       appCss,
       // App backdrops belong to the outer shell; package CSS may supply its own frame backdrop.

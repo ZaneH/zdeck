@@ -82,6 +82,23 @@ Organize controls into pages and sections              // deck.sections
     └── Validate section data at import and synchronization boundaries; report failures visibly
 ```
 
+## Phone display preferences
+
+Status: implemented with automated browser/unit coverage; physical-phone and Windows/macOS/Linux native verification remain open.
+
+```text
+Choose how active control pages use the phone screen     // deck.phone.display
+├── Show section labels -> ON by default; hidden labels remain accessible names
+├── Edge-to-edge controls -> OFF by default
+│   ├── Active control pages hide the in-app logo and page title; Settings and pairing keep normal chrome
+│   ├── Short control grids fill the viewport below the visible heading and safe-area insets
+│   ├── Tall grids, including framed theme grids, grow the outer section/scroller; paging reaches every control first
+│   ├── Browser toolbar stays visible; edge-to-edge is not browser fullscreen (installed/standalone PWA comes closest)
+│   └── Safe-area insets on every edge stay clear of controls
+├── Persist each choice per device/browser when applied, separately from deck data and secrets
+└── Load failure -> defaults; save failure -> session-only choice; keep either failure visible
+```
+
 ## Settings navigation
 
 ```text

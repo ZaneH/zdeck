@@ -120,6 +120,46 @@ describe("remote phone command gating", () => {
     expect(hidden).toContain('class="phone-header remote-header" hidden=""');
   });
 
+  it("shows both display choices and applies edge-to-edge only to active control pages", () => {
+    fixture.remote = makeRemote();
+    const storage = {
+      getItem: (key: string) => key === "deck.phone.display.v1"
+        ? '{"showSectionLabels":false,"edgeToEdge":true}'
+        : key === "deck.phone.showLogo.v1" ? "false" : null,
+      setItem: () => {},
+    };
+    vi.stubGlobal("window", { location: { protocol: "https:" }, localStorage: storage });
+    const render = () => renderToStaticMarkup(createElement(RemotePhoneApp, { initialInvite: null }));
+    const controls = render();
+    expect(controls).toContain('data-phone-edge-to-edge="true"');
+    expect(controls).toContain('class="phone-header remote-header" hidden=""');
+    expect(controls).toContain('<div class="phone-page-heading" hidden="">');
+    expect(controls).toContain('data-labels-hidden="true"');
+    expect(controls).not.toContain('class="phone-brand"');
+
+    fixture.showSettings = true;
+    const settings = render();
+    expect(settings).not.toContain('data-phone-edge-to-edge="true"');
+    expect(settings).toContain("Show section labels");
+    expect(settings).toContain("Edge-to-edge controls");
+    expect(settings).toMatch(/<input type="checkbox"\/>[\s\S]*?<span>Show section labels<\/span>/);
+    expect(settings).toMatch(/<input type="checkbox" checked=""\/>[\s\S]*?<span>Edge-to-edge controls<\/span>/);
+  });
+
+  it("reports malformed display storage without blocking active controls", () => {
+    fixture.remote = makeRemote();
+    vi.stubGlobal("window", { location: { protocol: "https:" }, localStorage: {
+      getItem: (key: string) => key === "deck.phone.display.v1" ? "not-json" : null,
+      setItem: () => {},
+    } });
+    const controls = renderToStaticMarkup(createElement(RemotePhoneApp, { initialInvite: null }));
+    expect(controls).not.toContain('data-phone-edge-to-edge="true"');
+    expect(controls).toContain('class="control-tile');
+    fixture.showSettings = true;
+    const settings = renderToStaticMarkup(createElement(RemotePhoneApp, { initialInvite: null }));
+    expect(settings).toContain("The display preferences could not be loaded. Using the defaults for this session.");
+  });
+
   it("offers an empty Activity section on Settings before the first command", () => {
     fixture.remote = makeRemote();
     fixture.showSettings = true;

@@ -19,7 +19,13 @@ import { ControlTile } from "./ControlTile";
 import { StyledControlSurface } from "./StyledControlSurface";
 import { PhoneNavigationIndicators, PhoneSectionNav, usePhoneNavigation } from "./phoneNavigation";
 import { getStorage } from "../lib/persistence";
-import { loadPhoneLogo, savePhoneLogo } from "../lib/phonePreferences";
+import {
+  loadPhoneDisplay,
+  loadPhoneLogo,
+  savePhoneDisplay,
+  savePhoneLogo,
+  type PhoneDisplayPreference,
+} from "../lib/phonePreferences";
 import { usePhoneViewportTheme } from "../lib/usePhoneViewportTheme";
 import {
   applyServiceWorkerUpdate,
@@ -99,6 +105,45 @@ function InstallHelp() {
         <p>Keep Tailscale connected and the desktop app running.</p>
       </div>
     </details>
+  );
+}
+
+export function PhoneDisplaySettings({
+  logo,
+  display,
+  onLogoChange,
+  onDisplayChange,
+}: {
+  logo: { showLogo: boolean; error: string | null };
+  display: PhoneDisplayPreference;
+  onLogoChange: (showLogo: boolean) => void;
+  onDisplayChange: (key: "showSectionLabels" | "edgeToEdge", value: boolean) => void;
+}) {
+  return (
+    <section className="settings-card" aria-labelledby="phone-display-heading">
+      <h2 id="phone-display-heading" className="settings-heading">
+        Display
+        <HelpTooltip label="About phone display">
+          Section labels name each group of controls. Edge-to-edge fills control pages with controls and hides the logo and page title while active; Settings and pairing are unchanged. Safe-area insets stay clear.
+        </HelpTooltip>
+      </h2>
+      <label className="desktop-close-choice">
+        <input type="checkbox" checked={logo.showLogo} onChange={(event) => onLogoChange(event.target.checked)} />
+        <span>Show zDeck logo</span>
+      </label>
+      <label className="desktop-close-choice">
+        <input type="checkbox" checked={display.showSectionLabels} onChange={(event) =>
+          onDisplayChange("showSectionLabels", event.target.checked)} />
+        <span>Show section labels</span>
+      </label>
+      <label className="desktop-close-choice">
+        <input type="checkbox" checked={display.edgeToEdge} onChange={(event) =>
+          onDisplayChange("edgeToEdge", event.target.checked)} />
+        <span>Edge-to-edge controls</span>
+      </label>
+      {display.error ? <p className="remote-error" role="alert">{display.error}</p> : null}
+      {logo.error ? <p className="remote-error" role="alert">{logo.error}</p> : null}
+    </section>
   );
 }
 
@@ -203,9 +248,17 @@ export function RemotePhoneApp({ initialInvite }: { initialInvite: string | null
   const [updateCheck, setUpdateCheck] = useState<ServiceWorkerUpdateCheck | undefined>(undefined);
   const [updateActivity, setUpdateActivity] = useState<"idle" | "checking" | "applying">("idle");
   const [logoPreference, setLogoPreference] = useState(() => loadPhoneLogo(getStorage()));
+  const [displayPreference, setDisplayPreference] = useState(() => loadPhoneDisplay(getStorage()));
   const selectPage = (id: string) => {
     setShowSettings(id === SETTINGS_PAGE_ID);
     if (id !== SETTINGS_PAGE_ID) remote.setPage(id);
+  };
+  const updateDisplay = (key: "showSectionLabels" | "edgeToEdge", value: boolean) => {
+    setDisplayPreference((current) => {
+      const next = { ...current, [key]: value };
+      const saved = savePhoneDisplay(getStorage(), next);
+      return { ...next, error: saved ? null : "The display preferences were not saved. They only apply for this session." };
+    });
   };
   const scrollerRef = useRef<HTMLElement>(null);
   const deck = remote.deck;
@@ -377,6 +430,7 @@ export function RemotePhoneApp({ initialInvite }: { initialInvite: string | null
   }
 
     const active = remote.phase === "active";
+    const edgeToEdge = active && !showSettings && displayPreference.edgeToEdge;
     const controlsDisabled = !active || remote.busyControlId !== null;
     const transientCommand = active && remote.busyControlId !== null;
     const latestActivity = remote.activity[0];
@@ -385,8 +439,9 @@ export function RemotePhoneApp({ initialInvite }: { initialInvite: string | null
     <div className="remote-app" data-state={remote.phase} data-appearance={surface.appearance}
       data-custom-theme={surface.custom ? "true" : undefined}
       data-custom-motif={surface.motif ?? undefined}
+      data-phone-edge-to-edge={edgeToEdge ? "true" : undefined}
       style={{ ...sectionStyle(surfaceSection), ...surface.style }}>
-      <header className="phone-header remote-header" hidden={!logoPreference.showLogo && active}>
+      <header className="phone-header remote-header" hidden={edgeToEdge || (!logoPreference.showLogo && active)}>
         {logoPreference.showLogo ? <div className="phone-brand"><BrandMark /></div> : null}
         {active ? null : (
           <span className="remote-connection" data-state={remote.phase}>
@@ -396,7 +451,7 @@ export function RemotePhoneApp({ initialInvite }: { initialInvite: string | null
       </header>
 
       <main className="phone-main" id="main" ref={scrollerRef} {...navigation.pagerProps}>
-        <div className="phone-page-heading">
+        <div className="phone-page-heading" hidden={edgeToEdge}>
           <h1>{showSettings ? "Settings" : page.name}</h1>
         </div>
 
@@ -412,10 +467,12 @@ export function RemotePhoneApp({ initialInvite }: { initialInvite: string | null
             data-custom-motif={section.customTheme ? resolved.motif ?? undefined : undefined}
             style={{ ...sectionStyle(section), ...resolved.style }}
             aria-labelledby={`remote-section-${section.id}`}
+            data-phone-edge-to-edge={edgeToEdge ? "true" : undefined}
           >
-            <h2 id={`remote-section-${section.id}`} className="section-heading" data-redundant={section.name === page.name || undefined}>{section.name}</h2>
+            <h2 id={`remote-section-${section.id}`} className="section-heading" data-redundant={section.name === page.name || undefined} data-labels-hidden={!displayPreference.showSectionLabels || undefined}>{section.name}</h2>
             {resolved.missing && catalogEnabled && !awaitingTheme ? <p className="theme-recovery" role="alert">Installed theme unavailable; this section uses its built-in base.</p> : null}
-            <StyledControlSurface theme={resolved} title={`${section.name} themed controls`} accent={section.accent ?? deck.accent}>
+            <StyledControlSurface theme={resolved} title={`${section.name} themed controls`} accent={section.accent ?? deck.accent}
+              edgeToEdge={edgeToEdge}>
             <div className="phone-grid">
               {section.controls.map((control) => (
                 <ControlTile
@@ -491,7 +548,6 @@ export function RemotePhoneApp({ initialInvite }: { initialInvite: string | null
           </>
         ) : null}
 
-        {logoPreference.error ? <p className="remote-error" role="alert">{logoPreference.error}</p> : null}
         {showSettings ? (
           <section className="settings-card" aria-labelledby="phone-updates-heading">
             <h2 id="phone-updates-heading" className="settings-heading">
@@ -541,17 +597,15 @@ export function RemotePhoneApp({ initialInvite }: { initialInvite: string | null
         ) : null}
 
         {showSettings ? (
-          <section className="settings-card" aria-labelledby="phone-display-heading">
-            <h2 id="phone-display-heading">Display</h2>
-            <label className="desktop-close-choice">
-              <input type="checkbox" checked={logoPreference.showLogo} onChange={(event) => {
-                const showLogo = event.target.checked;
-                const saved = savePhoneLogo(getStorage(), showLogo);
-                setLogoPreference({ showLogo, error: saved ? null : "The logo preference was not saved. It only applies for this session." });
-              }} />
-              <span>Show zDeck logo</span>
-            </label>
-          </section>
+          <PhoneDisplaySettings
+            logo={logoPreference}
+            display={displayPreference}
+            onLogoChange={(showLogo) => {
+              const saved = savePhoneLogo(getStorage(), showLogo);
+              setLogoPreference({ showLogo, error: saved ? null : "The logo preference was not saved. It only applies for this session." });
+            }}
+            onDisplayChange={updateDisplay}
+          />
         ) : null}
 
         {showSettings ? (

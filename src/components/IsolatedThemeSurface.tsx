@@ -18,12 +18,13 @@ const FRAME_DOCUMENT = `<!doctype html><html><head><meta http-equiv="Content-Sec
  * Stylesheets are prepared by the caller (validated CSS text, already-resolved blob URLs);
  * the component only inserts them as text and owns the frame's height.
  */
-export function IsolatedThemeSurface({ title, stylesheets, children, className, style }: {
+export function IsolatedThemeSurface({ title, stylesheets, children, className, style, fill }: {
   title: string;
   stylesheets: readonly string[];
   children?: ReactNode;
   className?: string;
   style?: CSSProperties;
+  fill?: boolean;
 }) {
   const [doc, setDoc] = useState<Document | null>(null);
   const [wrapper, setWrapper] = useState<HTMLDivElement | null>(null);
@@ -72,8 +73,33 @@ export function IsolatedThemeSurface({ title, stylesheets, children, className, 
     let beforeLast = -1;
     let cycles = 0;
     let width = frame.getBoundingClientRect().width;
+    // The host viewport below the visible section heading, not the frame itself: a minimum
+    // height must not feed back into the content measurement that sets the frame height.
+    const fillMinimum = () => {
+      const section = frame.parentElement;
+      const scroller = section?.closest<HTMLElement>(".phone-main");
+      if (!section || !scroller) return Math.ceil(section?.getBoundingClientRect().height ?? 0);
+      const style = win.getComputedStyle(scroller);
+      const heading = Array.from(section.children).find((child) =>
+        child.classList.contains("section-heading")
+        && win.getComputedStyle(child).position !== "absolute"
+        && win.getComputedStyle(child).display !== "none") as HTMLElement | undefined;
+      const headingStyle = heading ? win.getComputedStyle(heading) : null;
+      const headingSpace = heading && headingStyle
+        ? heading.getBoundingClientRect().height
+          + parseFloat(headingStyle.marginTop)
+          + parseFloat(headingStyle.marginBottom)
+        : 0;
+      return Math.max(0, Math.floor(
+        scroller.clientHeight
+        - parseFloat(style.paddingTop)
+        - parseFloat(style.paddingBottom)
+        - headingSpace,
+      ));
+    };
     const measure = () => {
       if (cancelled || frozen) return;
+      if (fill) wrapper.style.minHeight = `${fillMinimum()}px`;
       const intrinsic = Math.ceil(wrapper.getBoundingClientRect().height);
       const next = Math.min(MAX_HEIGHT, intrinsic);
       if (next === last) return;
@@ -111,12 +137,13 @@ export function IsolatedThemeSurface({ title, stylesheets, children, className, 
     win.addEventListener("resize", resized);
     return () => {
       cancelled = true;
+      wrapper.style.removeProperty("min-height");
       observer.disconnect();
       mutations.disconnect();
       fonts?.removeEventListener("loadingdone", reset);
       win.removeEventListener("resize", resized);
     };
-  }, [doc, wrapper, stableSheets]);
+  }, [doc, wrapper, stableSheets, fill]);
 
   return <>
     <iframe
@@ -130,7 +157,8 @@ export function IsolatedThemeSurface({ title, stylesheets, children, className, 
     />
     {doc ? createPortal(
       <IsolatedThemeSurfaceProvider value={true}>
-        <div ref={setWrapper} data-isolated-surface-root="" style={{ display: "flow-root" }}>{children}</div>
+        <div ref={setWrapper} data-isolated-surface-root=""
+          style={fill ? { display: "flex", flexDirection: "column" } : { display: "flow-root" }}>{children}</div>
       </IsolatedThemeSurfaceProvider>,
       doc.body,
     ) : null}
