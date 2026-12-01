@@ -174,6 +174,7 @@ function PairingScreen({
   const signedOut = phase === "signedout";
   return (
     <div className="remote-app">
+      <div className="remote-status-bar" aria-hidden="true" />
       <header className="phone-header remote-header">
         <div className="phone-brand"><BrandMark /></div>
       </header>
@@ -353,6 +354,7 @@ export function RemotePhoneApp({ initialInvite }: { initialInvite: string | null
     if (!secure) {
       return (
       <div className="remote-app">
+        <div className="remote-status-bar" aria-hidden="true" />
         <div className="remote-pair" id="main">
           <BrandMark />
           <h1>HTTPS required</h1>
@@ -388,6 +390,7 @@ export function RemotePhoneApp({ initialInvite }: { initialInvite: string | null
     if (remote.phase === "pending") {
       return (
       <div className="remote-app">
+        <div className="remote-status-bar" aria-hidden="true" />
         <header className="phone-header remote-header">
           <div className="phone-brand"><BrandMark /></div>
         </header>
@@ -409,6 +412,7 @@ export function RemotePhoneApp({ initialInvite }: { initialInvite: string | null
     if (!deck || !page || !surface || !surfaceSection) {
       return (
       <div className="remote-app">
+        <div className="remote-status-bar" aria-hidden="true" />
         <header className="phone-header remote-header">
           <div className="phone-brand"><BrandMark /></div>
           <span className="remote-connection" data-state={remote.phase}>
@@ -441,6 +445,7 @@ export function RemotePhoneApp({ initialInvite }: { initialInvite: string | null
       data-custom-motif={surface.motif ?? undefined}
       data-phone-edge-to-edge={edgeToEdge ? "true" : undefined}
       style={{ ...sectionStyle(surfaceSection), ...surface.style }}>
+      <div className="remote-status-bar" aria-hidden="true" />
       <header className="phone-header remote-header" hidden={edgeToEdge || (!logoPreference.showLogo && active)}>
         {logoPreference.showLogo ? <div className="phone-brand"><BrandMark /></div> : null}
         {active ? null : (
