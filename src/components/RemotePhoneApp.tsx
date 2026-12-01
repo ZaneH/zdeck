@@ -470,7 +470,7 @@ export function RemotePhoneApp({ initialInvite }: { initialInvite: string | null
             aria-labelledby={`remote-section-${section.id}`}
             data-phone-edge-to-edge={edgeToEdge ? "true" : undefined}
           >
-            <h2 id={`remote-section-${section.id}`} className="section-heading" data-redundant={section.name === page.name || undefined} data-labels-hidden={!displayPreference.showSectionLabels || undefined}>{section.name}</h2>
+            <h2 id={`remote-section-${section.id}`} className="section-heading" data-labels-hidden={!displayPreference.showSectionLabels || undefined}>{section.name}</h2>
             {resolved.missing && catalogEnabled && !awaitingTheme ? <p className="theme-recovery" role="alert">Installed theme unavailable; this section uses its built-in base.</p> : null}
             <StyledControlSurface theme={resolved} title={`${section.name} themed controls`} accent={section.accent ?? deck.accent}
               edgeToEdge={edgeToEdge}>

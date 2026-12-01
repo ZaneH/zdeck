@@ -974,7 +974,6 @@ details[open] > .disclosure::before { transform: rotate(45deg); }
 .phone-shell[data-appearance="glass"] .phone-header .icon-button { color: var(--text); }
 .remote-app[data-appearance="glass"] :is(.remote-warning, .remote-error) { padding: 10px 12px; border-radius: 14px; background: var(--bg-soft); }
 :is(.deck-section, .phone-section)[data-appearance="glass"] .control-tile[data-presentation="button"] .tile-primary { border-radius: inherit; }
-.phone-section[data-appearance="glass"] .section-heading[data-redundant="true"] { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); }
 .deck-section[data-appearance="glass"] { padding: 18px; border-radius: 30px; background: var(--app-bg-image), var(--bg); }
 
 .phone-section[data-appearance="glass"] .section-heading,
@@ -1698,8 +1697,9 @@ body:has(.control-tile.is-dragging), body:has(.control-tile.is-dragging) * { cur
 .phone-main > .phone-section[data-phone-edge-to-edge="true"] { padding-bottom: env(safe-area-inset-bottom, 0px); }
 /* Fill the section backdrop, not its grid rows; configured tile spans keep normal sizing. */
 .phone-section[data-phone-edge-to-edge="true"] > .phone-grid { flex: 0 0 auto; align-content: start; }
+/* Outrank theme heading decoration while preserving the section's accessible name. */
 .phone-section[data-phone-edge-to-edge="true"] > .section-heading,
-.section-heading[data-labels-hidden="true"] {
+.phone-section > .section-heading[data-labels-hidden="true"] {
   position: absolute;
   width: 1px;
   height: 1px;

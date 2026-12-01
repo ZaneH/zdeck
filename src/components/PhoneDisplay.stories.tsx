@@ -339,6 +339,45 @@ export const HiddenLabelsRemainAccessible: Story = {
   },
 };
 
+function LabelToggleFixture({ theme }: { theme: "glass" | "subway" }) {
+  const [display, setDisplay] = useState({ edgeToEdge: false, showSectionLabels: true });
+  const deck = edgeDeck(theme, 4);
+  deck.pages[0].sections[0].name = deck.pages[0].name;
+  return <>
+    <PhoneDisplaySettings logo={{ showLogo: true, error: null }} display={{ ...display, error: null }}
+      onLogoChange={() => {}} onDisplayChange={(key, value) =>
+        setDisplay(current => normalizePhoneDisplay({ ...current, [key]: value }))} />
+    <PhoneDeck initialDeck={deck} initialStatus="loaded" mode="native" displayPreferences={display} />
+  </>;
+}
+
+export const GlassLabelToggle: Story = {
+  render: () => <LabelToggleFixture theme="glass" />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const heading = canvasElement.querySelector<HTMLElement>(".section-heading")!;
+    const section = heading.closest("section")!;
+    const title = canvasElement.querySelector(".phone-page-heading h1")!;
+    expect(heading.textContent).toBe(title.textContent);
+    expect(getComputedStyle(heading).clipPath).toBe("none");
+    for (const hidden of [true, false, true, false]) {
+      await userEvent.click(canvas.getByRole("checkbox", { name: "Show section labels" }));
+      expect(getComputedStyle(heading).clipPath).toBe(hidden ? "inset(50%)" : "none");
+      expect(section).toHaveAccessibleName(heading.textContent!);
+      expect(title).toBeVisible();
+      if (hidden) {
+        expect(heading.getBoundingClientRect().height).toBe(1);
+        expect(getComputedStyle(heading).padding).toBe("0px");
+      }
+    }
+  },
+};
+
+export const SubwayLabelToggle: Story = {
+  ...GlassLabelToggle,
+  render: () => <LabelToggleFixture theme="subway" />,
+};
+
 function SettingsFixture() {
   const storage = window.localStorage;
   const [logo, setLogo] = useState(() => loadPhoneLogo(storage));

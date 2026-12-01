@@ -106,7 +106,8 @@ export const SavedLayoutInDarkDeck: Story = {
     const image = canvasElement.querySelector<HTMLImageElement>('.control-icon-image')!;
     await expect(image.getBoundingClientRect().width).toBe(28);
     await expect(image.getBoundingClientRect().height).toBe(28);
-    await expect(getComputedStyle(canvasElement.querySelector<HTMLElement>('[data-redundant="true"]')!).clipPath).toBe("inset(50%)");
+    await expect(getComputedStyle(canvasElement.querySelector<HTMLElement>(".section-heading")!).clipPath).toBe("none");
+    await expect(canvas.getByRole("region", { name: "Stream" })).toHaveAccessibleName("Stream");
   },
 };
 

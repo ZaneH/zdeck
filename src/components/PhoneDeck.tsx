@@ -162,7 +162,7 @@ export function PhoneDeck({ subwayTone = "light", initialDeck, initialStatus, mo
             aria-labelledby={`phone-section-${section.id}`}
             data-phone-edge-to-edge={edgeToEdge ? "true" : undefined}
           >
-            <h2 id={`phone-section-${section.id}`} className="section-heading" data-redundant={section.name === page.name || undefined} data-labels-hidden={!displayPreferences.showSectionLabels || undefined}>{section.name}</h2>
+            <h2 id={`phone-section-${section.id}`} className="section-heading" data-labels-hidden={!displayPreferences.showSectionLabels || undefined}>{section.name}</h2>
             {resolved.missing ? <p className="theme-recovery" role="alert">Installed theme unavailable; this section uses its built-in base.</p> : null}
             <StyledControlSurface theme={resolved} title={`${section.name} themed controls`} accent={section.accent ?? deck.accent}
               edgeToEdge={edgeToEdge}>
