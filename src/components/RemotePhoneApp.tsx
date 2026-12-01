@@ -450,7 +450,7 @@ export function RemotePhoneApp({ initialInvite }: { initialInvite: string | null
         )}
       </header>
 
-      <main className="phone-main" id="main" ref={scrollerRef} {...navigation.pagerProps}>
+      <main className="phone-main" id="main" aria-label={showSettings ? "Settings" : page.name} ref={scrollerRef} {...navigation.pagerProps}>
         <div className="phone-page-heading" hidden={edgeToEdge}>
           <h1>{showSettings ? "Settings" : page.name}</h1>
         </div>

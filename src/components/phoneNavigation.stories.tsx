@@ -5,14 +5,14 @@ import appCss from "../styles.css?inline";
 import { IsolatedThemeSurface } from "./IsolatedThemeSurface";
 import { PhoneNavigationIndicators, PhoneSectionNav, usePhoneNavigation } from "./phoneNavigation";
 
-function NavigationFixture({ tall = false, tallFirst = false, landscape = false, extraPage = false, frameFirst = false }: { tall?: boolean; tallFirst?: boolean; landscape?: boolean; extraPage?: boolean; frameFirst?: boolean }) {
+function NavigationFixture({ tall = false, tallFirst = false, landscape = false, extraPage = false, frameFirst = false, declinePageChange = false }: { tall?: boolean; tallFirst?: boolean; landscape?: boolean; extraPage?: boolean; frameFirst?: boolean; declinePageChange?: boolean }) {
   const scrollerRef = useRef<HTMLElement>(null);
   const [pageId, setPageId] = useState("a");
   const [clicks, setClicks] = useState(0);
   const pages = [{ id: "a", name: "First" }, { id: "b", name: "Second" }, ...(extraPage ? [{ id: "c", name: "Third" }] : [])];
   const navigation = usePhoneNavigation({
     pageId, pageIds: pages.map((page) => page.id), sectionIds: ["one", "two", "three"],
-    onPageChange: setPageId, scrollerRef,
+    onPageChange: declinePageChange ? () => {} : setPageId, scrollerRef,
   });
   return <div data-page={pageId} data-section-index={navigation.sectionIndex} data-clicks={clicks} style={{ position: "relative" }}>
     <main ref={scrollerRef} {...navigation.pagerProps} aria-label="Swipe sections" style={{
@@ -32,6 +32,8 @@ function NavigationFixture({ tall = false, tallFirst = false, landscape = false,
           <div role="slider" aria-label={`Custom slider ${id}`} aria-valuenow={50} tabIndex={0}>Slider</div>
           <div className="dial-face" aria-label={`Dial ${id}`}>Dial</div>
           <div className="control-tile">Tile {id}</div>
+          <input aria-label={`Text ${id}`} />
+          <div role="menu" aria-label={`Menu ${id}`}>Menu</div>
         </>;
         return <section key={id} data-phone-section={id}
           style={{ height: (tall && index === 1) || (tallFirst && index === 0) ? 1000 : 320, minHeight: "100%", flexShrink: 0 }}>
@@ -110,9 +112,9 @@ function touch(target: Element, type: string, x: number, y: number, count = type
   return event;
 }
 
-function pointer(target: Element, type: string, x: number, y: number, pointerId = 1) {
+function pointer(target: Element, type: string, x: number, y: number, pointerId = 1, pointerType = "mouse") {
   target.dispatchEvent(new PointerEvent(type, {
-    bubbles: true, pointerId, pointerType: "touch", isPrimary: true, clientX: x, clientY: y,
+    bubbles: true, pointerId, pointerType, isPrimary: true, clientX: x, clientY: y,
   }));
 }
 
@@ -155,6 +157,9 @@ function elements(canvas: HTMLElement) {
   return { main, shell, sections, atSection };
 }
 
+// Stable surface for browser-generated touch sequences, without a scripted play gesture.
+export const TouchSurface: Story = { args: { frameFirst: true, tall: true } };
+
 export const SequentialSwipes: Story = {
   play: async ({ canvasElement }) => {
     const { main, shell, atSection } = elements(canvasElement);
@@ -167,11 +172,11 @@ export const SequentialSwipes: Story = {
       for (const index of [1, 2, 1, 0, 1, 0]) {
         const before = shell.dataset.sectionIndex!;
         const dy = index > Number(before) ? -120 : 120;
-        pointer(main, "pointerdown", 100, 200);
+        pointer(main, "pointerdown", 100, 200, 1, "touch");
         touch(main, "touchstart", 100, 200);
         expect(touch(main, "touchmove", 100, 200 + dy).defaultPrevented).toBe(true);
         // A browser can cancel the pointer stream without cancelling the touch stream.
-        pointer(main, "pointercancel", 100, 200 + dy);
+        pointer(main, "pointercancel", 100, 200 + dy, 1, "touch");
         await frame();
         expect(shell.dataset.sectionIndex).toBe(before);
         touch(main, "touchend", 100, 200 + dy);
@@ -257,7 +262,7 @@ export const CancelledAndControlGestures: Story = {
     touch(main, "touchend", 100, 80);
     await atSection(0);
 
-    for (const target of main.querySelectorAll("input[type=range], [role=slider], .dial-face")) {
+    for (const target of main.querySelectorAll("input, [role=slider], .dial-face, [role=menu]")) {
       pointer(target, "pointerdown", 200, 200);
       touch(target, "touchstart", 100, 200);
       // Drag owners keep native touch behavior; paging must not intercept their gesture.
@@ -358,11 +363,206 @@ export const FramedSurfaceSwipe: Story = {
 export const SliderAndDialKeepOwnDrag: Story = {
   play: async ({ canvasElement }) => {
     const { shell, sections, atSection } = elements(canvasElement);
-    for (const target of sections[0].querySelectorAll("input[type=range], [role=slider], .dial-face")) {
+    for (const target of sections[0].querySelectorAll("input, [role=slider], .dial-face, [role=menu]")) {
       expect(swipe(target, -120)).toBe(false);
+      touch(target, "touchstart", 240, 200);
+      expect(touch(target, "touchmove", 100, 200).defaultPrevented).toBe(false);
+      touch(target, "touchend", 100, 200);
       await atSection(0);
       expect(shell.dataset.page).toBe("a");
     }
+  },
+};
+
+export const DeclinedPageChangeRecovers: Story = {
+  args: { declinePageChange: true },
+  play: async ({ canvasElement }) => {
+    const { main, shell, sections, atSection } = elements(canvasElement);
+    const button = sections[0].querySelector("button")!;
+    touch(button, "touchstart", 240, 200);
+    touch(button, "touchmove", 120, 200);
+    touch(button, "touchend", 120, 200);
+    await waitFor(() => expect(main.hasAttribute("data-phone-page-drag")).toBe(false));
+    expect(shell.dataset.page).toBe("a");
+    expect(main.style.getPropertyValue("--phone-drag-x")).toBe("");
+    // Navigation is not stuck waiting for the declined page to arrive.
+    swipe(button, -120);
+    await atSection(1);
+  },
+};
+
+export const LiveDragAndSnapback: Story = {
+  play: async ({ canvasElement }) => {
+    const { main, shell, sections, atSection } = elements(canvasElement);
+    const button = sections[0].querySelector("button")!;
+    // An ordinary button starts both axes; the section moves before release, not just after it.
+    touch(button, "touchstart", 200, 200);
+    expect(touch(button, "touchmove", 200, 180).defaultPrevented).toBe(true);
+    await frame();
+    expect(main.scrollTop).toBe(20);
+    touch(button, "touchmove", 200, 165);
+    await frame();
+    expect(main.scrollTop).toBe(35);
+    expect(shell.dataset.sectionIndex).toBe("0");
+    touch(button, "touchend", 200, 165);
+    click(button);
+    expect(shell.dataset.clicks).toBe("0");
+    await atSection(0);
+
+    const left = sections[0].getBoundingClientRect().left;
+    touch(button, "touchstart", 240, 200);
+    touch(button, "touchmove", 220, 200);
+    await frame();
+    expect(sections[0].getBoundingClientRect().left).toBe(left - 20);
+    touch(button, "touchmove", 205, 200);
+    await frame();
+    expect(sections[0].getBoundingClientRect().left).toBe(left - 35);
+    expect(shell.dataset.page).toBe("a");
+    touch(button, "touchend", 205, 200);
+    click(button);
+    expect(shell.dataset.clicks).toBe("0");
+    await waitFor(() => expect(main).not.toHaveAttribute("data-phone-page-drag"));
+    expect(sections[0].getBoundingClientRect().left).toBe(left);
+    expect(shell.dataset.page).toBe("a");
+
+    touch(button, "touchstart", 240, 200);
+    touch(button, "touchmove", 150, 200);
+    await frame();
+    expect(sections[0].getBoundingClientRect().left).toBe(left - 90);
+    expect(shell.dataset.page).toBe("a");
+    touch(button, "touchend", 150, 200);
+    click(button);
+    expect(shell.dataset.clicks).toBe("0");
+    await waitFor(() => expect(shell.dataset.page).toBe("b"));
+    await waitFor(() => expect(main).not.toHaveAttribute("data-phone-page-drag"));
+    expect(sections[0].getBoundingClientRect().left).toBe(left);
+    // The last page resists an outward drag but never wraps.
+    touch(button, "touchstart", 240, 200);
+    touch(button, "touchmove", 140, 200);
+    await frame();
+    expect(sections[0].getBoundingClientRect().left).toBe(left - 20);
+    touch(button, "touchend", 140, 200);
+    await waitFor(() => expect(main).not.toHaveAttribute("data-phone-page-drag"));
+    expect(shell.dataset.page).toBe("b");
+  },
+};
+
+export const ReducedMotionLiveDrag: Story = {
+  play: async (context) => {
+    const restore = stubReducedMotion(true);
+    try { await LiveDragAndSnapback.play?.(context); }
+    finally { restore(); }
+  },
+};
+
+export const PointerLiveDrag: Story = {
+  play: async ({ canvasElement }) => {
+    const { main, shell, sections } = elements(canvasElement);
+    const button = sections[0].querySelector("button")!;
+    const left = sections[0].getBoundingClientRect().left;
+    pointer(button, "pointerdown", 240, 200);
+    pointer(button, "pointermove", 210, 200);
+    await frame();
+    expect(sections[0].getBoundingClientRect().left).toBe(left - 30);
+    pointer(button, "pointercancel", 210, 200);
+    pointer(button, "pointerup", 100, 200);
+    expect(sections[0].getBoundingClientRect().left).toBe(left);
+    expect(shell.dataset.page).toBe("a");
+    pointer(button, "pointerdown", 240, 200);
+    pointer(button, "pointermove", 150, 200);
+    await frame();
+    expect(sections[0].getBoundingClientRect().left).toBe(left - 90);
+    pointer(button, "pointerup", 150, 200);
+    click(button);
+    expect(shell.dataset.clicks).toBe("0");
+    await waitFor(() => expect(shell.dataset.page).toBe("b"));
+    await waitFor(() => expect(main).not.toHaveAttribute("data-phone-page-drag"));
+  },
+};
+
+export const LiveDragCancellation: Story = {
+  play: async ({ canvasElement }) => {
+    const { main, shell, sections, atSection } = elements(canvasElement);
+    canvasElement.querySelector<HTMLButtonElement>('[aria-label="Next section"]')!.click();
+    await atSection(1);
+    const origin = main.scrollTop;
+    touch(main, "touchstart", 200, 200);
+    touch(main, "touchmove", 200, 230);
+    expect(main.scrollTop).toBe(origin - 30);
+    await frame();
+    expect(shell.dataset.sectionIndex).toBe("1");
+    touch(main, "touchcancel", 200, 230);
+    await atSection(1);
+
+    for (const cancel of ["touchcancel", "multitouch"]) {
+      const left = sections[1].getBoundingClientRect().left;
+      touch(main, "touchstart", 240, 200);
+      touch(main, "touchmove", 150, 200);
+      expect(sections[1].getBoundingClientRect().left).toBe(left - 90);
+      if (cancel === "multitouch") touch(main, "touchmove", 150, 200, 2);
+      else touch(main, "touchcancel", 150, 200);
+      touch(main, "touchend", 150, 200);
+      await frame();
+      expect(sections[1].getBoundingClientRect().left).toBe(left);
+      expect(shell.dataset.page).toBe("a");
+      await atSection(1);
+    }
+  },
+};
+
+export const DiagonalDragDoesNotClick: Story = {
+  play: async ({ canvasElement }) => {
+    const { main, shell, sections, atSection } = elements(canvasElement);
+    const button = sections[0].querySelector<HTMLButtonElement>("button")!;
+    touch(button, "touchstart", 200, 200);
+    expect(touch(button, "touchmove", 170, 170).defaultPrevented).toBe(false);
+    touch(button, "touchend", 170, 170);
+    click(button);
+    expect(shell.dataset.clicks).toBe("0");
+    expect(shell.dataset.page).toBe("a");
+    expect(main).not.toHaveAttribute("data-phone-page-drag");
+    await atSection(0);
+    // Suppression protects against pointer-generated actions, never keyboard activation.
+    button.click();
+    await waitFor(() => expect(shell.dataset.clicks).toBe("1"));
+  },
+};
+
+export const FramedLiveDrag: Story = {
+  args: { frameFirst: true },
+  play: async ({ canvasElement }) => {
+    const { main, shell, sections, atSection } = elements(canvasElement);
+    const iframe = canvasElement.querySelector<HTMLIFrameElement>("iframe")!;
+    await waitFor(() => expect(iframe.contentDocument?.querySelector("button")).toBeTruthy());
+    const button = iframe.contentDocument!.querySelector("button")!;
+    const rect = iframe.getBoundingClientRect();
+    const send = (type: string, dx: number, dy: number) => {
+      const current = iframe.getBoundingClientRect();
+      return touch(button, type, rect.left + 150 + dx - current.left, rect.top + 100 + dy - current.top);
+    };
+    send("touchstart", 0, 0);
+    send("touchmove", 0, -20);
+    await frame();
+    expect(main.scrollTop).toBe(20);
+    send("touchmove", 0, -35);
+    await frame();
+    expect(main.scrollTop).toBe(35);
+    send("touchend", 0, -35);
+    await atSection(0);
+    const left = sections[0].getBoundingClientRect().left;
+    send("touchstart", 0, 0);
+    expect(send("touchmove", -30, 0).defaultPrevented).toBe(true);
+    await frame();
+    expect(sections[0].getBoundingClientRect().left).toBe(left - 30);
+    send("touchmove", -90, 0);
+    await frame();
+    expect(sections[0].getBoundingClientRect().left).toBe(left - 90);
+    expect(shell.dataset.page).toBe("a");
+    send("touchend", -90, 0);
+    click(button);
+    expect(shell.dataset.clicks).toBe("0");
+    await waitFor(() => expect(shell.dataset.page).toBe("b"));
+    await waitFor(() => expect(main).not.toHaveAttribute("data-phone-page-drag"));
   },
 };
 
@@ -620,6 +820,12 @@ export const PageSectionMemory: Story = {
     dot("Empty").click();
     await waitFor(() => expect(shell.dataset.page).toBe("c"));
     await waitFor(() => expect(shell.dataset.sectionIndex).toBe("0"));
+    // Settings/empty pages have no sections: their ordinary content must still scroll.
+    touch(main, "touchstart", 100, 200);
+    expect(touch(main, "touchmove", 100, 170).defaultPrevented).toBe(true);
+    expect(main.scrollTop).toBe(30);
+    touch(main, "touchend", 100, 170);
+    expect(main.scrollTop).toBe(30);
     dot("First").click();
     await waitFor(() => expect(shell.dataset.page).toBe("a"));
     await atSection(1);

@@ -2,15 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
   classifyPhoneSwipe,
   classifyPhoneVerticalSwipe,
-  isPhoneControlTarget,
   isPhoneSectionSwipeExcluded,
   phonePageTarget,
   phoneSectionEdges,
   phoneSectionTarget,
 } from "../src/components/phoneNavigation";
 
-const control = { closest: (selector: string) => (selector.includes("button") ? {} : null) };
-const content = { closest: () => null };
 const viewport = { top: 24, bottom: 524 };
 
 describe("phone page swipe classification", () => {
@@ -82,19 +79,7 @@ describe("phone section boundaries", () => {
   });
 });
 
-describe("phone gesture start targets", () => {
-  it("keeps controls and missing targets out of page swipes", () => {
-    expect(isPhoneControlTarget(control as unknown as EventTarget)).toBe(true);
-    expect(isPhoneControlTarget(null)).toBe(true);
-    expect(isPhoneControlTarget({} as EventTarget)).toBe(true);
-  });
-
-  it("allows a swipe that starts on page content", () => {
-    expect(isPhoneControlTarget(content as unknown as EventTarget)).toBe(false);
-  });
-});
-
-describe("phone section gesture ownership", () => {
+describe("phone gesture ownership on both axes", () => {
   const swipeTarget = (...markers: string[]) => ({
     closest: (selector: string) => (markers.some((marker) => selector.includes(marker)) ? {} : null),
   });
@@ -109,15 +94,10 @@ describe("phone section gesture ownership", () => {
     for (const marker of [
       "input:not([type='button'])", "textarea", "select", "[role='slider']",
       "[role='menu']", ".dial-face", "[data-phone-swipe-exclude]",
+      "[data-presentation='slider']", "[data-presentation='dial']",
     ]) {
       expect(isPhoneSectionSwipeExcluded(swipeTarget(marker) as unknown as EventTarget)).toBe(true);
     }
-  });
-
-  it("does not treat horizontal control protection as vertical exclusion", () => {
-    const button = swipeTarget("[role='button']");
-    expect(isPhoneControlTarget(button as unknown as EventTarget)).toBe(true);
-    expect(isPhoneSectionSwipeExcluded(button as unknown as EventTarget)).toBe(false);
   });
 
   it("stays excluded when the target is missing", () => {

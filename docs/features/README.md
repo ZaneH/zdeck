@@ -53,10 +53,12 @@ Organize controls into pages and sections              // deck.sections
 │   ├── Delete sections; confirm before deleting a populated section
 │   └── Keep at least one section per page; no arbitrary section-count limit
 ├── Navigate on the companion phone                    // deck.sections.phone
-│   ├── Swipe left / right between pages
+│   ├── Swipe left / right between pages, starting on ordinary buttons and tiles as well as empty space
 │   ├── Return to a page restores the section it was left on, for this session only
 │   ├── One deliberate upward / downward swipe settles on the next / previous section, including over ordinary buttons, toggles and tiles and inside themed sections
-│   ├── Page switches and remembered sections land instantly; visible section steps animate unless reduced motion is requested
+│   ├── Both axes follow the finger while dragging; release past 48px completes one step, otherwise settles back
+│   ├── Page swipes slide the current page out then the destination in (no adjacent live-control preview); dots/tabs and remembered sections land instantly
+│   ├── Reduced motion keeps finger tracking but skips release animations; deliberate drags suppress clicks, including below threshold or on cancellation
 │   ├── No persistent footer tabs or page / section counters; controls remain the focus
 │   ├── Keep keyboard / screen-reader navigation available without a permanently visible navigation bar
 │   ├── Hide routine Connected text; keep disconnection, errors and recovery actions visible
@@ -90,8 +92,8 @@ Status: implemented with automated browser/unit coverage; physical-phone and Win
 Choose how active control pages use the phone screen     // deck.phone.display
 ├── Show section labels -> ON by default; hidden labels remain accessible names
 ├── Edge-to-edge controls -> OFF by default
-│   ├── Active control pages hide the in-app logo and page title; Settings and pairing keep normal chrome
-│   ├── Short control grids fill the viewport below the visible heading and safe-area insets
+│   ├── Active control pages hide the in-app logo, page title and section headings; accessible page/section names remain, and Settings/pairing keep normal chrome
+│   ├── Section backgrounds fill the viewport inside safe-area insets; top-aligned grids keep normal tile sizes, configured spans and theme sizing rather than stretching 1×1 tiles
 │   ├── Tall grids, including framed theme grids, grow the outer section/scroller; paging reaches every control first
 │   ├── Browser toolbar stays visible; edge-to-edge is not browser fullscreen (installed/standalone PWA comes closest)
 │   └── Safe-area insets on every edge stay clear of controls

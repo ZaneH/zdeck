@@ -19,7 +19,7 @@ const PHONE_SECTION_SWIPE_EXCLUSIONS = [
   "input:not([type='button']):not([type='checkbox']):not([type='radio']):not([type='submit']):not([type='reset']):not([type='image'])",
   "textarea, select, [contenteditable]:not([contenteditable='false'])",
   "[role='slider'], [role='spinbutton'], [role='textbox'], [role='searchbox'], [role='combobox'], [role='listbox'], [role='menu']",
-  ".dial-face, .dropdown-menu",
+  ".dial-face, .dropdown-menu, [data-presentation='slider'], [data-presentation='dial']",
 ].join(", ");
 
 /** Swipe left -> next page (1), right -> previous (-1); short or diagonal drags are ignored. */
@@ -64,24 +64,7 @@ export function phoneSectionTarget(
   return edges.atStart && index > 0 ? index - 1 : null;
 }
 
-/** True when a gesture starts on a control that owns its own drag/click behavior. */
-export function isPhoneControlTarget(target: EventTarget | null): boolean {
-  const node = target as { closest?: (selector: string) => unknown } | null;
-  return (
-    !node ||
-    typeof node.closest !== "function" ||
-    Boolean(
-      node.closest(
-        "button, a, input, select, textarea, label, dialog, [contenteditable]:not([contenteditable='false']), [role='slider'], [role='button'], [role='switch'], .control-tile, .dial-face",
-      ),
-    )
-  );
-}
-
-/**
- * Vertical gestures exclude only controls that own their drag or text input. Ordinary buttons,
- * toggles and tile surfaces let a deliberate swipe page, so the gesture is not lost over them.
- */
+/** Both axes leave drag/text controls alone; ordinary buttons and tiles can start navigation. */
 export function isPhoneSectionSwipeExcluded(target: EventTarget | null): boolean {
   const node = target as { closest?: (selector: string) => unknown } | null;
   return (
@@ -123,7 +106,9 @@ export function usePhoneNavigation({
 }: PhoneNavigationOptions) {
   const [sectionIndex, setSectionIndex] = useState(0);
   const [announcement, setAnnouncement] = useState("");
-  const start = useRef<{ x: number; y: number; pointerId: number } | null>(null);
+  const pointerId = useRef<number | null>(null);
+  const pageTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const incomingPage = useRef<{ id: string; x: number } | null>(null);
   const pendingSection = useRef<number | null>(null);
   const pendingBehavior = useRef<"instant" | "smooth">("instant");
   // A smooth scroll's destination; scroll events must not move sectionIndex back mid-flight.
@@ -137,9 +122,17 @@ export function usePhoneNavigation({
     count: number;
     edges: PhoneSectionEdges;
     scrollTop: number;
+    min: number;
+    max: number;
+    axis: "x" | "y" | null;
+    paging: boolean;
+    moved: boolean;
+    document: Document;
   } | null>(null);
   const onPageChangeRef = useRef(onPageChange);
   onPageChangeRef.current = onPageChange;
+  const pageIdsRef = useRef(pageIds);
+  pageIdsRef.current = pageIds;
   const sectionKey = sectionIds.join("|");
   const sectionMemory = useRef(new Map<string, string>());
   const lastPage = useRef<{ pageId: string; sectionIds: string[] } | null>(null);
@@ -155,7 +148,51 @@ export function usePhoneNavigation({
     }
   }, []);
 
-  useEffect(() => () => clearClickSuppression(), [clearClickSuppression]);
+  const suppressDragClick = useCallback(() => {
+    suppressClick.current = true;
+    if (suppressTimer.current !== null) clearTimeout(suppressTimer.current);
+    suppressTimer.current = setTimeout(clearClickSuppression, CLICK_SUPPRESS_MS);
+  }, [clearClickSuppression]);
+
+  const resetPageDrag = useCallback(() => {
+    if (pageTimer.current !== null) clearTimeout(pageTimer.current);
+    pageTimer.current = null;
+    incomingPage.current = null;
+    const scroller = scrollerRef.current;
+    scroller?.removeAttribute("data-phone-page-drag");
+    scroller?.style.removeProperty("--phone-drag-x");
+  }, [scrollerRef]);
+
+  const movePage = useCallback((x: number, settling = false) => {
+    const scroller = scrollerRef.current;
+    if (!scroller) return;
+    scroller.dataset.phonePageDrag = settling && !prefersReducedMotion() ? "settling" : "tracking";
+    scroller.style.setProperty("--phone-drag-x", `${x}px`);
+  }, [scrollerRef]);
+
+  // shortcut: no adjacent-page preview; add inert previews if continuous reveal is needed.
+  const settlePage = (x = 0, target?: string) => {
+    if (prefersReducedMotion()) {
+      resetPageDrag();
+      if (target) onPageChangeRef.current(target);
+      return;
+    }
+    movePage(x, true);
+    pageTimer.current = setTimeout(() => {
+      pageTimer.current = null;
+      if (target && pageIdsRef.current.includes(target)) {
+        incomingPage.current = { id: target, x: -x };
+        // A caller may decline navigation; don't leave the old page off-screen.
+        pageTimer.current = setTimeout(resetPageDrag, 180);
+        onPageChangeRef.current(target);
+      } else resetPageDrag();
+    }, 180);
+  };
+
+  useEffect(() => () => {
+    clearClickSuppression();
+    resetPageDrag();
+  }, [clearClickSuppression, resetPageDrag]);
 
   const cancelSectionAnimation = useCallback(() => {
     if (animationTarget.current === null) return;
@@ -212,10 +249,10 @@ export function usePhoneNavigation({
     (index: number, behavior: "instant" | "smooth" = "instant") => {
       const scroller = scrollerRef.current;
       const target = scroller?.querySelectorAll<HTMLElement>("[data-phone-section]")[index];
-      if (!scroller || !target) return;
+      if (!scroller || (!target && index !== 0)) return;
       const padding = parseFloat(getComputedStyle(scroller).paddingTop);
       // Returning to the first section also restores the page heading above it.
-      const raw = index === 0 ? 0 : scroller.scrollTop + target.getBoundingClientRect().top - scroller.getBoundingClientRect().top - padding;
+      const raw = index === 0 ? 0 : scroller.scrollTop + target!.getBoundingClientRect().top - scroller.getBoundingClientRect().top - padding;
       const max = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
       const top = Math.min(max, Math.max(0, raw));
       if (behavior === "smooth" && !prefersReducedMotion() && Math.abs(top - scroller.scrollTop) > 1) {
@@ -231,8 +268,17 @@ export function usePhoneNavigation({
 
   // Remember each page's section id on departure; restore it after the new page's layout commits.
   useLayoutEffect(() => {
-    start.current = null;
+    pointerId.current = null;
     touchStart.current = null;
+    const incoming = incomingPage.current;
+    resetPageDrag();
+    if (incoming?.id === pageId) {
+      movePage(incoming.x);
+      // Flush the incoming position before enabling the completion transition.
+      void scrollerRef.current?.offsetWidth;
+      movePage(0, true);
+      pageTimer.current = setTimeout(resetPageDrag, 180);
+    }
     setAnnouncement("");
     const prior = lastPage.current;
     if (prior && prior.pageId !== pageId) {
@@ -259,7 +305,7 @@ export function usePhoneNavigation({
       restoreSection.current = restore;
       setSectionIndex(restore);
     }
-  }, [pageId, sectionKey, alignSection]);
+  }, [pageId, sectionKey, alignSection, movePage, resetPageDrag, scrollerRef]);
 
   // Section appearance can change layout; align after it commits, without intermediate scroll states.
   useLayoutEffect(() => {
@@ -284,6 +330,7 @@ export function usePhoneNavigation({
 
   const goToSection = useCallback(
     (index: number) => {
+      resetPageDrag();
       const target = scrollerRef.current?.querySelectorAll<HTMLElement>("[data-phone-section]")[index];
       if (!target) return;
       if (index === sectionIndex) alignSection(index, "smooth");
@@ -295,62 +342,151 @@ export function usePhoneNavigation({
       const name = target.querySelector<HTMLElement>(".section-heading")?.textContent?.trim();
       setAnnouncement(name ? `Showing ${name}` : "");
     },
-    [alignSection, scrollerRef, sectionIndex],
+    [alignSection, resetPageDrag, scrollerRef, sectionIndex],
   );
 
-  const onPointerDown = (event: ReactPointerEvent<HTMLElement>) => {
-    if (!event.isPrimary || (event.pointerType === "mouse" && event.button !== 0)) {
-      start.current = null;
-      return;
-    }
+  // Frame coordinates move with the section during tracking; compare in the host viewport.
+  const point = useCallback((target: EventTarget | null, x: number, y: number) => {
+    const doc = (target as Node | null)?.ownerDocument;
+    const frame = doc !== scrollerRef.current?.ownerDocument ? doc?.defaultView?.frameElement : null;
+    const rect = frame?.getBoundingClientRect();
+    return { x: x + (rect?.left ?? 0), y: y + (rect?.top ?? 0) };
+  }, [scrollerRef]);
+
+  const beginDrag = (target: EventTarget | null, x: number, y: number) => {
+    if (incomingPage.current) return;
+    const offset = parseFloat(scrollerRef.current?.style.getPropertyValue("--phone-drag-x") ?? "0");
+    if (pageTimer.current !== null && offset !== 0) return;
+    resetPageDrag();
     cancelSectionAnimation();
     clearClickSuppression();
-    start.current = isPhoneControlTarget(event.target)
-      ? null
-      : { x: event.clientX, y: event.clientY, pointerId: event.pointerId };
-  };
-
-  const onPointerUp = (event: ReactPointerEvent<HTMLElement>) => {
-    const from = start.current;
-    start.current = null;
-    if (!from || !event.isPrimary || event.pointerId !== from.pointerId) return;
-    const delta = classifyPhoneSwipe(event.clientX - from.x, event.clientY - from.y);
-    if (!delta) return;
-    const target = phonePageTarget(pageIds, pageId, delta);
-    if (target) onPageChangeRef.current(target);
-  };
-
-  const onPointerCancel = () => {
-    start.current = null;
-  };
-
-  // Own vertical gestures so native momentum cannot carry tall sections across a boundary.
-  // Deltas only: a framed touch reports frame-relative coordinates, section geometry stays host.
-  const onTouchMove = useCallback((event: TouchEvent) => {
-    const from = touchStart.current;
-    if (event.touches.length !== 1) {
-      touchStart.current = null;
-      return;
-    }
-    if (!from) return;
-    const dx = event.touches[0].clientX - from.x;
-    const dy = event.touches[0].clientY - from.y;
-    if (Math.abs(dy) <= Math.abs(dx) * SWIPE_RATIO) return;
-    // Leave a tap with slight drift to the control, then own the native scroll.
-    if (Math.abs(dy) <= TAP_SLOP) return;
-    if (!event.cancelable) return;
-    event.preventDefault();
-    if ((dy < 0 && from.edges.atEnd) || (dy > 0 && from.edges.atStart)) return;
     const scroller = scrollerRef.current;
-    const section = scroller?.querySelectorAll<HTMLElement>("[data-phone-section]")[from.index];
-    if (!scroller || !section) return;
-    const rect = section.getBoundingClientRect();
-    const viewport = scroller.getBoundingClientRect();
+    if (!scroller || isPhoneSectionSwipeExcluded(target)) return;
+    const sections = Array.from(scroller.querySelectorAll<HTMLElement>("[data-phone-section]"));
+    const rect = scroller.getBoundingClientRect();
     const style = getComputedStyle(scroller);
-    const min = from.index === 0 ? 0 : scroller.scrollTop + rect.top - viewport.top - parseFloat(style.paddingTop);
-    const max = Math.max(min, scroller.scrollTop + rect.bottom - viewport.bottom + parseFloat(style.paddingBottom));
-    scroller.scrollTo({ top: Math.max(min, Math.min(max, from.scrollTop - dy)), behavior: "instant" });
+    const viewport = {
+      top: rect.top + parseFloat(style.paddingTop),
+      bottom: rect.bottom - parseFloat(style.paddingBottom),
+    };
+    let index = 0;
+    sections.forEach((section, current) => {
+      if (section.getBoundingClientRect().top <= viewport.top + EDGE_SLOP) index = current;
+    });
+    const section = sections[index]?.getBoundingClientRect();
+    const min = !section || index === 0 ? 0 : scroller.scrollTop + section.top - viewport.top;
+    const max = section ? Math.max(min, scroller.scrollTop + section.bottom - viewport.bottom) : scroller.scrollHeight - scroller.clientHeight;
+    touchStart.current = {
+      ...point(target, x, y), index, count: sections.length,
+      edges: section ? phoneSectionEdges(section, viewport) : { short: false, atStart: false, atEnd: false },
+      scrollTop: scroller.scrollTop, min, max, axis: null, paging: false, moved: false,
+      document: (target as Node).ownerDocument!,
+    };
+  };
+
+  const moveDrag = useCallback((target: EventTarget | null, x: number, y: number) => {
+    const from = touchStart.current;
+    const scroller = scrollerRef.current;
+    if (!from || !scroller || (target as Node | null)?.ownerDocument !== from.document) return false;
+    const current = point(target, x, y);
+    const dx = current.x - from.x;
+    const dy = current.y - from.y;
+    if (!from.moved && Math.max(Math.abs(dx), Math.abs(dy)) <= TAP_SLOP) return false;
+    from.moved = true;
+    suppressDragClick();
+    if (!from.axis) {
+      if (Math.abs(dx) > Math.abs(dy) * SWIPE_RATIO) from.axis = "x";
+      else if (Math.abs(dy) > Math.abs(dx) * SWIPE_RATIO) from.axis = "y";
+      else return false;
+    }
+    if (from.axis === "x") {
+      const targetPage = phonePageTarget(pageIds, pageId, dx < 0 ? 1 : -1);
+      movePage(Math.max(-scroller.clientWidth, Math.min(scroller.clientWidth, targetPage ? dx : dx * .2)));
+    } else {
+      const direction = dy < 0 ? 1 : -1;
+      from.paging = direction === 1 ? from.edges.atEnd : from.edges.atStart;
+      const next = phoneSectionTarget(from.index, from.count, direction, from.edges);
+      const nextSection = next === null ? null : scroller.querySelectorAll<HTMLElement>("[data-phone-section]")[next];
+      const nextTop = next === 0 ? 0 : nextSection
+        ? scroller.scrollTop + nextSection.getBoundingClientRect().top - scroller.getBoundingClientRect().top - parseFloat(getComputedStyle(scroller).paddingTop)
+        : from.scrollTop;
+      const min = from.paging ? Math.min(from.scrollTop, nextTop) : from.min;
+      const max = from.paging ? Math.max(from.scrollTop, nextTop) : from.max;
+      scroller.scrollTo({ top: Math.max(min, Math.min(max, from.scrollTop - dy)), behavior: "instant" });
+    }
+    return true;
+  }, [scrollerRef, point, suppressDragClick, movePage, pageId, pageIds]);
+
+  const settleSection = useCallback((index: number, top: number) => {
+    const scroller = scrollerRef.current;
+    if (!scroller) return;
+    const smooth = !prefersReducedMotion() && Math.abs(scroller.scrollTop - top) > 1;
+    animationTarget.current = smooth ? { index, top } : null;
+    scroller.scrollTo({ top, behavior: smooth ? "smooth" : "instant" });
   }, [scrollerRef]);
+
+  const cancelDrag = useCallback(() => {
+    const from = touchStart.current;
+    touchStart.current = null;
+    pointerId.current = null;
+    resetPageDrag();
+    if (from?.moved) suppressDragClick();
+    if (from?.axis === "y" && from.paging) settleSection(from.index, from.scrollTop);
+  }, [resetPageDrag, settleSection, suppressDragClick]);
+
+  const finishDrag = (target: EventTarget | null, x: number, y: number) => {
+    const current = point(target, x, y);
+    moveDrag(target, x, y);
+    const from = touchStart.current;
+    touchStart.current = null;
+    if (!from?.moved) return;
+    suppressDragClick();
+    const dx = current.x - from.x;
+    const dy = current.y - from.y;
+    if (from.axis === "x") {
+      const direction = classifyPhoneSwipe(dx, 0);
+      const next = direction ? phonePageTarget(pageIds, pageId, direction) : null;
+      settlePage(next ? -direction * (scrollerRef.current?.clientWidth ?? 0) : 0, next ?? undefined);
+    } else if (from.paging) {
+      const direction = classifyPhoneVerticalSwipe(0, dy);
+      const next = direction ? phoneSectionTarget(from.index, from.count, direction, from.edges) : null;
+      if (next !== null) goToSection(next);
+      else if (from.index === 0 && direction === -1 && from.edges.atStart) goToSection(0);
+      else settleSection(from.index, from.scrollTop);
+    }
+  };
+
+  // Touch owns both axes. Ignore its compatibility pointer stream (including pointercancel).
+  const onPointerDown = (event: ReactPointerEvent<HTMLElement>) => {
+    if (event.pointerType === "touch") return;
+    if (!event.isPrimary || event.button !== 0) { cancelDrag(); return; }
+    touchStart.current = null;
+    pointerId.current = null;
+    beginDrag(event.target, event.clientX, event.clientY);
+    if (touchStart.current) pointerId.current = event.pointerId;
+  };
+  const onPointerMove = (event: ReactPointerEvent<HTMLElement>) => {
+    if (event.pointerType === "touch" || pointerId.current !== event.pointerId) return;
+    if (moveDrag(event.target, event.clientX, event.clientY)) {
+      event.preventDefault();
+      // Capture only after intentional movement, so an ordinary button still receives its click.
+      if (event.buttons === 1) (event.target as Element).setPointerCapture(event.pointerId);
+    }
+  };
+  const onPointerUp = (event: ReactPointerEvent<HTMLElement>) => {
+    if (event.pointerType === "touch" || pointerId.current !== event.pointerId) return;
+    pointerId.current = null;
+    finishDrag(event.target, event.clientX, event.clientY);
+  };
+  const onPointerCancel = (event: ReactPointerEvent<HTMLElement>) => {
+    if (event.pointerType !== "touch") cancelDrag();
+  };
+
+  const onTouchMove = useCallback((event: TouchEvent) => {
+    if (event.touches.length !== 1) { cancelDrag(); return; }
+    if (!event.cancelable) { cancelDrag(); return; }
+    if (moveDrag(event.target, event.touches[0].clientX, event.touches[0].clientY)) event.preventDefault();
+  }, [cancelDrag, moveDrag]);
 
   useEffect(() => {
     const scroller = scrollerRef.current;
@@ -358,70 +494,16 @@ export function usePhoneNavigation({
     scroller.addEventListener("touchmove", onTouchMove, { passive: false });
     return () => scroller.removeEventListener("touchmove", onTouchMove);
   }, [pageId, sectionKey, onTouchMove, scrollerRef]);
-
-  // A themed section is a same-origin frame whose touchmove never reaches the scroller listener.
   useEffect(() => registerThemeSurfaceTouchMoveHandler(onTouchMove), [onTouchMove]);
 
   const onTouchStart = (event: ReactTouchEvent<HTMLElement>) => {
-    cancelSectionAnimation();
-    clearClickSuppression();
-    if (event.touches.length !== 1 || isPhoneSectionSwipeExcluded(event.target)) {
-      touchStart.current = null;
-      return;
-    }
-    const scroller = scrollerRef.current;
-    if (!scroller) {
-      touchStart.current = null;
-      return;
-    }
-    const sections = Array.from(scroller.querySelectorAll<HTMLElement>("[data-phone-section]"));
-    if (!sections.length) {
-      touchStart.current = null;
-      return;
-    }
-    const touch = event.touches[0];
-    const scrollerRect = scroller.getBoundingClientRect();
-    const style = getComputedStyle(scroller);
-    const viewport = {
-      top: scrollerRect.top + parseFloat(style.paddingTop),
-      bottom: scrollerRect.bottom - parseFloat(style.paddingBottom),
-    };
-    let index = 0;
-    sections.forEach((section, current) => {
-      if (section.getBoundingClientRect().top <= viewport.top + EDGE_SLOP) index = current;
-    });
-    touchStart.current = {
-      x: touch.clientX,
-      y: touch.clientY,
-      index,
-      count: sections.length,
-      edges: phoneSectionEdges(sections[index].getBoundingClientRect(), viewport),
-      scrollTop: scroller.scrollTop,
-    };
+    if (event.touches.length !== 1) { cancelDrag(); return; }
+    touchStart.current = null;
+    beginDrag(event.target, event.touches[0].clientX, event.touches[0].clientY);
   };
-
   const onTouchEnd = (event: ReactTouchEvent<HTMLElement>) => {
-    const from = touchStart.current;
-    touchStart.current = null;
-    if (!from || event.touches.length !== 0 || event.changedTouches.length !== 1) return;
-    const touch = event.changedTouches[0];
-    const direction = classifyPhoneVerticalSwipe(touch.clientX - from.x, touch.clientY - from.y);
-    if (!direction) return;
-    // A deliberate swipe must not turn into the control's click when the finger lifts.
-    suppressClick.current = true;
-    if (suppressTimer.current !== null) clearTimeout(suppressTimer.current);
-    suppressTimer.current = setTimeout(() => {
-      suppressClick.current = false;
-      suppressTimer.current = null;
-    }, CLICK_SUPPRESS_MS);
-    const target = phoneSectionTarget(from.index, from.count, direction, from.edges);
-    if (target !== null) goToSection(target);
-    else if (from.index === 0 && direction === -1 && from.edges.atStart) goToSection(0);
-  };
-
-  const onTouchCancel = () => {
-    start.current = null;
-    touchStart.current = null;
+    if (event.touches.length !== 0 || event.changedTouches.length !== 1) { cancelDrag(); return; }
+    finishDrag(event.target, event.changedTouches[0].clientX, event.changedTouches[0].clientY);
   };
 
   const onClickCapture = (event: ReactMouseEvent<HTMLElement>) => {
@@ -437,13 +519,18 @@ export function usePhoneNavigation({
     announcement,
     goToSection,
     pagerProps: {
+      "data-phone-pager": true,
       onPointerDown,
+      onPointerMove,
       onPointerUp,
       onPointerCancel,
+      onLostPointerCapture: (event: ReactPointerEvent<HTMLElement>) => {
+        if (event.pointerType !== "touch" && pointerId.current === event.pointerId) cancelDrag();
+      },
       onClickCapture,
       onTouchStart,
       onTouchEnd,
-      onTouchCancel,
+      onTouchCancel: cancelDrag,
     },
   };
 }

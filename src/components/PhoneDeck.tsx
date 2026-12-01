@@ -145,7 +145,7 @@ export function PhoneDeck({ subwayTone = "light", initialDeck, initialStatus, mo
         </p>
       ) : null}
 
-      <main className="phone-main" ref={scrollerRef} {...navigation.pagerProps}>
+      <main className="phone-main" aria-label={page.name} ref={scrollerRef} {...navigation.pagerProps}>
         <div className="phone-page-heading" hidden={edgeToEdge}>
           <h1>{page.name}</h1>
         </div>

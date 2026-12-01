@@ -18,6 +18,8 @@ function edgeDeck(theme: "dark" | "glass" | "subway" | "terminal", count: number
       ...base[index % base.length],
       id: `edge-${theme}-${index}`,
       label: `${base[index % base.length].label} ${index + 1}`,
+      rowSpan: 1,
+      columnSpan: 1,
     })),
   }];
   page.sections[0].controls[0].rowSpan = 2;
@@ -65,19 +67,28 @@ async function verifyEdge(canvasElement: HTMLElement, columns: number, tall = fa
   expect(Math.abs(sectionRect.left - mainRect.left)).toBeLessThanOrEqual(1);
   expect(Math.abs(sectionRect.width - mainRect.width)).toBeLessThanOrEqual(1);
   expect(Math.abs(sectionRect.width - shellRect.width)).toBeLessThanOrEqual(1);
-  expect(Math.abs(gridRect.width - sectionRect.width)).toBeLessThanOrEqual(1);
+  expect(Math.abs(gridRect.width - (section.dataset.appearance === "glass" ? Math.min(360, sectionRect.width) : sectionRect.width))).toBeLessThanOrEqual(1);
   expect(getComputedStyle(section).paddingLeft).toBe("0px");
   expect(getComputedStyle(section).borderTopWidth).toBe("0px");
   expect(getComputedStyle(section).borderRadius).toBe("0px");
   expect(getComputedStyle(grid).gridTemplateColumns.split(" ").length).toBe(columns);
-  expect(heading.getBoundingClientRect().height).toBeGreaterThan(0);
+  expect(getComputedStyle(heading).clipPath).toBe("inset(50%)");
+  expect(section).toHaveAttribute("aria-labelledby", heading.id);
+  expect(heading.textContent).toBeTruthy();
+  expect(Math.abs(gridRect.top - sectionRect.top)).toBeLessThanOrEqual(1);
+  const row = parseFloat(getComputedStyle(grid).gridTemplateRows);
+  expect(row).toBeLessThanOrEqual(116);
+  for (const tile of grid.querySelectorAll<HTMLElement>('[data-row-span="1"]')) {
+    expect(Math.abs(tile.getBoundingClientRect().height - row)).toBeLessThanOrEqual(1);
+  }
+  const double = grid.querySelector<HTMLElement>('[data-row-span="2"]')!;
+  expect(Math.abs(double.getBoundingClientRect().height - (row * 2 + parseFloat(getComputedStyle(grid).rowGap)))).toBeLessThanOrEqual(1);
   if (tall) {
     expect(main.scrollHeight).toBeGreaterThan(main.clientHeight);
     expect(sectionRect.height).toBeGreaterThan(mainRect.height);
   } else {
     expect(Math.abs(sectionRect.height - mainRect.height)).toBeLessThanOrEqual(1);
-    expect(Math.abs(gridRect.bottom - sectionRect.bottom)).toBeLessThanOrEqual(1);
-    expect(gridRect.height).toBeGreaterThan(116);
+    expect(gridRect.bottom).toBeLessThan(sectionRect.bottom - 1);
   }
 }
 
@@ -120,9 +131,9 @@ async function verifyFramed(canvasElement: HTMLElement, width: number, height: n
   expect(Math.abs(sectionRect.width - mainRect.width)).toBeLessThanOrEqual(1);
   expect(Math.abs(sectionRect.height - mainRect.height)).toBeLessThanOrEqual(1);
   expect(getComputedStyle(section).paddingLeft).toBe("0px");
-  expect(getComputedStyle(heading).clipPath).toBe("none");
-  expect(heading.getBoundingClientRect().height).toBeGreaterThan(0);
-  expect(iframeRect.top).toBeGreaterThanOrEqual(heading.getBoundingClientRect().bottom - 1);
+  expect(getComputedStyle(heading).clipPath).toBe("inset(50%)");
+  expect(section).toHaveAttribute("aria-labelledby", heading.id);
+  expect(Math.abs(iframeRect.top - sectionRect.top)).toBeLessThanOrEqual(1);
   expect(iframeRect.bottom).toBeLessThanOrEqual(sectionRect.bottom + 1);
   await waitFor(() => expect(iframe.contentDocument?.querySelector(".phone-grid")).toBeTruthy());
   const inner = iframe.contentDocument!.querySelector<HTMLElement>(".phone-section")!;
@@ -137,8 +148,13 @@ async function verifyFramed(canvasElement: HTMLElement, width: number, height: n
   expect(getComputedStyle(inner).borderTopWidth).toBe("0px");
   expect(Math.abs(innerRect.width - iframe.clientWidth)).toBeLessThanOrEqual(1);
   expect(Math.abs(gridRect.width - innerRect.width)).toBeLessThanOrEqual(1);
-  expect(Math.abs(gridRect.bottom - innerRect.bottom)).toBeLessThanOrEqual(1);
-  expect(gridRect.height).toBeGreaterThan(116);
+  expect(Math.abs(gridRect.top - innerRect.top)).toBeLessThanOrEqual(1);
+  expect(gridRect.bottom).toBeLessThan(innerRect.bottom - 1);
+  const row = parseFloat(getComputedStyle(grid).gridTemplateRows);
+  expect(row).toBe(width > height ? 100 : 116);
+  for (const tile of grid.querySelectorAll<HTMLElement>('[data-row-span="1"]')) {
+    expect(Math.abs(tile.getBoundingClientRect().height - row)).toBeLessThanOrEqual(1);
+  }
   expect(getComputedStyle(grid).gridTemplateColumns.split(" ").length).toBe(columns);
 }
 
@@ -195,7 +211,7 @@ export const TallFramedSections: Story = {
     expect(section.getBoundingClientRect().height).toBeGreaterThan(main.clientHeight);
     expect(grid.getBoundingClientRect().height).toBeGreaterThan(main.clientHeight);
     await waitFor(() => expect(lastTile.getBoundingClientRect().bottom).toBeLessThanOrEqual(iframe.clientHeight + 1));
-    expect(lastTile.getBoundingClientRect().bottom).toBeLessThanOrEqual(section.getBoundingClientRect().height);
+    expect(lastTile.getBoundingClientRect().bottom).toBeLessThanOrEqual(section.getBoundingClientRect().height + 1);
 
     const sectionIndex = () => Array.from(canvasElement.querySelectorAll<HTMLElement>('.phone-position-dot[data-axis="section"]'))
       .findIndex((dot) => dot.getAttribute("aria-current") === "step");
