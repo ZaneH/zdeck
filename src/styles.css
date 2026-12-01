@@ -806,7 +806,7 @@ details[open] > .disclosure::before { transform: rotate(45deg); }
 .phone-brand strong { font-size: 14px; font-weight: 600; }
 .preview-close { width: 44px; height: 44px; }
 .phone-status { padding: 0 16px; color: var(--text-faint); font-size: 11px; line-height: 1.5; }
-.phone-main { display: flex; flex: 1; flex-direction: column; gap: 18px; min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; padding: 24px max(16px, env(safe-area-inset-right)) max(44px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+.phone-main { display: flex; flex: 1; flex-direction: column; gap: 18px; min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; padding: 24px max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left)); }
 [data-phone-pager] { overflow-x: hidden; }
 [data-phone-pager][data-phone-page-drag] > * { transform: translateX(var(--phone-drag-x, 0px)); }
 [data-phone-pager][data-phone-page-drag="settling"] > * { transition: transform 180ms ease-out; }
@@ -966,7 +966,7 @@ details[open] > .disclosure::before { transform: rotate(45deg); }
 .deck-section[data-appearance="glass"].is-selected { outline: 2px solid var(--focus); outline-offset: 6px; }
 .deck-section[data-appearance="glass"].is-drop-target { border: 0; box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 55%, transparent); }
 .phone-shell[data-appearance="glass"] .phone-main,
-.remote-app[data-appearance="glass"] .phone-main { padding: 28px max(24px, env(safe-area-inset-right)) max(44px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left)); gap: 22px; }
+.remote-app[data-appearance="glass"] .phone-main { padding: 28px max(24px, env(safe-area-inset-right)) 0 max(24px, env(safe-area-inset-left)); gap: 22px; }
 .phone-shell[data-appearance="glass"] .phone-page-heading h1,
 .remote-app[data-appearance="glass"] .phone-page-heading h1 { color: var(--text); font-size: 24px; font-weight: 600; letter-spacing: -.6px; }
 .phone-shell[data-appearance="glass"] .phone-status,
@@ -1522,6 +1522,8 @@ details[open] > .disclosure::before { transform: rotate(45deg); }
 :is(.deck-section, .phone-section)[data-appearance="subway"] .control-tile[data-variant="phone"] { animation: none; }
 :is(.deck-section, .phone-section)[data-appearance="subway"] .control-tile:not(.is-disabled):hover { border-color: var(--text); background-color: color-mix(in srgb, var(--tile-surface) 96%, var(--text)); }
 :is(.deck-section, .phone-section)[data-appearance="subway"] .tile-primary { border-radius: 0; }
+/* Inset the touch-sized refresh background so it cannot paint over the tile's top border. */
+:is(.deck-section, .phone-section)[data-appearance="subway"] .reading-refresh { top: -30px; }
 :is(.deck-section, .phone-section)[data-appearance="subway"] .tile-icon :is(svg) { stroke-width: 1.5; }
 /* Action tiles carry the saved accent unaltered, with ink text rather than a second palette color. */
 :is(.deck-section, .phone-section)[data-appearance="subway"] .control-tile[data-presentation="button"] { background-color: var(--accent); }
@@ -1675,7 +1677,7 @@ body:has(.control-tile.is-dragging), body:has(.control-tile.is-dragging) * { cur
 .remote-app[data-phone-edge-to-edge="true"] .phone-page-heading,
 .phone-shell[data-phone-edge-to-edge="true"] .phone-page-heading { display: none; }
 .remote-app[data-phone-edge-to-edge="true"] .phone-main,
-.phone-shell[data-phone-edge-to-edge="true"] .phone-main { margin-top: 0; padding: max(0px, env(safe-area-inset-top)) max(0px, env(safe-area-inset-right)) max(0px, env(safe-area-inset-bottom)) max(0px, env(safe-area-inset-left)); gap: 0; }
+.phone-shell[data-phone-edge-to-edge="true"] .phone-main { margin-top: 0; padding: max(0px, env(safe-area-inset-top)) max(0px, env(safe-area-inset-right)) 0 max(0px, env(safe-area-inset-left)); gap: 0; }
 .remote-app[data-phone-edge-to-edge="true"] > .phone-header[hidden] + .phone-main { margin-top: 0; }
 .phone-section[data-phone-edge-to-edge="true"] {
   display: flex;
@@ -1688,6 +1690,12 @@ body:has(.control-tile.is-dragging), body:has(.control-tile.is-dragging) * { cur
 }
 .remote-app[data-phone-edge-to-edge="true"] .phone-section + .phone-section,
 .phone-shell[data-phone-edge-to-edge="true"] .phone-section + .phone-section { margin-top: 0; }
+/* Settings/empty pages and trailing notices still need their own bottom clearance. */
+:is(.phone-shell, .remote-app) .phone-main:not(:has(> .phone-section)) { padding-bottom: max(44px, env(safe-area-inset-bottom)); }
+.phone-main:has(> .phone-section) > :last-child:not(.phone-section) { margin-bottom: max(44px, env(safe-area-inset-bottom)); }
+/* Keep bottom clearance inside each section: scrollport padding exposes the next section. */
+.phone-main > .phone-section { padding-bottom: max(44px, env(safe-area-inset-bottom)); }
+.phone-main > .phone-section[data-phone-edge-to-edge="true"] { padding-bottom: env(safe-area-inset-bottom, 0px); }
 /* Fill the section backdrop, not its grid rows; configured tile spans keep normal sizing. */
 .phone-section[data-phone-edge-to-edge="true"] > .phone-grid { flex: 0 0 auto; align-content: start; }
 .phone-section[data-phone-edge-to-edge="true"] > .section-heading,

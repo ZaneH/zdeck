@@ -3,6 +3,7 @@ import {
   loadPhoneDisplay,
   loadPhoneLogo,
   loadPhoneSignedOut,
+  normalizePhoneDisplay,
   savePhoneDisplay,
   savePhoneLogo,
   savePhoneSignedOut,
@@ -41,6 +42,34 @@ describe("phone display preferences", () => {
     expect(savePhoneDisplay(storage, { showSectionLabels: false, edgeToEdge: true })).toBe(true);
     expect(storage.values.get("deck.phone.display.v1")).toBe('{"showSectionLabels":false,"edgeToEdge":true}');
     expect(loadPhoneDisplay(storage)).toEqual({ showSectionLabels: false, edgeToEdge: true, error: null });
+  });
+
+  it("turns labels off with edge-to-edge, saves immediately, and restores each applied choice", () => {
+    const storage = memory();
+    let preferences = loadPhoneDisplay(storage);
+    for (const [key, value, expected] of [
+      ["edgeToEdge", true, { showSectionLabels: false, edgeToEdge: true }],
+      ["showSectionLabels", true, { showSectionLabels: false, edgeToEdge: true }],
+      ["edgeToEdge", false, { showSectionLabels: false, edgeToEdge: false }],
+      ["showSectionLabels", true, { showSectionLabels: true, edgeToEdge: false }],
+    ] as const) {
+      const applied = normalizePhoneDisplay({ ...preferences, [key]: value });
+      expect(applied).toEqual(expected);
+      expect(savePhoneDisplay(storage, applied)).toBe(true);
+      expect(JSON.parse(storage.values.get("deck.phone.display.v1")!)).toEqual(expected);
+      preferences = loadPhoneDisplay(storage);
+      expect(preferences).toEqual({ ...expected, error: null });
+    }
+  });
+
+  it("normalizes legacy edge=true/labels=true records on load and on every save", () => {
+    const storage = memory();
+    storage.setItem("deck.phone.display.v1", '{"showSectionLabels":true,"edgeToEdge":true}');
+    const restored = loadPhoneDisplay(storage);
+    expect(restored).toEqual({ showSectionLabels: false, edgeToEdge: true, error: null });
+    expect(savePhoneDisplay(storage, { showSectionLabels: true, edgeToEdge: true })).toBe(true);
+    expect(storage.values.get("deck.phone.display.v1")).toBe('{"showSectionLabels":false,"edgeToEdge":true}');
+    expect(loadPhoneDisplay(storage)).toEqual(restored);
   });
 
   it("rejects malformed records and reports unavailable storage without blocking defaults", () => {

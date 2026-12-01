@@ -35,6 +35,10 @@ export function savePhoneLogo(storage: StorageLike | null, showLogo: boolean): b
   } catch { return false; }
 }
 
+export function normalizePhoneDisplay(preferences: PhoneDisplayPreferences): PhoneDisplayPreferences {
+  return { showSectionLabels: !preferences.edgeToEdge && preferences.showSectionLabels, edgeToEdge: preferences.edgeToEdge };
+}
+
 export function loadPhoneDisplay(storage: StorageLike | null): PhoneDisplayPreference {
   try {
     if (!storage) throw new Error("Storage unavailable");
@@ -48,7 +52,7 @@ export function loadPhoneDisplay(storage: StorageLike | null): PhoneDisplayPrefe
       throw new Error("Invalid preference");
     }
     const value = parsed as PhoneDisplayPreferences;
-    return { showSectionLabels: value.showSectionLabels, edgeToEdge: value.edgeToEdge, error: null };
+    return { ...normalizePhoneDisplay(value), error: null };
   } catch {
     return { ...PHONE_DISPLAY_DEFAULTS, error: "The display preferences could not be loaded. Using the defaults for this session." };
   }
@@ -57,10 +61,7 @@ export function loadPhoneDisplay(storage: StorageLike | null): PhoneDisplayPrefe
 export function savePhoneDisplay(storage: StorageLike | null, preferences: PhoneDisplayPreferences): boolean {
   try {
     if (!storage) return false;
-    storage.setItem(DISPLAY_KEY, JSON.stringify({
-      showSectionLabels: preferences.showSectionLabels,
-      edgeToEdge: preferences.edgeToEdge,
-    }));
+    storage.setItem(DISPLAY_KEY, JSON.stringify(normalizePhoneDisplay(preferences)));
     return true;
   } catch { return false; }
 }

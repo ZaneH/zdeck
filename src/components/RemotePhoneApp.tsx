@@ -22,6 +22,7 @@ import { getStorage } from "../lib/persistence";
 import {
   loadPhoneDisplay,
   loadPhoneLogo,
+  normalizePhoneDisplay,
   savePhoneDisplay,
   savePhoneLogo,
   type PhoneDisplayPreference,
@@ -124,7 +125,7 @@ export function PhoneDisplaySettings({
       <h2 id="phone-display-heading" className="settings-heading">
         Display
         <HelpTooltip label="About phone display">
-          Section labels name each group of controls. Edge-to-edge fills control pages with controls and hides the logo and page title while active; Settings and pairing are unchanged. Safe-area insets stay clear.
+          Section labels name each group of controls. Edge-to-edge turns section labels off and hides the logo and page title while active; Settings and pairing are unchanged. Safe-area insets stay clear.
         </HelpTooltip>
       </h2>
       <label className="desktop-close-choice">
@@ -132,14 +133,14 @@ export function PhoneDisplaySettings({
         <span>Show zDeck logo</span>
       </label>
       <label className="desktop-close-choice">
-        <input type="checkbox" checked={display.showSectionLabels} onChange={(event) =>
-          onDisplayChange("showSectionLabels", event.target.checked)} />
-        <span>Show section labels</span>
-      </label>
-      <label className="desktop-close-choice">
         <input type="checkbox" checked={display.edgeToEdge} onChange={(event) =>
           onDisplayChange("edgeToEdge", event.target.checked)} />
         <span>Edge-to-edge controls</span>
+      </label>
+      <label className="desktop-close-choice">
+        <input type="checkbox" checked={display.showSectionLabels} disabled={display.edgeToEdge} onChange={(event) =>
+          onDisplayChange("showSectionLabels", event.target.checked)} />
+        <span>Show section labels</span>
       </label>
       {display.error ? <p className="remote-error" role="alert">{display.error}</p> : null}
       {logo.error ? <p className="remote-error" role="alert">{logo.error}</p> : null}
@@ -255,7 +256,7 @@ export function RemotePhoneApp({ initialInvite }: { initialInvite: string | null
   };
   const updateDisplay = (key: "showSectionLabels" | "edgeToEdge", value: boolean) => {
     setDisplayPreference((current) => {
-      const next = { ...current, [key]: value };
+      const next = normalizePhoneDisplay({ ...current, [key]: value });
       const saved = savePhoneDisplay(getStorage(), next);
       return { ...next, error: saved ? null : "The display preferences were not saved. They only apply for this session." };
     });

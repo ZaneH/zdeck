@@ -1,9 +1,12 @@
 import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, userEvent, waitFor } from "storybook/test";
-import { page } from "@vitest/browser/context";
+import { expect, userEvent, waitFor, within } from "storybook/test";
+import { cdp, page } from "@vitest/browser/context";
 import { createDefaultDeck } from "../lib/deck";
-import { loadPhoneDisplay, loadPhoneLogo, savePhoneDisplay, savePhoneLogo } from "../lib/phonePreferences";
+import { loadPhoneDisplay, loadPhoneLogo, normalizePhoneDisplay, savePhoneDisplay, savePhoneLogo } from "../lib/phonePreferences";
+import { ControlTile } from "./ControlTile";
+import rawManifest from "../../plugins/home-assistant/manifest.json";
+import { parsePluginManifest } from "../lib/plugin";
 import { PhoneDeck } from "./PhoneDeck";
 import { PhoneDisplaySettings } from "./RemotePhoneApp";
 
@@ -26,16 +29,23 @@ function edgeDeck(theme: "dark" | "glass" | "subway" | "terminal", count: number
   return deck;
 }
 
-function EdgeFixture({ theme, count, showSectionLabels }: {
+function EdgeFixture({ theme, count, showSectionLabels, edgeToEdge = true, multiSection = false }: {
   theme: "dark" | "glass" | "subway" | "terminal";
   count: number;
   showSectionLabels: boolean;
+  edgeToEdge?: boolean;
+  multiSection?: boolean;
 }) {
+  const deck = edgeDeck(theme, count);
+  if (multiSection) {
+    const first = deck.pages[0].sections[0];
+    deck.pages[0].sections.push({ ...first, id: "second", name: "Second" });
+  }
   return <PhoneDeck
-    initialDeck={edgeDeck(theme, count)}
+    initialDeck={deck}
     initialStatus="empty"
     mode="native"
-    displayPreferences={{ edgeToEdge: true, showSectionLabels }}
+    displayPreferences={{ edgeToEdge, showSectionLabels }}
   />;
 }
 
@@ -116,6 +126,56 @@ export const GlassPortrait: Story = {
 export const SubwayLandscape: Story = {
   args: { theme: "subway" },
   play: async ({ canvasElement }) => atViewport(844, 390, () => verifyEdge(canvasElement, 4)),
+};
+
+async function verifyNoPeek(canvasElement: HTMLElement) {
+  const main = canvasElement.querySelector<HTMLElement>(".phone-main")!;
+  const sections = canvasElement.querySelectorAll<HTMLElement>("[data-phone-section]");
+  // Exercise real safe-area env() values, including the bottom strip inside the scrollport.
+  const session = cdp();
+  try {
+    for (const [width, height] of [[390, 844], [844, 390]]) {
+      const insets = width < height ? { top: 20, bottom: 34, left: 0, right: 0 } : { top: 0, bottom: 21, left: 44, right: 44 };
+      await session.send("Emulation.setSafeAreaInsetsOverride", { insets });
+      await atViewport(width, height, async () => {
+        const frame = sections[0].querySelector("iframe");
+        if (frame) {
+          await waitFor(() => expect(frame.contentDocument?.querySelector(".phone-grid")).toBeTruthy());
+          await waitFor(() => expect(frame.getBoundingClientRect().height).toBeGreaterThan(116));
+        }
+        await waitFor(() => {
+          const rect = main.getBoundingClientRect();
+          expect(main.scrollTop).toBe(0);
+          expect(sections[1].getBoundingClientRect().top).toBeGreaterThanOrEqual(rect.bottom);
+          expect(sections[0].getBoundingClientRect().left).toBeGreaterThanOrEqual(rect.left + insets.left);
+          expect(sections[0].getBoundingClientRect().right).toBeLessThanOrEqual(rect.right - insets.right);
+          expect(parseFloat(getComputedStyle(sections[0]).paddingBottom)).toBeGreaterThanOrEqual(insets.bottom);
+        });
+      });
+    }
+  } finally {
+    await session.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 0, bottom: 0, left: 0, right: 0 } });
+  }
+}
+
+export const DefaultSectionsNoPeek: Story = {
+  args: { multiSection: true, count: 2 },
+  play: async ({ canvasElement }) => verifyNoPeek(canvasElement),
+};
+export const SubwaySectionsNoPeek: Story = {
+  ...DefaultSectionsNoPeek, args: { ...DefaultSectionsNoPeek.args, theme: "subway" },
+};
+export const FramedSectionsNoPeek: Story = {
+  ...DefaultSectionsNoPeek, args: { ...DefaultSectionsNoPeek.args, theme: "terminal" },
+};
+export const DefaultNormalSectionsNoPeek: Story = {
+  ...DefaultSectionsNoPeek, args: { ...DefaultSectionsNoPeek.args, edgeToEdge: false },
+};
+export const SubwayNormalSectionsNoPeek: Story = {
+  ...SubwaySectionsNoPeek, args: { ...SubwaySectionsNoPeek.args, edgeToEdge: false },
+};
+export const FramedNormalSectionsNoPeek: Story = {
+  ...FramedSectionsNoPeek, args: { ...FramedSectionsNoPeek.args, edgeToEdge: false },
 };
 
 async function verifyFramed(canvasElement: HTMLElement, width: number, height: number, columns: number) {
@@ -248,6 +308,19 @@ export const TallFramedSections: Story = {
   },
 };
 
+export const TallFramedSafeAreaSections: Story = {
+  ...TallFramedSections,
+  play: async (context) => {
+    const session = cdp();
+    try {
+      await session.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 20, bottom: 34 } });
+      await TallFramedSections.play!(context);
+    } finally {
+      await session.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 0, bottom: 0 } });
+    }
+  },
+};
+
 export const TallSection: Story = {
   args: { count: 12 },
   play: async ({ canvasElement }) => atViewport(320, 568, () => verifyEdge(canvasElement, 2, true)),
@@ -268,14 +341,8 @@ export const HiddenLabelsRemainAccessible: Story = {
 
 function SettingsFixture() {
   const storage = window.localStorage;
-  const [logo, setLogo] = useState(() => {
-    storage.removeItem("deck.phone.showLogo.v1");
-    return loadPhoneLogo(storage);
-  });
-  const [display, setDisplay] = useState(() => {
-    storage.removeItem("deck.phone.display.v1");
-    return loadPhoneDisplay(storage);
-  });
+  const [logo, setLogo] = useState(() => loadPhoneLogo(storage));
+  const [display, setDisplay] = useState(() => loadPhoneDisplay(storage));
   return <PhoneDisplaySettings
     logo={logo}
     display={display}
@@ -285,7 +352,7 @@ function SettingsFixture() {
     }}
     onDisplayChange={(key, value) => {
       setDisplay((current) => {
-        const next = { ...current, [key]: value };
+        const next = normalizePhoneDisplay({ ...current, [key]: value });
         const saved = savePhoneDisplay(storage, next);
         return { ...next, error: saved ? null : "The display preferences were not saved. They only apply for this session." };
       });
@@ -293,19 +360,96 @@ function SettingsFixture() {
   />;
 }
 
-export const DisplaySettings: Story = {
-  render: () => <div style={{ maxWidth: 390 }}><SettingsFixture /></div>,
+function ReopenSettingsFixture() {
+  const [instance, setInstance] = useState(() => {
+    window.localStorage.removeItem("deck.phone.showLogo.v1");
+    window.localStorage.removeItem("deck.phone.display.v1");
+    return 0;
+  });
+  return <div className="remote-app" style={{ maxWidth: 390 }}>
+    <main className="phone-main">
+      <SettingsFixture key={instance} />
+      <button type="button" onClick={() => setInstance(instance + 1)}>Reopen settings</button>
+    </main>
+  </div>;
+}
+
+export const SubwayReadingRefresh: Story = {
+  render: () => <div style={{ width: 390, maxWidth: "100%" }}>
+    {(["light", "dark"] as const).map((tone) => <section key={tone} className="phone-section" data-appearance="subway" data-subway-tone={tone}>
+      <div className="phone-grid">
+        <ControlTile control={{ id: `reading-${tone}`, label: "Hall temperature", action: "plugin", pluginId: "home-assistant", pluginAction: "temperature", pluginArgs: { entity: 7 }, presentation: "value" }}
+          plugins={{ "home-assistant": { status: "connected", manifest: parsePluginManifest(rawManifest)!, lastError: null, state: {} } }}
+          variant="phone" appearance="subway" semantics="remote" volume={0} onRefresh={async () => {}} />
+      </div>
+    </section>)}
+  </div>,
   play: async ({ canvasElement }) => {
     await page.viewport(390, 844);
-    const boxes = Array.from(canvasElement.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'));
-    const labels = boxes[1]!;
-    const edge = boxes[2]!;
+    const session = cdp();
+    await session.send("DOM.enable");
+    await session.send("CSS.enable");
+    await session.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+    try {
+      for (const [index, refresh] of Array.from(canvasElement.querySelectorAll<HTMLButtonElement>(".reading-refresh")).entries()) {
+        refresh.id = `subway-refresh-${index}`;
+        const { nodes } = await session.send("DOM.getFlattenedDocument", { depth: -1, pierce: true });
+        const node = nodes.find((item: { attributes?: string[] }) => item.attributes?.includes(refresh.id))!;
+        try {
+          await session.send("CSS.forcePseudoState", { nodeId: node.nodeId, forcedPseudoClasses: ["hover", "active", "focus-visible"] });
+          const tile = refresh.closest<HTMLElement>(".control-tile")!;
+          const rect = refresh.getBoundingClientRect();
+          const tileRect = tile.getBoundingClientRect();
+          const style = getComputedStyle(refresh);
+          expect(rect.width).toBe(44);
+          expect(style.backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
+          expect(style.filter).toBe("brightness(0.9)");
+          expect(style.outlineStyle).toBe("solid");
+          expect(rect.top).toBeGreaterThanOrEqual(tileRect.top + parseFloat(getComputedStyle(tile).borderTopWidth));
+          expect(rect.right).toBeLessThanOrEqual(tileRect.right - parseFloat(getComputedStyle(tile).borderRightWidth));
+        } finally {
+          await session.send("CSS.forcePseudoState", { nodeId: node.nodeId, forcedPseudoClasses: [] });
+        }
+        refresh.focus();
+        await userEvent.keyboard("{Enter}");
+        await waitFor(() => expect(refresh).toBeEnabled());
+      }
+    } finally {
+      await session.send("Emulation.setTouchEmulationEnabled", { enabled: false });
+      await session.send("CSS.disable");
+      await session.send("DOM.disable");
+    }
+  },
+};
+
+export const DisplaySettings: Story = {
+  render: () => <ReopenSettingsFixture />,
+  play: async ({ canvasElement }) => {
+    await page.viewport(390, 844);
+    expect(getComputedStyle(canvasElement.querySelector(".phone-main")!).paddingBottom).toBe("44px");
+    const boxes = () => Array.from(canvasElement.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'));
+    const edge = boxes()[1]!;
+    const labels = boxes()[2]!;
     expect(labels.checked).toBe(true);
     expect(edge.checked).toBe(false);
-    await userEvent.click(labels);
     await userEvent.click(edge);
     expect(labels.checked).toBe(false);
+    expect(labels).toBeDisabled();
+    expect(getComputedStyle(labels).cursor).toBe("not-allowed");
+    expect(getComputedStyle(labels.closest("label")!).cursor).toBe("not-allowed");
     expect(edge.checked).toBe(true);
     expect(loadPhoneDisplay(window.localStorage)).toMatchObject({ showSectionLabels: false, edgeToEdge: true, error: null });
+    await userEvent.click(within(canvasElement).getByRole("button", { name: "Reopen settings" }));
+    expect(boxes()[1]).toBeChecked();
+    expect(boxes()[2]).not.toBeChecked();
+    expect(boxes()[2]).toBeDisabled();
+    await userEvent.click(boxes()[1]);
+    expect(boxes()[2]).toBeEnabled();
+    expect(boxes()[2]).not.toBeChecked();
+    await userEvent.click(boxes()[2]);
+    await userEvent.click(within(canvasElement).getByRole("button", { name: "Reopen settings" }));
+    expect(boxes()[1]).not.toBeChecked();
+    expect(boxes()[2]).toBeChecked();
+    expect(boxes()[2]).toBeEnabled();
   },
 };

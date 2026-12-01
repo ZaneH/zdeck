@@ -80,6 +80,7 @@ export function IsolatedThemeSurface({ title, stylesheets, children, className, 
       const scroller = section?.closest<HTMLElement>(".phone-main");
       if (!section || !scroller) return Math.ceil(section?.getBoundingClientRect().height ?? 0);
       const style = win.getComputedStyle(scroller);
+      const sectionStyle = win.getComputedStyle(section);
       const heading = Array.from(section.children).find((child) =>
         child.classList.contains("section-heading")
         && win.getComputedStyle(child).position !== "absolute"
@@ -94,6 +95,8 @@ export function IsolatedThemeSurface({ title, stylesheets, children, className, 
         scroller.clientHeight
         - parseFloat(style.paddingTop)
         - parseFloat(style.paddingBottom)
+        - parseFloat(sectionStyle.paddingTop)
+        - parseFloat(sectionStyle.paddingBottom)
         - headingSpace,
       ));
     };

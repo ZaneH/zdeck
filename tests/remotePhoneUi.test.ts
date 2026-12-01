@@ -142,7 +142,8 @@ describe("remote phone command gating", () => {
     expect(settings).not.toContain('data-phone-edge-to-edge="true"');
     expect(settings).toContain("Show section labels");
     expect(settings).toContain("Edge-to-edge controls");
-    expect(settings).toMatch(/<input type="checkbox"\/>[\s\S]*?<span>Show section labels<\/span>/);
+    expect(settings).toMatch(/<input type="checkbox" disabled=""\/>[\s\S]*?<span>Show section labels<\/span>/);
+    expect(settings.indexOf("Edge-to-edge controls</span>")).toBeLessThan(settings.indexOf("Show section labels</span>"));
     expect(settings).toMatch(/<input type="checkbox" checked=""\/>[\s\S]*?<span>Edge-to-edge controls<\/span>/);
   });
 
