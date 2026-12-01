@@ -924,12 +924,6 @@ details[open] > .disclosure::before { transform: rotate(45deg); }
 }
 .remote-app { position: relative; display: flex; flex-direction: column; min-height: 100dvh; background-color: var(--bg); background-image: var(--app-bg-image); color: var(--text); }
 .remote-app:has(> .phone-main) { height: 100dvh; min-height: 0; overflow: hidden; }
-@media (display-mode: standalone) {
-  @supports (-webkit-touch-callout: none) {
-    /* A fixed, opaque strip suppresses iOS's installed-PWA status-bar blur. */
-    .remote-app::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: max(6px, env(safe-area-inset-top, 0px)); background: var(--bg); z-index: 100; pointer-events: none; }
-  }
-}
 .remote-header { justify-content: space-between; }
 .remote-connection { flex: none; color: var(--text-muted); font-size: 11px; }
 .remote-connection[data-state="disconnected"] { color: var(--warning); }
