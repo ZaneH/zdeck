@@ -91,25 +91,25 @@ export function WorkflowEditor({ deck, disabled, obs, system, plugin, onChange, 
           <button type="button" className="button secondary small" disabled={disabled || workflow.steps.length >= MAX_WORKFLOW_STEPS}
             onClick={() => { picker.current?.showModal(); picker.current?.querySelector<HTMLInputElement>('input[type="search"]')?.focus(); }}><Plus size={15} aria-hidden="true" />Add action</button>
           <button type="button" className="button secondary small" disabled={disabled || !workflow.steps.length} onClick={() => onAddButton(workflow)}>Add button</button>
-          <button type="button" className="button danger small" disabled={disabled || locations.length > 0} onClick={() => onChange(removeWorkflow(deck, workflow.id))}>Delete workflow</button>
         </div>
-        {locations.length > 0 ? <>
-          <p className="field-note">Used by {locations.length} button(s). Reassign or remove them before deleting.</p>
-          {locations.length === 1 ? <button type="button" className="button secondary small" onClick={() => locate(locations[0].control.id)}>Locate control</button>
+        <div className={`workflow-control-actions${plugin.native ? " has-interrupt" : ""}`}>
+          {locations.length <= 1 ? <button type="button" className="button secondary small" disabled={!locations.length} onClick={() => locate(locations[0].control.id)}>Locate control</button>
             : <Dropdown label="Locate controls" actionMenu value="" options={locations.map(({ page, section, control }) => ({
               value: control.id, label: control.label, description: `${page.name} / ${section.name}`,
             }))} onChange={locate} />}
-        </> : null}
-        {plugin.native ? <div className="workflow-toolbar">
-          {running ? interrupt : <HelpTooltip label="Interrupt unavailable" trigger={descriptionId => <span role="group" tabIndex={0} aria-label="Interrupt unavailable" aria-describedby={descriptionId}
-            onPointerDown={event => event.currentTarget.focus()}>{interrupt}</span>}>
-            Only available when the workflow is running.
-          </HelpTooltip>}
-        </div> : null}
+          {plugin.native ? <div className="workflow-interrupt">
+            {running ? interrupt : <HelpTooltip label="Interrupt unavailable" trigger={descriptionId => <span role="group" tabIndex={0} aria-label="Interrupt unavailable" aria-describedby={descriptionId}
+              onPointerDown={event => event.currentTarget.focus()}>{interrupt}</span>}>
+              Only available when the workflow is running.
+            </HelpTooltip>}
+          </div> : null}
+        </div>
         {plugin.native && workflowStatusError ? <p className="settings-error" role="alert">Could not check workflow activity. Interrupt is unavailable until the connection recovers.</p> : null}
         {error ? <p className="settings-error" role="alert">{error}</p> : null}
         <ActionLibrary dialogRef={picker} pageName={workflow.name} stepsOnly manifests={enabledPluginManifests(plugin.snapshots)} disabled={disabled || workflow.steps.length >= MAX_WORKFLOW_STEPS}
           onAdd={(kind, options) => { if (!disabled) { const next = addWorkflowStep(deck, workflow.id, kind, options); onChange(next); setStepId(next.workflows?.find(w => w.id === workflow.id)?.steps.at(-1)?.id ?? null); } }} />
+        <button type="button" className="button danger small workflow-delete" disabled={disabled || locations.length > 0} onClick={() => onChange(removeWorkflow(deck, workflow.id))}>Delete workflow</button>
+        {locations.length > 0 ? <p className="field-note">Used by {locations.length} button(s). Reassign or remove them before deleting.</p> : null}
       </>}
     </div>
   </details>;

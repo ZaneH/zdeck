@@ -137,6 +137,22 @@ export const LocateMultipleControls: Story = { args: { references: 2 }, play: as
   expect(canvasElement.querySelector("[data-located]")?.getAttribute("data-located")).toMatch(/^page_media\/page_media_section\//);
   expect(canvas.queryByRole("menu")).not.toBeInTheDocument();
 } };
+export const WorkflowActionLayout: Story = { args: { native: true, references: 2, width: 260 }, play: async ({ canvasElement }) => {
+  const canvas = within(canvasElement);
+  const locate = canvas.getByRole("button", { name: "Locate controls" });
+  const interrupt = canvas.getByRole("button", { name: "Interrupt" });
+  const remove = canvas.getByRole("button", { name: "Delete workflow" });
+  const locateBox = locate.getBoundingClientRect();
+  const interruptBox = interrupt.getBoundingClientRect();
+  expect(Math.abs(locateBox.top - interruptBox.top)).toBeLessThan(1);
+  expect(Math.abs(locateBox.width - interruptBox.width * 2)).toBeLessThan(2);
+  const body = remove.parentElement!;
+  expect(Math.abs(remove.getBoundingClientRect().width - body.clientWidth)).toBeLessThan(2);
+  expect(remove.getBoundingClientRect().top).toBeGreaterThan(interruptBox.bottom);
+  expect(body.lastElementChild).toHaveTextContent("Reassign or remove them before deleting.");
+  expect(body.lastElementChild?.previousElementSibling).toBe(remove);
+  expect(canvasElement.scrollWidth).toBeLessThanOrEqual(canvasElement.clientWidth + 1);
+} };
 export const InterruptIdleWorkflow: Story = { args: { native: true }, play: async ({ canvasElement }) => {
   const canvas = within(canvasElement);
   const button = canvas.getByRole("button", { name: "Interrupt" });

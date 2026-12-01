@@ -1,5 +1,11 @@
 .workflow-editor .panel-body { display: grid; gap: 12px; }
 .workflow-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.workflow-control-actions { display: grid; grid-template-columns: minmax(0, 1fr); align-items: stretch; gap: 8px; }
+.workflow-control-actions.has-interrupt { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+.workflow-control-actions > *, .workflow-interrupt { min-width: 0; }
+.workflow-interrupt .setting-help, .workflow-interrupt [role="group"] { display: block; height: 100%; }
+.workflow-interrupt .button, .workflow-control-actions .dropdown-trigger { width: 100%; height: 100%; }
+.workflow-delete { width: 100%; }
 .workflow-steps { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .workflow-step { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 4px; min-width: 0; padding: 6px; border: 1px solid var(--border); border-radius: 8px; }
 .workflow-step.is-selected { border-color: var(--accent); }
