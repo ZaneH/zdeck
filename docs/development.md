@@ -13,7 +13,7 @@ Use Node.js 22.18+ and npm 10+. Run `npm ci` in the repository root to install t
 | `npm run typecheck` | TypeScript check without emitting |
 | `npm run build` | TypeScript check and Vite production output in `dist/` |
 | `npm run preview` | Serve the production build at `http://localhost:4173`; build first |
-| `npm run tauri:dev` | Native app; requires Rust and platform libraries |
+| `npm run tauri:dev` | Rebuild the companion shell, then start the native app and live editor; requires Rust and platform libraries |
 | `npm run tauri:build -- --debug --no-bundle` | Debug executable without installer packaging |
 | `cargo test --locked --manifest-path src-tauri/Cargo.toml` | Desktop Rust suite; use the native build environment |
 | `cargo test --locked --manifest-path src-tauri/Cargo.toml -p zdeck-obs` | Standalone OBS fake-peer tests; no desktop/native dependencies or live OBS required |
@@ -35,7 +35,9 @@ The trusted-local plugin host and discovery modules live together in `crates/zde
 
 Standalone schema/OBS/system/plugin-host commands do not build Tauri or need frontend assets; full-workspace tests need the native prerequisites and `npm run build` first. CI runs all four standalone crates on the existing macOS/Windows/Linux matrix before installing desktop native prerequisites.
 
-A later frontend build can clear `dist/`, including a packaged plugin folder. Packaging a plugin does not install, enable or publish it. No automatic download or registry service is part of the desktop catalog.
+The native development app serves the phone companion from `dist/`, not the editor's Vite dev server. `tauri:dev` rebuilds that shell before startup. For phone UI edits made while it is running, run `npm run build` again (no desktop restart needed), then use the phone's **Settings → App updates → Check for updates → Reload**. Desktop hot reload alone does not update the installed PWA; the PWA intentionally waits for you to apply the new shell.
+
+A later frontend build (including `tauri:dev` startup) can clear `dist/`, including a packaged plugin folder. Packaging a plugin does not install, enable or publish it. No automatic download or registry service is part of the desktop catalog.
 
 ### Browser and native smoke checks
 
