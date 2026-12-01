@@ -17,6 +17,7 @@ import { UpdateBanner } from "./UpdateBanner";
 import { PHONE_DISPLAY_DEFAULTS, type PhoneDisplayPreferences } from "../lib/phonePreferences";
 
 interface PhoneDeckProps {
+  subwayTone?: "light" | "dark";
   plugins?: PluginSnapshots;
   initialDeck: Deck;
   initialStatus: LoadStatus;
@@ -28,7 +29,7 @@ interface PhoneDeckProps {
   displayPreferences?: PhoneDisplayPreferences;
 }
 
-export function PhoneDeck({ initialDeck, initialStatus, mode, plugins = {}, installedThemes = [], displayPreferences = PHONE_DISPLAY_DEFAULTS }: PhoneDeckProps) {
+export function PhoneDeck({ subwayTone = "light", initialDeck, initialStatus, mode, plugins = {}, installedThemes = [], displayPreferences = PHONE_DISPLAY_DEFAULTS }: PhoneDeckProps) {
   const [deck, setDeck] = useState(initialDeck);
   const [status, setStatus] = useState<LoadStatus>(initialStatus);
   const [pageId, setPageId] = useState(initialDeck.activePageId);
@@ -39,7 +40,7 @@ export function PhoneDeck({ initialDeck, initialStatus, mode, plugins = {}, inst
   const pressTimer = useRef<number | null>(null);
   const scrollerRef = useRef<HTMLElement>(null);
 
-  const deckTheme = resolveDeckTheme(deck, installedThemes);
+  const deckTheme = resolveDeckTheme(deck, installedThemes, subwayTone);
 
   // Native mode renders the live deck owned by App, never browser storage.
   useEffect(() => {
@@ -89,7 +90,7 @@ export function PhoneDeck({ initialDeck, initialStatus, mode, plugins = {}, inst
   });
 
   const surfaceSection = page.sections[navigation.sectionIndex] ?? page.sections[0];
-  const surface = resolveSectionTheme(deck, surfaceSection, installedThemes);
+  const surface = resolveSectionTheme(deck, surfaceSection, installedThemes, subwayTone);
   const edgeToEdge = displayPreferences.edgeToEdge;
 
   const press = (control: Control) => {
@@ -122,7 +123,7 @@ export function PhoneDeck({ initialDeck, initialStatus, mode, plugins = {}, inst
         </a>
       </div>
       <div className="phone-device">
-      <div className="phone-shell" data-appearance={surface.appearance}
+      <div className="phone-shell" data-appearance={surface.appearance} data-subway-tone={surface.subwayTone}
         data-custom-theme={surface.custom ? "true" : undefined}
         data-custom-motif={surface.motif ?? undefined}
         data-phone-edge-to-edge={edgeToEdge ? "true" : undefined}
@@ -150,11 +151,11 @@ export function PhoneDeck({ initialDeck, initialStatus, mode, plugins = {}, inst
         </div>
 
         {page.sections.map((section) => {
-          const resolved = resolveSectionTheme(deck, section, installedThemes);
+          const resolved = resolveSectionTheme(deck, section, installedThemes, subwayTone);
           return (
           <section
             key={section.id} className="phone-section" data-phone-section={section.id}
-            data-theme={section.theme} data-appearance={resolved.appearance}
+            data-theme={section.theme} data-appearance={resolved.appearance} data-subway-tone={resolved.subwayTone}
             data-custom-theme={resolved.custom ? "true" : undefined}
             data-custom-motif={section.customTheme ? resolved.motif ?? undefined : undefined}
             style={{ ...sectionStyle(section), ...resolved.style }}

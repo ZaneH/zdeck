@@ -78,6 +78,7 @@ export interface ActivityEntry {
 }
 
 export interface RemotePhoneSnapshot {
+  subwayTone?: "light" | "dark";
   phase: RemotePhase;
   deck: Deck | null;
   plugins: PluginSnapshots;
@@ -231,6 +232,7 @@ export function validateDeviceName(name: string): string | null {
 }
 
 export interface RemoteSnapshot {
+  subwayTone?: "light" | "dark";
   revision: number;
   deck: Deck;
   plugins?: PluginSnapshots;
@@ -351,6 +353,7 @@ export function parseSnapshot(payload: unknown): RemoteSnapshot | null {
   if (payload.themeError !== undefined && themeError === null) return null;
   return {
     revision, deck: payload.deck,
+    ...(payload.subwayTone !== undefined ? { subwayTone: payload.subwayTone === "dark" ? "dark" as const : "light" as const } : {}),
     ...(plugins ? { plugins } : {}),
     ...(externalThemes ? { externalThemes } : {}),
     ...(preparedThemes ? { preparedThemes } : {}),
@@ -894,12 +897,13 @@ export class RemotePhoneConnection {
     } finally { this.reading = false; }
   }
 
-  private themeState(snapshot: RemoteSnapshot): Pick<RemotePhoneSnapshot, "externalThemes" | "preparedThemes" | "themeError"> {
+  private themeState(snapshot: RemoteSnapshot): Pick<RemotePhoneSnapshot, "externalThemes" | "preparedThemes" | "themeError" | "subwayTone"> {
     const externalThemes = snapshot.externalThemes ?? [];
     const preparedThemes = snapshot.preparedThemes ?? [];
     return {
       externalThemes,
       preparedThemes,
+      subwayTone: snapshot.subwayTone ?? "light",
       themeError: snapshot.themeError ?? missingActualThemeWarning(snapshot.deck, externalThemes, preparedThemes),
     };
   }

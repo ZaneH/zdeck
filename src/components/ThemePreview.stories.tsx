@@ -73,13 +73,14 @@ const BACKGROUND: Record<Theme, string> = { dark: "#18191b", light: "#f4f5f6", g
 
 type Viewport = "desktop" | "phone";
 
-export function StandardFixture({ theme, viewport, customAppearance }: { theme: Theme; viewport: Viewport; customAppearance?: ThemePackageAppearance }) {
+export function StandardFixture({ theme, viewport, customAppearance, subwayTone = "light" }: { theme: Theme; viewport: Viewport; customAppearance?: ThemePackageAppearance; subwayTone?: "light" | "dark" }) {
   // The Storybook toolbar decorator applies its own theme after this story mounts; the args win.
   useEffect(() => { applyTheme(theme, ACCENTS[0].value); }, [theme]);
   const customStyle = customAppearance ? appearanceTokens(customAppearance) as CSSProperties : undefined;
-  const customAttributes = customAppearance ? { "data-custom-theme": "true", "data-custom-motif": customAppearance.motif } : {};
+  const toneAttributes = theme === "subway" && !customAppearance ? { "data-subway-tone": subwayTone } : {};
+  const customAttributes = customAppearance ? { "data-custom-theme": "true", "data-custom-motif": customAppearance.motif } : toneAttributes;
   // Inherited sections stay opaque, as in the editor and phone renderers.
-  const customSectionAttributes = customAppearance ? { "data-custom-theme": "true" } : {};
+  const customSectionAttributes = customAppearance ? { "data-custom-theme": "true" } : toneAttributes;
   const customBackground = customAppearance ? "var(--custom-motif-image), var(--app-bg-image)" : "var(--app-bg-image)";
   const customBackgroundSize = customAppearance ? "320px 320px, auto" : undefined;
   const renderTiles = (controls: Control[]) => controls.map(control => (
@@ -462,6 +463,24 @@ export const MacintoshDesktop: Story = { args: { theme: "macintosh", viewport: "
 export const MacintoshPhone: Story = { args: { theme: "macintosh", viewport: "phone" }, play: play("macintosh", "phone") };
 export const SubwayDesktop: Story = { args: { theme: "subway", viewport: "desktop" }, play: play("subway", "desktop") };
 export const SubwayPhone: Story = { args: { theme: "subway", viewport: "phone" }, play: play("subway", "phone") };
+export const SubwayDarkDesktop: Story = {
+  args: { theme: "subway", viewport: "desktop", subwayTone: "dark" },
+  play: async ({ canvasElement }) => {
+    const section = canvasElement.querySelector<HTMLElement>(".deck-section")!;
+    expect(getComputedStyle(section).backgroundColor).toBe("rgb(0, 0, 0)");
+    expect(getComputedStyle(section).colorScheme).toBe("dark");
+    await assertSubwayAccentContrast(canvasElement);
+  },
+};
+export const SubwayDarkPhone: Story = {
+  args: { theme: "subway", viewport: "phone", subwayTone: "dark" },
+  play: async ({ canvasElement }) => {
+    const section = canvasElement.querySelector<HTMLElement>(".phone-section")!;
+    expect(getComputedStyle(section).backgroundColor).toBe("rgb(0, 0, 0)");
+    expect(getComputedStyle(section).colorScheme).toBe("dark");
+    expect(getComputedStyle(section.querySelector(".control-tile")!).borderRadius).toBe("0px");
+  },
+};
 export const SubwayAccentContrast: Story = {
   args: { theme: "subway", viewport: "desktop" },
   play: async ({ canvasElement }) => assertSubwayAccentContrast(canvasElement),

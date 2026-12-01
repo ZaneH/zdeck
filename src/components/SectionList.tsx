@@ -143,7 +143,7 @@ export function SectionList({
             <section
               key={section.id} id={`section-card-${section.id}`} data-section-id={section.id}
               className={`deck-section${section.id === selected?.id ? " is-selected" : ""}${section.id === draggingId ? " is-dragging" : ""}${section.id === dropId ? " is-drop-target" : ""}`}
-              data-theme={section.theme} data-appearance={resolved.appearance}
+              data-theme={section.theme} data-appearance={resolved.appearance} data-subway-tone={resolved.subwayTone}
               data-custom-theme={resolved.custom ? "true" : undefined}
               data-custom-motif={section.customTheme ? resolved.motif ?? undefined : undefined}
               style={{ ...sectionStyle(section), ...resolved.style }}

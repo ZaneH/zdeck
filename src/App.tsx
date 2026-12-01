@@ -98,7 +98,7 @@ import { SettingsSections } from "./components/SettingsSections";
 import { StatusFooter } from "./components/StatusFooter";
 import { loadVolumes, saveVolumes } from "./lib/volumePreferences";
 import { loadFooter, saveFooter } from "./lib/footerPreferences";
-import { loadAppearance, saveAppearance, type AppAppearance } from "./lib/appearancePreferences";
+import { loadAppearance, saveAppearance, loadSubwayAppearance, saveSubwayAppearance, resolveSubwayAppearance, publishSubwayAppearance, type AppAppearance, type SubwayAppearance } from "./lib/appearancePreferences";
 import type { FooterPreferences } from "./lib/footerPreferences";
 import { useServiceStatus } from "./lib/useServiceStatus";
 import {
@@ -204,6 +204,24 @@ export default function App() {
   const [sidebar, setSidebar] = useState(() => loadSidebar(getStorage()));
   const [footer, setFooter] = useState(() => loadFooter(getStorage()));
   const [appearance, setAppearance] = useState(() => loadAppearance(getStorage(), initial.deck.theme === "light" ? "light" : "dark"));
+  const [subwayAppearance, setSubwayAppearance] = useState(() => loadSubwayAppearance(getStorage()));
+  const [subwaySyncError, setSubwaySyncError] = useState<string | null>(null);
+  const subwayTone = resolveSubwayAppearance(subwayAppearance.value, appearance.value);
+  const changeSubwayAppearance = (value: SubwayAppearance) => {
+    const saved = saveSubwayAppearance(getStorage(), value);
+    setSubwayAppearance({ value, error: saved ? null : "Subway appearance was not saved. This choice may not survive a restart." });
+  };
+  useEffect(() => {
+    if (!nativeMode) return;
+    let cancelled = false;
+    void publishSubwayAppearance(subwayTone).then((warning) => {
+      if (!cancelled) setSubwaySyncError(warning);
+    }, () => {
+      if (!cancelled) setSubwaySyncError("Phone appearance could not be synchronized or saved. Reapply Subway appearance to retry.");
+    });
+    return () => { cancelled = true; };
+  }, [nativeMode, subwayTone, subwayAppearance]);
+  const subwayError = [subwayAppearance.error, subwaySyncError].filter(Boolean).join(" ");
   const changeAppearance = (value: AppAppearance) => {
     const saved = saveAppearance(getStorage(), value);
     setAppearance({ value, error: saved ? null : "App appearance was not saved. This choice may not survive a restart." });
@@ -220,7 +238,7 @@ export default function App() {
     setSidebar({ collapsed, error: saved ? null : "Sidebar preference was not saved. Storage is unavailable or full; this choice may not survive a restart." });
   };
   const [deck, setDeck] = useState<Deck>(initial.deck);
-  const deckTheme = resolveDeckTheme(deck, themeCatalog.themes);
+  const deckTheme = resolveDeckTheme(deck, themeCatalog.themes, subwayTone);
   const [trash, setTrash] = useState<TrashEntry[]>(initial.trash);
   const [loadStatus, setLoadStatus] = useState<LoadStatus>(initial.status);
   const [saveError, setSaveError] = useState(initial.status === "unavailable");
@@ -696,6 +714,7 @@ export default function App() {
   if (route === "phone") {
     return (
       <PhoneDeck
+        subwayTone={subwayTone}
         initialDeck={deck}
         plugins={plugin.snapshots}
         initialStatus={loadStatus}
@@ -860,6 +879,12 @@ export default function App() {
                 onChange={(value) => changeAppearance(value as AppAppearance)}
               />
               <Dropdown
+                label="Subway appearance"
+                value={subwayAppearance.value}
+                options={[{ value: "light", label: "Light" }, { value: "dark", label: "Dark" }, { value: "match", label: "Match zDeck" }]}
+                onChange={(value) => changeSubwayAppearance(value as SubwayAppearance)}
+              />
+              <Dropdown
                 label="Deck theme"
                 value={deck.customTheme ? `custom:${referenceKey(deck.customTheme)}` : `builtin:${deck.theme}`}
                 options={[
@@ -885,6 +910,7 @@ export default function App() {
               />
             </div>
             {appearance.error ? <p className="settings-error" role="alert">{appearance.error}</p> : null}
+            {subwayError ? <p className="settings-error" role="alert">{subwayError}</p> : null}
           </section>
 
           <ThemesSettingsCard
@@ -994,7 +1020,7 @@ export default function App() {
               onCustomTheme={handleSectionCustomTheme}
               onAccent={handleSectionAccent}
               themes={themeCatalog.themes}
-              resolveTheme={(section) => resolveSectionTheme(deck, section, themeCatalog.themes)}
+              resolveTheme={(section) => resolveSectionTheme(deck, section, themeCatalog.themes, subwayTone)}
               renderControls={(section) => (
                 <div className="control-grid">
                     {section.controls.map((control, index) => (
@@ -1019,7 +1045,7 @@ export default function App() {
                         duplicateReason={pageControls(page).length >= MAX_CONTROLS_PER_PAGE ? `Page has ${MAX_CONTROLS_PER_PAGE} controls. Remove one first.` : undefined}
                         onRefresh={control.action === "plugin" && control.presentation === "value" && plugin.native ? () => plugin.readState(control.pluginId) : undefined}
                         variant="editor"
-                        appearance={resolveSectionTheme(deck, section, themeCatalog.themes).appearance}
+                        appearance={resolveSectionTheme(deck, section, themeCatalog.themes, subwayTone).appearance}
                         presentationProfile={resolveSectionTheme(deck, section, themeCatalog.themes).surface?.presentation}
                         order={!desktop.live ? { index, total: section.controls.length, move: handleMoveControl } : undefined}
                         semantics={desktop.live ? "live" : "preview"}
@@ -1100,6 +1126,7 @@ export default function App() {
           {volumeError ? <p className="footer-error" role="alert">{volumeError}</p> : null}
           {footer.error ? <p className="footer-error" role="alert">{footer.error}</p> : null}
           {appearance.error && route !== "settings" ? <p className="footer-error" role="alert">{appearance.error}</p> : null}
+          {subwayError && route !== "settings" ? <p className="footer-error" role="alert">{subwayError}</p> : null}
           {route === "editor" ? <div className="workspace-feedback">
             {desktop.error || (desktop.result && desktop.result.state !== "confirmed" && desktop.result.code !== "media_key_sent") ? <p className={`native-feedback is-${desktop.result?.state ?? "failed"}`} role="alert">
               {desktop.error ?? desktop.result?.message}

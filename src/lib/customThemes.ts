@@ -156,6 +156,7 @@ export type ResolvedThemeSurface = NonNullable<InstalledTheme["style"]> | Prepar
 export interface ResolvedTheme {
   /** Built-in base that keeps control geometry and focus behavior. */
   appearance: Theme;
+  subwayTone?: "light" | "dark";
   custom: RuntimeTheme | null;
   /** A reference exists but no exact installed package was found. */
   missing: boolean;
@@ -167,11 +168,11 @@ export interface ResolvedTheme {
 
 const BUILTIN_STYLE = {} as CSSProperties;
 
-function resolvedBuiltin(appearance: Theme): ResolvedTheme {
+function resolvedBuiltin(appearance: Theme, subwayTone: "light" | "dark" = "light"): ResolvedTheme {
   if (appearance === "terminal" && terminalStyleTheme?.style) {
     return { ...resolvedCustom(terminalStyleTheme), custom: null };
   }
-  return { appearance, custom: null, missing: appearance === "terminal", style: BUILTIN_STYLE, motif: null };
+  return { appearance, ...(appearance === "subway" ? { subwayTone } : {}), custom: null, missing: appearance === "terminal", style: BUILTIN_STYLE, motif: null };
 }
 
 function resolvedCustom(custom: RuntimeTheme): ResolvedTheme {
@@ -199,9 +200,9 @@ function resolvedCustom(custom: RuntimeTheme): ResolvedTheme {
   };
 }
 
-export function resolveDeckTheme(deck: Deck, themes: readonly RuntimeTheme[]): ResolvedTheme {
+export function resolveDeckTheme(deck: Deck, themes: readonly RuntimeTheme[], subwayTone: "light" | "dark" = "light"): ResolvedTheme {
   if (!deck.customTheme) {
-    return resolvedBuiltin(deck.theme);
+    return resolvedBuiltin(deck.theme, subwayTone);
   }
   const custom = findInstalledTheme(themes, deck.customTheme);
   return custom
@@ -213,10 +214,11 @@ export function resolveSectionTheme(
   deck: Deck,
   section: Section,
   themes: readonly RuntimeTheme[],
+  subwayTone: "light" | "dark" = "light",
 ): ResolvedTheme {
   const surface = sectionAppearance(deck, section);
   if (!surface.customTheme) {
-    return resolvedBuiltin(surface.theme);
+    return resolvedBuiltin(surface.theme, subwayTone);
   }
   const custom = findInstalledTheme(themes, surface.customTheme);
   return custom

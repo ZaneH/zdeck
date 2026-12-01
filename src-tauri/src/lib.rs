@@ -20,6 +20,7 @@ pub mod theme_asset_store;
 pub mod theme_asset_worker;
 pub mod theme_store;
 mod theme_commands;
+pub mod theme_tone;
 mod theme_link;
 mod tray;
 
@@ -89,6 +90,7 @@ pub struct AppState {
     desktop: DesktopActions,
     assets: Arc<dyn AssetProvider>,
     themes: Option<Arc<theme_store::ThemeStore>>,
+    subway_tone: Arc<theme_tone::SubwayToneState>,
 }
 
 impl AppState {
@@ -101,6 +103,7 @@ impl AppState {
             actions: self.actions.clone(), assets: self.assets.clone(),
             clock: Arc::new(SystemClock), limits: Limits::default(),
             themes: self.themes.clone(),
+            subway_tone: self.subway_tone.clone(),
         })
     }
 
@@ -438,6 +441,15 @@ async fn remote_stop(app: tauri::AppHandle, tray: tauri::State<'_, tray::TraySta
 }
 
 #[tauri::command]
+async fn theme_set_subway_tone(window: tauri::WebviewWindow, state: tauri::State<'_, AppState>, tone: theme_tone::SubwayTone) -> Result<Option<String>, String> {
+    let url = window.url().map_err(|_| "The local desktop editor is unavailable.")?;
+    if !plugin_registry::local_editor(window.label(), &url) {
+        return Err("Appearance can only be changed in the local desktop editor.".into());
+    }
+    state.subway_tone.set(tone).await
+}
+
+#[tauri::command]
 async fn remote_status(admin: tauri::State<'_, RemoteAdmin>) -> Result<RemoteStatus, RemoteError> {
     Ok(admin.status().await)
 }
@@ -545,12 +557,13 @@ pub fn run() {
             let plugin = Arc::new(PluginRegistry::default());
             let actions = Arc::new(ActionDispatcher::new(obs.clone(), system.clone(), plugin.clone()));
             let desktop = DesktopActions::new(actions.clone());
+            let subway_tone = Arc::new(theme_tone::SubwayToneState::new(app_data_directory(app.handle()).ok()));
             let admin = RemoteAdmin::persistent(app_data_directory(app.handle()).ok());
             if let Ok(deck) = &store {
                 let config = ServiceConfig {
                     origin: String::new(), mode: ConnectionMode::default(), port: DEFAULT_PORT,
                     deck: deck.clone(), actions: actions.clone(), assets: assets.clone(),
-                    clock: Arc::new(SystemClock), limits: Limits::default(), themes: themes.clone(),
+                    clock: Arc::new(SystemClock), limits: Limits::default(), themes: themes.clone(), subway_tone: subway_tone.clone(),
                 };
                 tauri::async_runtime::block_on(admin.restore(config));
             }
@@ -562,7 +575,7 @@ pub fn run() {
                 install?.restore(&restoring).await
             });
             app.manage(PluginStartupState(tokio::sync::Mutex::new(PluginStartup { task: Some(task), error: None })));
-            app.manage(AppState { store, obs, system, plugin, actions, desktop, assets, themes });
+            app.manage(AppState { store, obs, system, plugin, actions, desktop, assets, themes, subway_tone });
             tray::setup(app.handle());
             plugin_registry::setup_links(app.handle());
             #[cfg(feature = "native-smoke")]
@@ -631,6 +644,7 @@ pub fn run() {
             plugin_preferences::plugin_settings_load,
             plugin_preferences::plugin_settings_save,
             plugin_preferences::plugin_settings_forget,
+            theme_set_subway_tone,
             remote_start,
             remote_stop,
             remote_status,

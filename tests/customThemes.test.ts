@@ -48,6 +48,21 @@ const PAGE = "page_stream";
 const FIRST = "page_stream_section";
 
 describe("external theme resolution and safe host tokens", () => {
+  it("applies tone only to built-in Subway, including inherited and overridden sections", () => {
+    const deck = setTheme(createDefaultDeck(), "subway");
+    const section = deck.pages[0].sections[0];
+    expect(resolveDeckTheme(deck, []).subwayTone).toBe("light");
+    expect(resolveDeckTheme(deck, [], "dark").subwayTone).toBe("dark");
+    expect(resolveSectionTheme(deck, section, [], "dark").subwayTone).toBe("dark");
+    expect(resolveSectionTheme({ ...deck, theme: "light" }, { ...section, theme: "subway" }, [], "dark").subwayTone).toBe("dark");
+    expect(resolveSectionTheme(deck, { ...section, theme: "light" }, [], "dark").subwayTone).toBeUndefined();
+    const subwayPackage = { ...installed, package: { ...pkg, appearance: { ...pkg.appearance, base: "subway" as const } } };
+    const customDeck = setCustomTheme(deck, reference, "subway");
+    expect(resolveDeckTheme(customDeck, [subwayPackage], "dark")).toEqual(resolveDeckTheme(customDeck, [subwayPackage], "light"));
+    expect(resolveDeckTheme(customDeck, [subwayPackage], "dark").subwayTone).toBeUndefined();
+    expect(resolveSectionTheme(customDeck, section, [subwayPackage], "dark").style).toEqual(customThemeStyle(subwayPackage.package));
+    expect(resolveDeckTheme(customDeck, [], "dark").subwayTone).toBeUndefined();
+  });
   it("maps every package color and radius to a host token with no raw style field", () => {
     const tokens = appearanceTokens(pkg.appearance);
     expect(tokens["--bg"]).toBe("#05060c");

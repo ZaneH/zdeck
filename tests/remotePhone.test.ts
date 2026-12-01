@@ -343,7 +343,39 @@ describe("device name validation", () => {
   });
 });
 
+it("updates phone tone at the same deck revision and defaults older servers to Light", async () => {
+  const initial = { ...snapshotBody(3, sampleDeck), subwayTone: "dark" };
+  const harness = createHarness(path => {
+    if (path === "/api/v1/pair/status") return jsonResponse(200, { requestId: "r1", status: "approved" });
+    if (path === "/api/v1/state") return jsonResponse(200, initial);
+    return jsonResponse(404, {});
+  });
+  const connection = new RemotePhoneConnection(harness.deps);
+  connection.start();
+  for (let i = 0; i < 3; i++) await flush();
+  expect(connection.getSnapshot().subwayTone).toBe("dark");
+  harness.sockets[0].emit({ ...initial, subwayTone: "light" });
+  await flush();
+  expect(connection.getSnapshot().subwayTone).toBe("light");
+  expect(connection.getSnapshot().revision).toBe(3);
+  harness.sockets[0].emit(initial);
+  await flush();
+  expect(connection.getSnapshot().subwayTone).toBe("dark");
+  harness.sockets[0].emit(snapshotBody(3, sampleDeck));
+  await flush();
+  expect(connection.getSnapshot().subwayTone).toBe("light");
+  connection.stop();
+});
+
 describe("protocol validation", () => {
+  it("accepts optional built-in Subway tone and safely falls back for unknown values", () => {
+    expect(parseSnapshot({ ...snapshotBody(3, sampleDeck), subwayTone: "dark" })?.subwayTone).toBe("dark");
+    expect(parseSnapshot({ ...snapshotBody(3, sampleDeck), subwayTone: "light" })?.subwayTone).toBe("light");
+    for (const subwayTone of [null, "system", {}, 1]) {
+      expect(parseSnapshot({ ...snapshotBody(3, sampleDeck), subwayTone })?.subwayTone).toBe("light");
+    }
+    expect(parseSnapshot(snapshotBody(3, sampleDeck))?.subwayTone).toBeUndefined();
+  });
   it("accepts only protocol v1 with a safe positive revision and a real deck", () => {
     expect(parseSnapshot(snapshotBody(3, sampleDeck))).toEqual({ revision: 3, deck: sampleDeck });
     expect(parseSnapshot({ protocolVersion: 1, revision: 3, deck: sampleDeck })?.revision).toBe(3);

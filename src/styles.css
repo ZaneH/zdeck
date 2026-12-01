@@ -277,6 +277,7 @@
      the saved accent alone is too pale for cyan, mint and amber there. */
   --control-accent: color-mix(in srgb, var(--accent) 50%, #1a1a1a);
   --control-accent-weight: 50%;
+  --subway-button-ink: var(--text);
   --app-bg-image: none;
   --section-bg: #ffffff;
   --section-border: #d9d9d9;
@@ -1458,6 +1459,31 @@ details[open] > .disclosure::before { transform: rotate(45deg); }
   :is(.deck-section, .phone-section)[data-appearance="macintosh"] .dial-scale-track { stroke: CanvasText; }
   :is(.deck-section, .phone-section)[data-appearance="macintosh"] .dial-indicator::before { background: CanvasText; }
 }
+/* Only resolved built-ins receive this attribute; package palettes remain their own. */
+[data-appearance="subway"][data-subway-tone="dark"] {
+  --bg: #000000;
+  --bg-soft: #141414;
+  --surface: #000000;
+  --surface-2: #1c1c1c;
+  --surface-3: #404040;
+  --border: #404040;
+  --border-strong: #949494;
+  --text: #ffffff;
+  --text-muted: #d0d0d0;
+  --text-faint: #b0b0b0;
+  --danger: #ff9292;
+  --danger-soft: #3b1616;
+  --warning: #f4cf80;
+  --focus: var(--accent);
+  --key-bottom: #404040;
+  --control-accent: color-mix(in srgb, var(--accent) 100%, var(--text));
+  --control-accent-weight: 100%;
+  --section-bg: #000000;
+  --section-border: #404040;
+  --tile-surface: #1c1c1c;
+  --subway-button-ink: #1a1a1a;
+  color-scheme: dark;
+}
 /* Subway presentation: host controls, input handling and state semantics are unchanged. */
 :root[data-theme="subway"], [data-appearance="subway"] { font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, system-ui, sans-serif; }
 :root[data-theme="subway"] :is(.topbar, .inspector-dock, .settings-view),
@@ -1488,16 +1514,16 @@ details[open] > .disclosure::before { transform: rotate(45deg); }
   transition: background-color .12s, border-color .12s;
 }
 :is(.deck-section, .phone-section)[data-appearance="subway"] .control-tile[data-variant="phone"] { animation: none; }
-:is(.deck-section, .phone-section)[data-appearance="subway"] .control-tile:not(.is-disabled):hover { border-color: var(--text); background-color: #e9e9e9; }
+:is(.deck-section, .phone-section)[data-appearance="subway"] .control-tile:not(.is-disabled):hover { border-color: var(--text); background-color: color-mix(in srgb, var(--tile-surface) 96%, var(--text)); }
 :is(.deck-section, .phone-section)[data-appearance="subway"] .tile-primary { border-radius: 0; }
 :is(.deck-section, .phone-section)[data-appearance="subway"] .tile-icon :is(svg) { stroke-width: 1.5; }
 /* Action tiles carry the saved accent unaltered, with ink text rather than a second palette color. */
 :is(.deck-section, .phone-section)[data-appearance="subway"] .control-tile[data-presentation="button"] { background-color: var(--accent); }
 :is(.deck-section, .phone-section)[data-appearance="subway"] .control-tile[data-presentation="button"]:not(.is-disabled):hover { background-color: color-mix(in srgb, var(--accent) 88%, #000); }
 :is(.deck-section, .phone-section)[data-appearance="subway"] .control-tile[data-presentation="button"] .tile-primary { position: relative; align-items: flex-start; justify-content: flex-end; padding: 14px; text-align: left; }
-:is(.deck-section, .phone-section)[data-appearance="subway"] .control-tile[data-presentation="button"] .tile-icon { position: absolute; top: 14px; left: 14px; color: var(--text); }
-:is(.deck-section, .phone-section)[data-appearance="subway"] .control-tile[data-presentation="button"] .tile-label { color: var(--text); font-size: 14px; font-weight: 400; line-height: 1.25; letter-spacing: -.01em; }
-:is(.deck-section, .phone-section)[data-appearance="subway"] .control-tile[data-presentation="button"] .tile-primary:focus-visible { outline-color: var(--text); }
+:is(.deck-section, .phone-section)[data-appearance="subway"] .control-tile[data-presentation="button"] .tile-icon { position: absolute; top: 14px; left: 14px; color: var(--subway-button-ink); }
+:is(.deck-section, .phone-section)[data-appearance="subway"] .control-tile[data-presentation="button"] .tile-label { color: var(--subway-button-ink); font-size: 14px; font-weight: 400; line-height: 1.25; letter-spacing: -.01em; }
+:is(.deck-section, .phone-section)[data-appearance="subway"] .control-tile[data-presentation="button"] .tile-primary:focus-visible { outline-color: var(--subway-button-ink); }
 :is(.deck-section, .phone-section)[data-appearance="subway"] .control-tile:not([data-presentation="button"]) .tile-label { font-size: 12px; font-weight: 400; letter-spacing: .01em; color: var(--text-muted); }
 :is(.deck-section, .phone-section)[data-appearance="subway"] :is(.volume-readout, .tile-reading output) { font-weight: 200; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
 :is(.deck-section, .phone-section)[data-appearance="subway"] .volume-readout { font-size: 21px; }

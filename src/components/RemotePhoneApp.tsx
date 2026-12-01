@@ -281,7 +281,7 @@ export function RemotePhoneApp({ initialInvite }: { initialInvite: string | null
   const pendingThemeKeys = new Set(
     catalog.rows.filter((row) => row.status === "pending").map((row) => referenceKey(row.reference)),
   );
-  const deckTheme = deck ? resolveDeckTheme(deck, externalThemes) : null;
+  const deckTheme = deck ? resolveDeckTheme(deck, externalThemes, remote.subwayTone) : null;
   const theme = deckTheme?.appearance;
   // Unconditional: this component returns early for pairing, so keep the hook above those paths.
   useEffect(() => {
@@ -296,7 +296,7 @@ export function RemotePhoneApp({ initialInvite }: { initialInvite: string | null
   });
 
   const surfaceSection = page?.sections[navigation.sectionIndex] ?? page?.sections[0];
-  const surface = deck && surfaceSection ? resolveSectionTheme(deck, surfaceSection, externalThemes) : null;
+  const surface = deck && surfaceSection ? resolveSectionTheme(deck, surfaceSection, externalThemes, remote.subwayTone) : null;
   usePhoneViewportTheme(scrollerRef, surface);
 
   useEffect(() => {
@@ -436,7 +436,7 @@ export function RemotePhoneApp({ initialInvite }: { initialInvite: string | null
     const latestActivity = remote.activity[0];
 
     return (
-    <div className="remote-app" data-state={remote.phase} data-appearance={surface.appearance}
+    <div className="remote-app" data-state={remote.phase} data-appearance={surface.appearance} data-subway-tone={surface.subwayTone}
       data-custom-theme={surface.custom ? "true" : undefined}
       data-custom-motif={surface.motif ?? undefined}
       data-phone-edge-to-edge={edgeToEdge ? "true" : undefined}
@@ -456,13 +456,13 @@ export function RemotePhoneApp({ initialInvite }: { initialInvite: string | null
         </div>
 
         {!showSettings && page.sections.map((section) => {
-          const resolved = resolveSectionTheme(deck, section, externalThemes);
+          const resolved = resolveSectionTheme(deck, section, externalThemes, remote.subwayTone);
           const sectionTheme = sectionAppearance(deck, section).customTheme;
           const awaitingTheme = sectionTheme ? pendingThemeKeys.has(referenceKey(sectionTheme)) : false;
           return (
           <section
             key={section.id} className="phone-section" data-phone-section={section.id}
-            data-theme={section.theme} data-appearance={resolved.appearance}
+            data-theme={section.theme} data-appearance={resolved.appearance} data-subway-tone={resolved.subwayTone}
             data-custom-theme={resolved.custom ? "true" : undefined}
             data-custom-motif={section.customTheme ? resolved.motif ?? undefined : undefined}
             style={{ ...sectionStyle(section), ...resolved.style }}
