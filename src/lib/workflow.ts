@@ -1,5 +1,5 @@
 import { createControl, newId } from "./actions";
-import { isDeck, pageControls, patchControl } from "./deck";
+import { isDeck, patchControl } from "./deck";
 import type { ActionKind, ControlOptions, ControlPatch, Deck, Workflow } from "./types";
 
 export const MAX_WORKFLOWS = 64;
@@ -21,8 +21,14 @@ export function renameWorkflow(deck: Deck, id: string, name: string): Deck {
   return workflow ? replaceWorkflow(deck, { ...workflow, name: name.trim() }) : deck;
 }
 
+export function workflowControlLocations(deck: Deck, id: string) {
+  return deck.pages.flatMap(page => page.sections.flatMap(section => section.controls
+    .filter(control => control.action === "workflow" && control.workflowId === id)
+    .map(control => ({ page, section, control }))));
+}
+
 export function workflowReferences(deck: Deck, id: string): number {
-  return deck.pages.flatMap(pageControls).filter(control => control.action === "workflow" && control.workflowId === id).length;
+  return workflowControlLocations(deck, id).length;
 }
 
 export function removeWorkflow(deck: Deck, id: string): Deck {

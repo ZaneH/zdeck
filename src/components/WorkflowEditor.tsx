@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import "./workflows.css";
 import { GripVertical, Plus, ArrowUp, ArrowDown } from "lucide-react";
 import { controlSummary } from "../lib/actions";
-import { addWorkflow, addWorkflowStep, moveWorkflowStep, patchWorkflowStep, removeWorkflow, removeWorkflowStep, renameWorkflow, workflowReferences, MAX_WORKFLOW_STEPS, MAX_WORKFLOWS } from "../lib/workflow";
+import { addWorkflow, addWorkflowStep, moveWorkflowStep, patchWorkflowStep, removeWorkflow, removeWorkflowStep, renameWorkflow, workflowControlLocations, MAX_WORKFLOW_STEPS, MAX_WORKFLOWS } from "../lib/workflow";
 import { enabledPluginManifests } from "../lib/plugin";
 import { cancelWorkflow } from "../lib/nativeActions";
 import type { Deck, Workflow } from "../lib/types";
@@ -15,9 +15,10 @@ import { Dropdown } from "./Dropdown";
 import { HelpTooltip } from "./HelpTooltip";
 import { Inspector } from "./Inspector";
 
-export function WorkflowEditor({ deck, disabled, obs, system, plugin, onChange, onAddButton }: {
+export function WorkflowEditor({ deck, disabled, obs, system, plugin, onChange, onAddButton, onLocateControl }: {
   deck: Deck; disabled: boolean; obs: ObsConsole; system: SystemConsole; plugin: PluginConsole;
   onChange: (deck: Deck) => void; onAddButton: (workflow: Workflow) => void;
+  onLocateControl: (pageId: string, sectionId: string, controlId: string) => void;
 }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [stepId, setStepId] = useState<string | null>(null);
@@ -28,6 +29,11 @@ export function WorkflowEditor({ deck, disabled, obs, system, plugin, onChange, 
   const picker = useRef<HTMLDialogElement>(null);
   const workflows = deck.workflows ?? [];
   const workflow = workflows.find(w => w.id === selectedId) ?? workflows[0];
+  const locations = workflow ? workflowControlLocations(deck, workflow.id) : [];
+  const locate = (controlId: string) => {
+    const location = locations.find(item => item.control.id === controlId);
+    if (location) onLocateControl(location.page.id, location.section.id, location.control.id);
+  };
   const move = (id: string, delta: number) => { if (!disabled && workflow) onChange(moveWorkflowStep(deck, workflow.id, id, delta)); };
   return <details className="panel workflow-editor" open>
     <summary className="panel-head"><span>Workflows</span><span className="panel-hint">{workflows.length || "Chain actions"}</span></summary>
@@ -76,9 +82,15 @@ export function WorkflowEditor({ deck, disabled, obs, system, plugin, onChange, 
           <button type="button" className="button secondary small" disabled={disabled || workflow.steps.length >= MAX_WORKFLOW_STEPS}
             onClick={() => { picker.current?.showModal(); picker.current?.querySelector<HTMLInputElement>('input[type="search"]')?.focus(); }}><Plus size={15} aria-hidden="true" />Add action</button>
           <button type="button" className="button secondary small" disabled={disabled || !workflow.steps.length} onClick={() => onAddButton(workflow)}>Add button</button>
-          <button type="button" className="button danger small" disabled={disabled || workflowReferences(deck, workflow.id) > 0} onClick={() => onChange(removeWorkflow(deck, workflow.id))}>Delete workflow</button>
+          <button type="button" className="button danger small" disabled={disabled || locations.length > 0} onClick={() => onChange(removeWorkflow(deck, workflow.id))}>Delete workflow</button>
         </div>
-        {workflowReferences(deck, workflow.id) > 0 ? <p className="field-note">Used by {workflowReferences(deck, workflow.id)} button(s). Reassign or remove them before deleting.</p> : null}
+        {locations.length > 0 ? <>
+          <p className="field-note">Used by {locations.length} button(s). Reassign or remove them before deleting.</p>
+          {locations.length === 1 ? <button type="button" className="button secondary small" onClick={() => locate(locations[0].control.id)}>Locate control</button>
+            : <Dropdown label="Locate controls" actionMenu value="" options={locations.map(({ page, section, control }) => ({
+              value: control.id, label: control.label, description: `${page.name} / ${section.name}`,
+            }))} onChange={locate} />}
+        </> : null}
         {plugin.native ? <button type="button" className="button secondary small" disabled={cancelBusy} onClick={async () => {
           setCancelBusy(true); setError(null); try { await cancelWorkflow(workflow.id); } catch { setError("Cancellation could not be delivered. Inspect the workflow before retrying."); } finally { setCancelBusy(false); }
         }}>Stop after current action</button> : null}

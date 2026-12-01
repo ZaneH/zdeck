@@ -135,7 +135,7 @@ export function ControlTile({
         ...(numeric ? { "--control-fill": `${100 * (currentValue - numeric.minimum) / (numeric.maximum - numeric.minimum)}%` } : {}),
       } as CSSProperties}
       data-presentation={presentation} data-slider-axis={presentation === "slider" ? profile.sliderAxis : undefined}
-      data-action={control.action} data-variant={variant} aria-busy={busy || undefined}
+      data-control-id={control.id} data-action={control.action} data-variant={variant} aria-busy={busy || undefined}
       data-column-span={control.columnSpan} data-row-span={control.rowSpan} data-shape={geometry.shape}
       data-order-index={order?.index}
       onPointerDownCapture={(event) => {

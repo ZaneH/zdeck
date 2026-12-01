@@ -12,7 +12,7 @@ Workflows are first-party, reusable lists of actions. Plugins provide actions; z
 
 Edits save through the normal deck persistence path. Previewing a button never runs its steps. To execute from the desktop, use **Run controls on this computer**, then press the workflow button. An authenticated, armed companion phone can use the same saved button.
 
-Remove or reassign referencing buttons before deleting a workflow. A restored Trash button whose workflow no longer exists remains saved but cannot execute; select a valid workflow in its Inspector. Workflow edits participate in the existing session undo/redo history.
+Remove or reassign referencing buttons before deleting a workflow. Use **Locate control** below the usage count to jump to and select the only referencing button without running it. If there are multiple, **Locate controls** opens a menu with each button's label, page and section; choose one to jump to it. A restored Trash button whose workflow no longer exists remains saved but cannot execute; select a valid workflow in its Inspector. Workflow edits participate in the existing session undo/redo history.
 
 ## Execution and safety
 

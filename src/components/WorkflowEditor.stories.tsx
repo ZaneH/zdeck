@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, within } from "storybook/test";
 import { WorkflowEditor } from "./WorkflowEditor";
-import { createDefaultDeck } from "../lib/deck";
+import { addControl, createDefaultDeck } from "../lib/deck";
 import { addWorkflow, addWorkflowStep } from "../lib/workflow";
 import type { ObsConsole } from "../lib/useObsConsole";
 import type { SystemConsole } from "../lib/useSystemConsole";
@@ -11,14 +11,19 @@ import type { PluginConsole } from "../lib/usePluginConsole";
 const obs = { native: false, status: "disconnected", scenes: [] } as unknown as ObsConsole;
 const system = { native: false } as SystemConsole;
 const plugin = { native: false, snapshots: {}, busy: {}, errors: {} } as unknown as PluginConsole;
-function Example({ width = 340, disabled = false }: { width?: number; disabled?: boolean }) {
+function Example({ width = 340, disabled = false, references = 0 }: { width?: number; disabled?: boolean; references?: number }) {
   const [deck, setDeck] = useState(() => {
     const added = addWorkflow(createDefaultDeck())!;
-    return addWorkflowStep(addWorkflowStep(added.deck, added.workflow.id, "obs-scene", { scene: "Live" }), added.workflow.id, "volume", { volume: 70 });
+    let deck = addWorkflowStep(addWorkflowStep(added.deck, added.workflow.id, "obs-scene", { scene: "Live" }), added.workflow.id, "volume", { volume: 70 });
+    for (const page of deck.pages.slice(0, references)) {
+      deck = addControl(deck, page.id, "workflow", { workflowId: added.workflow.id, label: "Run workflow" })!.deck;
+    }
+    return deck;
   });
   const [assigned, setAssigned] = useState("");
-  return <div style={{ width, maxWidth: "100%" }} data-assigned={assigned}>
-    <WorkflowEditor deck={deck} disabled={disabled} obs={obs} system={system} plugin={plugin} onChange={setDeck} onAddButton={workflow => setAssigned(workflow.name)} />
+  const [located, setLocated] = useState("");
+  return <div style={{ width, maxWidth: "100%" }} data-assigned={assigned} data-located={located}>
+    <WorkflowEditor deck={deck} disabled={disabled} obs={obs} system={system} plugin={plugin} onChange={setDeck} onAddButton={workflow => setAssigned(workflow.name)} onLocateControl={(pageId, sectionId, controlId) => setLocated(`${pageId}/${sectionId}/${controlId}`)} />
   </div>;
 }
 const meta = { title: "Editor/Workflows", component: Example } satisfies Meta<typeof Example>;
@@ -107,6 +112,30 @@ export const Narrow: Story = { args: { width: 260 }, play: async ({ canvasElemen
   await userEvent.click(canvas.getByRole("button", { name: /^2.*Volume/ }));
   expect(canvas.getByLabelText("Default volume")).toBeVisible();
   expect(canvasElement.scrollWidth).toBeLessThanOrEqual(canvasElement.clientWidth + 1);
+} };
+export const LocateSingleControl: Story = { args: { references: 1 }, play: async ({ canvasElement }) => {
+  const canvas = within(canvasElement);
+  expect(canvas.getByRole("button", { name: "Delete workflow" })).toBeDisabled();
+  await userEvent.click(canvas.getByRole("button", { name: "Locate control" }));
+  expect(canvasElement.querySelector("[data-located]")?.getAttribute("data-located")).toMatch(/^page_stream\/page_stream_section\//);
+} };
+export const LocateMultipleControls: Story = { args: { references: 2 }, play: async ({ canvasElement }) => {
+  const canvas = within(canvasElement);
+  expect(canvas.getByRole("button", { name: "Delete workflow" })).toBeDisabled();
+  const trigger = canvas.getByRole("button", { name: "Locate controls" });
+  trigger.focus();
+  await userEvent.keyboard("{Enter}");
+  const matches = canvas.getAllByRole("menuitem", { name: "Run workflow" });
+  expect(matches).toHaveLength(2);
+  expect(matches[0]).toHaveTextContent("Stream / Stream");
+  expect(matches[1]).toHaveTextContent("Media / Media");
+  await userEvent.keyboard("{Escape}");
+  expect(trigger).toHaveFocus();
+  expect(canvas.queryByRole("menu")).not.toBeInTheDocument();
+  await userEvent.click(trigger);
+  await userEvent.click(canvas.getAllByRole("menuitem", { name: "Run workflow" })[1]);
+  expect(canvasElement.querySelector("[data-located]")?.getAttribute("data-located")).toMatch(/^page_media\/page_media_section\//);
+  expect(canvas.queryByRole("menu")).not.toBeInTheDocument();
 } };
 export const Running: Story = { args: { disabled: true }, play: async ({ canvasElement }) => {
   const canvas = within(canvasElement);

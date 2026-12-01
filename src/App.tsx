@@ -1110,7 +1110,17 @@ export default function App() {
             />
             <WorkflowEditor deck={deck} disabled={desktop.live || desktop.inflight || !!desktop.pending || nativeLoading || !!nativeBlocked}
               obs={obs} system={system} plugin={plugin} onChange={commitDeck}
-              onAddButton={workflow => handleAddControl("workflow", { workflowId: workflow.id, label: workflow.name })} />
+              onAddButton={workflow => handleAddControl("workflow", { workflowId: workflow.id, label: workflow.name })}
+              onLocateControl={(pageId, sectionId, controlId) => {
+                handleSelectPage(pageId);
+                setSelectedSectionId(sectionId);
+                setSelectedControlId(controlId);
+                window.requestAnimationFrame(() => {
+                  const tile = document.querySelector<HTMLElement>(`.control-tile[data-variant="editor"][data-control-id="${CSS.escape(controlId)}"]`);
+                  tile?.scrollIntoView({ block: "center", inline: "nearest" });
+                  tile?.querySelector<HTMLElement>(".tile-primary")?.focus({ preventScroll: true });
+                });
+              }} />
           </section>
           <ActionLibrary
             dialogRef={actionDialog} pageName={page.name} workflows={deck.workflows}

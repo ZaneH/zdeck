@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { addControl, createDefaultDeck, isDeck, normalizeDeck } from "../src/lib/deck";
-import { addWorkflow, addWorkflowStep, moveWorkflowStep, patchWorkflowStep, removeWorkflow, removeWorkflowStep, renameWorkflow } from "../src/lib/workflow";
+import { addWorkflow, addWorkflowStep, workflowControlLocations, workflowReferences, moveWorkflowStep, patchWorkflowStep, removeWorkflow, removeWorkflowStep, renameWorkflow } from "../src/lib/workflow";
 import { loadDeck, saveDeck } from "../src/lib/persistence";
 
 function example() {
@@ -36,6 +36,23 @@ describe("first-party workflow definitions", () => {
     expect(loadDeck(storage).deck).toEqual(bound);
     expect(removeWorkflow(bound, id)).toBe(bound);
     expect(removeWorkflow(deck, id).workflows).toEqual([]);
+  });
+
+  it("locates only matching controls across pages and sections", () => {
+    const { deck, id } = example();
+    expect(workflowControlLocations(deck, id)).toEqual([]);
+    let bound = deck;
+    for (const page of deck.pages.slice(0, 2)) {
+      bound = addControl(bound, page.id, "workflow", { workflowId: id, label: "Run" })!.deck;
+    }
+    const locations = workflowControlLocations(bound, id);
+    expect(locations).toHaveLength(2);
+    expect(workflowReferences(bound, id)).toBe(2);
+    expect(locations.map(({ page, section, control }) => [page.id, section.id, control.label])).toEqual(
+      bound.pages.slice(0, 2).map(page => [page.id, page.sections[0].id, "Run"]),
+    );
+    expect(workflowControlLocations(bound, "missing")).toEqual([]);
+    expect(removeWorkflow(bound, id)).toBe(bound);
   });
 
   it("migrates v4 in memory only, retaining single-action controls", () => {
