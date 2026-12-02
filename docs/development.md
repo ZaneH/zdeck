@@ -94,6 +94,26 @@ Set the Argos project's reference/default branch to `dev` and run the workflow o
 Install the [Tauri 2 platform prerequisites](https://v2.tauri.app/start/prerequisites/) and Rust **1.90+** (the locked Tauri core's minimum; desktop CI is pinned to 1.90.0).
 Local release-preparation checks used 1.100.0, not proof of minimum-version compilation. The checked-in Tauri bundle targets are `deb` and `appimage`; neither packaging nor macOS/Windows installers are validated. A successful no-bundle build is not a release installer.
 
+### macOS: repeated Keychain prompts in development
+
+Rust's ad-hoc dev signature identifies a particular build, not a stable app identity. After a rebuild, macOS can ask again even if you previously chose **Always Allow**. Do not work around this by allowing every application to read the credential or by moving tokens into plaintext storage.
+
+For a stable dev identity:
+
+1. Use a dedicated local **Code Signing** certificate with its private key in your login keychain. If you do not have one, open **Keychain Access → Certificate Assistant → Create a Certificate**, choose a recognizable name (for example `zDeck Local Development`), **Self Signed Root**, and **Code Signing**. If macOS requires certificate trust, limit it to code signing; do not change SSL or system-wide trust. This is a manual, one-time setup, not a release certificate.
+2. Find its identity with `security find-identity -v -p codesigning`. Keep the same certificate across builds; never commit/export its private key into this repo.
+3. Run the signed development command (both Apple Silicon and Intel are supported):
+
+   ```sh
+   ZDECK_DEV_SIGNING_IDENTITY="zDeck Local Development" npm run tauri:dev:signed
+   ```
+
+   The certificate name or SHA-1 is not a secret and can be kept in your local shell configuration. The command signs the executable after each successful Cargo build and before launch, including Rust hot reloads. Signing failure stops launch; there is no unsigned fallback. It forwards normal `tauri dev` arguments. Windows/Linux continue to use `npm run tauri:dev` unchanged.
+
+4. The first signed launch may still ask for Keychain access; choose **Always Allow** for the app you just built. Subsequent rebuilds signed by the same certificate should retain that approval. Switching back to unsigned development, replacing the certificate, or a locked keychain can cause further prompts. This also does not bypass macOS privacy permissions.
+
+Verify on your Mac by saving a connection, restarting, then changing Rust code to force a rebuild and restarting again. Browser tests and mocked runner tests do not verify native Keychain approval. This command does not change existing credential contents or Keychain access permissions, and does not sign/notarize release bundles.
+
 ### Pinned Linux/Nix shell
 
 [`flake.nix`](../flake.nix) supplies an **x86_64-linux-only** shell pinned by `flake.lock`: Rust/Cargo/rustfmt, Node 22, pkg-config, WebKitGTK 4.1, GTK3, glib, libsoup3, OpenSSL, librsvg, XZ, `playerctl` and WirePlumber (`wpctl`).

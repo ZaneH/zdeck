@@ -9,7 +9,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "vitest run --project=unit",
+    "test": "node --test scripts/tauri-dev-signed.test.mjs && vitest run --project=unit",
     "test:watch": "vitest --project=unit",
     "storybook:test": "vitest run --project=storybook",
     "smoke": "node scripts/browser-smoke.mjs",
@@ -32,6 +32,7 @@
     "plugin:zdx:stock-quotes": "node scripts/package-zdx.mjs stock-quotes",
     "tauri": "tauri",
     "tauri:dev": "tauri dev",
+    "tauri:dev:signed": "bash scripts/tauri-dev-signed.sh",
     "tauri:build": "tauri build"
   },
   "dependencies": {
