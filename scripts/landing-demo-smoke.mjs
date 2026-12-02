@@ -10,21 +10,27 @@ try {
   page.on("pageerror", error => errors.push(error.message));
   await page.goto(process.env.LANDING_URL || "http://localhost:5174", { waitUntil: "networkidle" });
   const navigation = page.getByRole("navigation", { name: "Links" });
-  assert.equal(await navigation.getByRole("link", { name: "GitHub" }).locator("svg").count(), 1);
-  assert.equal(await navigation.getByRole("link", { name: "Download zDeck — coming soon" }).getAttribute("href"), "#download");
-  assert.equal(await page.getByRole("button", { name: "Download zDeck Soon" }).count(), 2);
-  assert.equal(await page.getByRole("button", { name: "Download zDeck Soon" }).first().isDisabled(), true);
-  assert.equal(await page.getByRole("heading", { name: /Remember that phone in the junk drawer/ }).count(), 1);
-  assert.equal(await page.locator(".lp-deck-grid button").count(), 4);
-  assert.equal(await page.locator(".lp-deck-grid input[type=range]").count(), 1);
-  const hero = page.locator(".lp-hero-demo");
-  await hero.getByRole("button", { name: "Pause demo" }).click();
-  await hero.getByRole("button", { name: "Replay" }).click();
-  await page.waitForFunction(() => document.querySelector(".lp-deck-grid .is-pressed") !== null);
-  assert.match(await hero.innerText(), /Scene: Desktop/);
-  await hero.getByRole("button", { name: "Pause demo" }).click();
+  assert.equal(await navigation.getByRole("link", { name: "GitHub" }).getAttribute("href"), "https://github.com/ZaneH/zdeck");
+  assert.equal(await navigation.getByRole("link", { name: "Registry" }).getAttribute("href"), "https://zreg.zaaane.com");
+  assert.equal(await page.getByRole("link", { name: "View on GitHub" }).getAttribute("href"), "https://github.com/ZaneH/zdeck");
+  assert.equal(await page.getByText("In development", { exact: true }).count(), 1);
+  assert.equal(await page.getByRole("button", { name: /Download/ }).count(), 0);
+  assert.equal(await page.locator(".lp-install, .lp-second-life").count(), 0);
+  assert.equal(await page.getByRole("group", { name: "Interactive mini deck" }).count(), 1);
+  assert.equal(await page.locator(".lp-hero button, .lp-hero input").count(), 0, "hero is a static illustration");
+  for (const [width, height] of [[1440, 1000], [1440, 900], [1440, 768], [1024, 600], [390, 844], [320, 568]]) {
+    await page.setViewportSize({ width, height });
+    const selector = await page.locator(".lp-lower-tabs").boundingBox();
+    assert.ok(selector.y >= height, `selector peeks above the fold at ${width}x${height}`);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `hero overflow at ${width}x${height}`);
+    if (width >= 1024 || height >= 844) {
+      const cue = await page.getByRole("link", { name: "Try it" }).boundingBox();
+      assert.ok(cue.y + cue.height <= height, `scroll cue below the fold at ${width}x${height}`);
+    }
+  }
+  await page.setViewportSize({ width: 1440, height: 1000 });
   await page.screenshot({ path: join(tmpdir(), "zdeck-landing-hero.png") });
-  await page.getByRole("link", { name: "Explore the deck" }).click();
+  await page.getByRole("link", { name: "Try it" }).click();
   await page.waitForFunction(() => document.activeElement?.id === "explore");
   const showcase = page.locator("#explore");
   const deck = showcase.getByRole("group", { name: "Interactive mini deck" });
@@ -93,7 +99,7 @@ try {
       }
     }
   }
-  await navigation.getByRole("link", { name: "Plugin SDK" }).click();
+  await page.getByRole("link", { name: "Plugin SDK" }).click();
   assert.equal(await page.getByRole("heading", { name: "Make your own shortcut." }).count(), 1);
   assert.equal(await page.locator(".lp-code-pre code").evaluate(code => {
     const keyword = code.querySelector(".hljs-keyword");
@@ -101,16 +107,16 @@ try {
     return !!keyword && !!string && getComputedStyle(keyword).color !== getComputedStyle(code).color
       && getComputedStyle(string).color !== getComputedStyle(keyword).color;
   }), true, "plugin example renders distinct syntax colors");
-  await page.getByRole("link", { name: "See it in action" }).click();
+  await page.getByRole("button", { name: "Try it", exact: true }).click();
   assert.equal(await page.getByRole("heading", { name: "See what a tap can do." }).count(), 1);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.reload({ waitUntil: "networkidle" });
-  assert.equal(await page.getByRole("button", { name: "Play demo" }).count(), 2);
+  assert.equal(await page.getByRole("button", { name: "Play demo" }).count(), 1);
   assert.equal(await page.getByRole("button", { name: "Play demo" }).first().isDisabled(), true);
-  await page.getByRole("link", { name: "Explore the deck" }).click();
+  await page.getByRole("link", { name: "Try it" }).click();
   assert.equal(await page.evaluate(() => document.activeElement?.id), "explore");
   assert.deepEqual(errors, []);
-  console.log("PASS: hero tour, explore focus, scene/mic/music/volume, theme/accent, SDK syntax colors, offscreen/hidden pause, 390/320px overflow, reduced motion, no browser errors");
+  console.log("PASS: static hero, single demo, first-screen boundaries, release links, explore focus, scene/mic/music/volume, theme/accent, SDK syntax colors, offscreen/hidden pause, 390/320px overflow, reduced motion, no browser errors");
 } finally {
   await browser.close();
 }

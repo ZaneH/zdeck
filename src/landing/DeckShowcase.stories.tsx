@@ -42,7 +42,7 @@ export const InAction: Story = {
 };
 export const GuidedTour: Story = {
   play: async ({ canvasElement }) => {
-    canvasElement.querySelector("#explore")?.scrollIntoView();
+    canvasElement.querySelector(".lp-showcase")?.scrollIntoView();
     const canvas = within(canvasElement);
     await waitFor(() => expect(within(canvas.getByRole("region", { name: "Scene preview" })).getByText("Desktop", { selector: "strong" })).toBeVisible(), { timeout: 4000 });
     await userEvent.click(canvas.getByRole("button", { name: "Pause demo" }));

@@ -11,14 +11,13 @@ interface DeckShowcaseProps {
 export function DeckShowcase({ initialTheme = "dark", initialAccent = ACCENTS[0].value }: DeckShowcaseProps) {
   const [theme, setTheme] = useState<Theme>(initialTheme);
   const [accent, setAccent] = useState<Accent>(initialAccent);
-  return <section id="explore" tabIndex={-1} className="lp-showcase" aria-labelledby="lp-showcase-title">
+  return <section className="lp-showcase" aria-labelledby="lp-showcase-title">
     <div className="lp-showcase-heading">
       <h2 id="lp-showcase-title">See what a tap can do.</h2>
-      <p>Switch the scene. Mute your mic. Find your next track.<br />Try the keys and watch your workspace respond.</p>
+      <p>Tap a key. Watch your computer respond.</p>
     </div>
     <div className="lp-showcase-body">
       <aside className="lp-demo-settings" aria-label="Demo settings">
-        <p>Your deck, your workflow.</p>
         <section className="lp-appearance-settings" aria-label="Appearance">
           <h3>Appearance</h3>
           <div className="lp-setting-group" role="group" aria-label="Deck appearance">

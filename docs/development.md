@@ -53,7 +53,7 @@ Coverage includes setup rehearsals, validation/save/skip/replay, page/control ed
 
 Run `npm run landing:dev -- --port 5174`, then `node scripts/landing-demo-smoke.mjs` in another terminal. Set `LANDING_URL` for a different server. The smoke uses Playwright's installed Chromium, or `CHROME_BIN` to select a browser; on macOS use `CHROME_BIN="/Applications/Brave Browser.app/Contents/MacOS/Brave Browser"`. It checks the guided tour, manual scene/mic/music/volume responses, theme rendering, scroll/focus, release links, reduced motion, visibility pausing, and 390/320px layouts. Screenshots are written to the OS temporary directory as `zdeck-landing-*.png`.
 
-`npm run storybook:test -- src/landing` covers the same real control components in isolation, including Glass's vertical slider and compact geometry. The landing page is a simulation: it never connects to applications or runs native actions. Download buttons remain disabled and marked **Soon** until a release is available; installation commands are still labeled placeholders.
+`npm run storybook:test -- src/landing` covers the same real control components in isolation, including Glass's vertical slider and compact geometry. The landing page has a static hero illustration and one interactive simulation: it never connects to applications or runs native actions. Until a release is available, the primary action links to GitHub with an **In development** label; the page does not offer downloads or placeholder installation commands. Its below-the-fold selector follows the registry's Plugins / Themes styling.
 
 #### `npm run smoke:remote`
 

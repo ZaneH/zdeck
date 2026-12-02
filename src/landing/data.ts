@@ -2,7 +2,7 @@ import type { Control } from "../lib/types";
 
 export const LINKS = {
   github: "https://github.com/ZaneH/zdeck",
-  download: "#download",
+  registry: "https://zreg.zaaane.com",
   docs: "#docs",
   discord: "https://discord.gg/PyeaPSPZe2",
   harmony: "https://har.mony.lol/invite/TCSYPQX7"

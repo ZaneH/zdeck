@@ -49,17 +49,14 @@
   letter-spacing: -0.02em;
 }
 
-.lp-brand-tilt {
-  display: inline-flex;
+.lp-brand svg {
   color: var(--accent);
-  transition: transform 0.14s ease-out, color 0.18s ease;
-  will-change: transform;
 }
 
 .lp-header-links {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 24px;
   font-size: 13px;
   color: var(--text-muted);
 }
@@ -67,73 +64,7 @@
 .lp-header-links a {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-width: 40px;
   min-height: 44px;
-  border-radius: 6px;
-  transition: color 0.14s, background 0.14s;
-}
-
-.lp-header-links a:hover {
-  background: var(--surface);
-}
-
-.lp-header-links .lp-nav-download {
-  padding: 0 12px;
-  margin-left: 6px;
-  border: 1px solid var(--border-strong);
-  color: var(--text);
-}
-
-.lp-soon {
-  display: inline-flex;
-  align-items: center;
-  border: 1px solid var(--border-strong);
-  border-radius: 4px;
-  padding: 1px 5px;
-  font-size: 10px;
-  font-weight: 500;
-  line-height: 1.4;
-  color: var(--text-muted);
-  background: var(--bg-soft);
-}
-
-.lp-download-block {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
-}
-
-.lp-download-block p {
-  margin: 0;
-  font-size: 12px;
-  color: var(--text-muted);
-}
-
-.lp-download-block p a {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.lp-download {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  min-height: 46px;
-  padding: 10px 16px;
-  border: 1px solid color-mix(in srgb, var(--accent) 50%, var(--border));
-  border-radius: 7px;
-  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
-  font-weight: 560;
-}
-
-.lp-download:disabled {
-  opacity: 1;
-  color: var(--text);
-  cursor: not-allowed;
 }
 
 .lp-header-links a:hover {
@@ -141,13 +72,19 @@
 }
 
 /* Main single-screen stage */
+.lp-hero {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100svh - 64px);
+}
+
 .lp-main {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.02fr);
   align-items: center;
   gap: 52px;
   flex: 1;
-  padding: 88px 0 40px;
+  padding: 64px 0;
 }
 
 .lp-pitch {
@@ -157,7 +94,7 @@
 }
 
 .lp-title {
-  font-size: clamp(32px, 4.4vw, 48px);
+  font-size: clamp(36px, 4.6vw, 60px);
   font-weight: 620;
   line-height: 1.07;
   letter-spacing: -0.035em;
@@ -172,11 +109,109 @@
 }
 
 .lp-facts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 18px;
+  margin: 0;
   color: var(--text-faint);
   font-size: 13px;
+}
+
+.lp-primary-action {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+  margin-top: 12px;
+}
+
+.lp-primary-action > span {
+  color: var(--text-faint);
+  font-size: 12px;
+}
+
+.lp-cta {
+  display: inline-flex;
+  align-items: center;
+  min-height: 46px;
+  padding: 10px 18px;
+  border: 1px solid color-mix(in srgb, var(--accent) 50%, var(--border));
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  font-weight: 560;
+}
+
+.lp-cta:hover {
+  background: color-mix(in srgb, var(--accent) 20%, var(--surface));
+}
+
+.lp-hero-visual {
+  padding: 24px;
+}
+
+.lp-device {
+  max-width: 440px;
+  margin: auto;
+  padding: 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 36px;
+  background: var(--key-bottom);
+  box-shadow: inset 0 1px 0 var(--key-light), 0 12px 0 var(--bg-soft), 0 30px 45px #0003;
+  transform: rotate(-5deg);
+}
+
+.lp-device-screen {
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: 24px;
+  background: var(--bg);
+}
+
+.lp-device-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 20px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.lp-device-bar > svg {
+  width: 20px;
+  height: 20px;
+  color: var(--accent);
+}
+
+.lp-device-bar .lp-led {
+  margin-left: auto;
+}
+
+.lp-device-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.lp-device-key {
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  aspect-ratio: 1;
+  cursor: default;
+}
+
+.lp-device-key:not(.is-disabled):hover {
+  border-color: var(--tile-border);
+}
+
+.lp-device-key > svg {
+  color: var(--text-muted);
+}
+
+.lp-device-key:first-child {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+  background: color-mix(in srgb, var(--accent) 14%, var(--surface));
+}
+
+.lp-device-key:first-child > svg {
+  color: var(--accent);
 }
 
 /* OS Install Tabs */
@@ -250,55 +285,6 @@
 .lp-cmd-note {
   color: var(--text-faint);
   font-size: 12px;
-}
-
-/* Right column: Compact Switchable Panel (Deck / Plugin SDK) */
-.lp-panel {
-  display: flex;
-  flex-direction: column;
-  border: 1px solid var(--border-strong);
-  border-radius: 12px;
-  background: var(--bg-soft);
-  box-shadow: inset 0 1px 0 var(--key-light);
-  overflow: hidden;
-}
-
-.lp-panel-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 10px 12px;
-  padding: 10px 14px;
-  border-bottom: 1px solid var(--border);
-  background: var(--surface);
-}
-
-.lp-panel-tabs {
-  display: inline-flex;
-  gap: 4px;
-}
-
-.lp-panel-tab {
-  min-height: 28px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 5px;
-  background: transparent;
-  color: var(--text-muted);
-  font-size: 12.5px;
-  font-weight: 540;
-  transition: background 0.14s, color 0.14s;
-}
-
-.lp-panel-tab:hover {
-  color: var(--text);
-}
-
-.lp-panel-tab.is-active {
-  background: color-mix(in srgb, var(--accent) 14%, var(--surface-2));
-  color: var(--text);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent);
 }
 
 /* Swatches */
@@ -493,7 +479,7 @@
   justify-content: center;
   gap: 16px;
   width: fit-content;
-  margin: 0 auto 72px;
+  margin: 0 auto 32px;
   min-height: 44px;
   color: var(--text-muted);
 }
@@ -535,14 +521,42 @@
   color: var(--text-faint);
 }
 
-.lp-lower-tabs {
-  display: flex;
-  gap: 8px;
-  border-bottom: 1px solid var(--border);
-  padding-bottom: 16px;
+.lp-explore {
+  padding-top: 48px;
+  border-top: 1px solid var(--border);
+  scroll-margin-top: 24px;
 }
 
-.lp-lower-tabs button,
+.lp-lower-tabs {
+  display: flex;
+  width: fit-content;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-soft);
+}
+
+.lp-lower-tabs button {
+  min-height: 44px;
+  padding: 5px 12px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.lp-lower-tabs button:hover,
+.lp-lower-tabs button[aria-pressed="true"] {
+  background: var(--surface);
+  color: var(--text);
+}
+
+.lp-lower-tabs button[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
 .lp-theme-choices button {
   border: 1px solid var(--border);
   background: var(--surface);
@@ -552,7 +566,7 @@
   padding: 6px 12px;
 }
 
-.lp-page button[aria-pressed="true"]:not(.lp-swatch) {
+.lp-theme-choices button[aria-pressed="true"] {
   color: var(--text);
   border-color: var(--accent);
   background: color-mix(in srgb, var(--accent) 10%, var(--surface));
@@ -978,64 +992,6 @@
   }
 }
 
-/* A second life for the phone, then a quiet place to find the links. */
-.lp-second-life {
-  display: grid;
-  grid-template-columns: 140px minmax(0, 1fr);
-  align-items: center;
-  gap: 40px;
-  padding: 56px 0 72px;
-  border-top: 1px solid var(--border);
-}
-
-.lp-spare-phone {
-  display: grid;
-  place-items: center;
-  width: 124px;
-  height: 140px;
-  border: 1px solid var(--border-strong);
-  border-radius: 18px;
-  color: var(--accent);
-  background: var(--surface);
-  box-shadow: inset 0 1px 0 var(--key-light), 0 8px 0 var(--bg-soft);
-  transform: rotate(-8deg);
-}
-
-.lp-second-life h2 {
-  margin: 0 0 16px;
-  font-size: clamp(25px, 3vw, 36px);
-  line-height: 1.2;
-  letter-spacing: -.03em;
-  font-weight: 620;
-  text-wrap: balance;
-}
-
-.lp-second-life p {
-  max-width: 56ch;
-  margin: 0 0 24px;
-  color: var(--text-muted);
-}
-
-.lp-closing-actions {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 12px 24px;
-}
-
-.lp-closing-actions a {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 44px;
-  color: var(--text-muted);
-  font-size: 13px;
-}
-
-.lp-closing-actions a:hover {
-  color: var(--text);
-}
-
 .lp-footer {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
@@ -1046,31 +1002,12 @@
   color: var(--text-faint);
 }
 
-.lp-footer-brand .lp-brand {
-  color: var(--text);
-}
-
-.lp-footer-brand .lp-brand svg {
-  color: var(--accent);
-}
-
-.lp-footer-brand p {
-  margin: 12px 0 4px;
-  color: var(--text-muted);
-}
-
 .lp-footer-links {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 20px;
   color: var(--text-muted);
-}
-
-.lp-footer-links>span {
-  margin-bottom: 4px;
-  color: var(--text);
-  font-weight: 550;
 }
 
 .lp-footer-links a {
@@ -1096,20 +1033,39 @@
   }
 }
 
+@media (max-height: 700px) {
+  .lp-main {
+    padding-block: 32px;
+  }
+}
+
 @container (max-width: 780px) {
   .lp-shell {
     padding: 16px 18px 20px;
   }
 
+  .lp-hero {
+    min-height: calc(100svh - 60px);
+  }
+
   .lp-main {
     grid-template-columns: minmax(0, 1fr);
-    align-items: start;
     gap: 24px;
-    padding: 20px 0 24px;
+    padding: 40px 0 32px;
   }
 
   .lp-title {
-    font-size: 30px;
+    font-size: clamp(36px, 7vw, 48px);
+  }
+
+  .lp-hero-visual {
+    width: min(100%, 420px);
+    justify-self: center;
+    padding: 16px;
+  }
+
+  .lp-footer {
+    gap: 20px;
   }
 
   .lp-copy {
@@ -1127,50 +1083,42 @@
   }
 
   .lp-header-links {
-    gap: 0;
+    gap: 20px;
   }
 
   .lp-header-links a {
     min-width: 36px;
   }
 
-  .lp-header-links .lp-nav-download {
-    gap: 5px;
-    padding: 0 6px;
-    margin-left: 2px;
-  }
-
-  .lp-nav-download-label {
-    display: none;
-  }
-
-  .lp-second-life {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 28px;
-    padding: 40px 0;
-  }
-
-  .lp-spare-phone {
-    width: 76px;
-    height: 88px;
-    border-radius: 12px;
-  }
-
-  .lp-spare-phone svg {
-    width: 44px;
-    height: 44px;
-  }
-
   .lp-footer {
     grid-template-columns: 1fr 1fr;
   }
 
-  .lp-footer-brand {
-    grid-column: 1 / -1;
+  .lp-device {
+    padding: 8px;
+    border-radius: 28px;
   }
 
-  .lp-title {
-    font-size: 26px;
+  .lp-device-screen {
+    padding: 14px;
+    border-radius: 20px;
+  }
+
+  .lp-device-grid {
+    gap: 8px;
+  }
+
+  .lp-device-key {
+    gap: 8px;
+  }
+
+  .lp-device-key > svg {
+    width: 22px;
+    height: 22px;
+  }
+
+  .lp-device-key .tile-label {
+    font-size: 11px;
   }
 
   .lp-deck-wrap,
