@@ -8,7 +8,7 @@ Workflows are first-party, reusable lists of actions. Plugins provide actions; z
 2. Name it, then choose **Add action**. The picker contains built-in actions and actions from enabled, trusted plugins, but not read-only values or other workflows.
 3. Select a block to expand its settings inside the same card; select it again to collapse. Only one block's settings are open at a time. Choose **Action** to change its action using the same searchable, category-filtered picker used when adding a control. Plugin steps use fixed saved arguments, such as **Turn on** or **Turn off**, rather than a live toggle presentation.
 4. Drag a block's grip to reorder it. Alternatively, focus the grip and press **Alt + Up/Down**, or use the block's move buttons.
-5. Choose **Add button** to add a button to the current page/section. Existing buttons can select the workflow through the Inspector's Action picker; the normal Add control picker also lists saved workflows. Multiple buttons can reference one workflow.
+5. To use it, select the workflow in a button's Inspector **Action** picker, or add a workflow button with the normal **Add control** picker. Multiple buttons can reference one workflow.
 
 Edits save through the normal deck persistence path. Previewing a button never runs its steps. To execute from the desktop, use **Run controls on this computer**, then press the workflow button. An authenticated, armed companion phone can use the same saved button.
 

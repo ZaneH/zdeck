@@ -1113,7 +1113,6 @@ export default function App() {
             <WorkflowEditor deck={deck} disabled={desktop.live || desktop.inflight || !!desktop.pending || nativeLoading || !!nativeBlocked}
               obs={obs} system={system} plugin={plugin} onChange={commitDeck}
               runningWorkflowIds={workflowActivity.ids} workflowStatusError={workflowActivity.failed}
-              onAddButton={workflow => handleAddControl("workflow", { workflowId: workflow.id, label: workflow.name })}
               onLocateControl={(pageId, sectionId, controlId) => {
                 handleSelectPage(pageId);
                 setSelectedSectionId(sectionId);

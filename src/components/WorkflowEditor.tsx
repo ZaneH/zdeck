@@ -5,7 +5,7 @@ import { controlSummary } from "../lib/actions";
 import { addWorkflow, addWorkflowStep, moveWorkflowStep, patchWorkflowStep, removeWorkflow, removeWorkflowStep, renameWorkflow, workflowControlLocations, MAX_WORKFLOW_STEPS, MAX_WORKFLOWS } from "../lib/workflow";
 import { enabledPluginManifests } from "../lib/plugin";
 import { cancelWorkflow } from "../lib/nativeActions";
-import type { Deck, Workflow } from "../lib/types";
+import type { Deck } from "../lib/types";
 import type { ObsConsole } from "../lib/useObsConsole";
 import type { SystemConsole } from "../lib/useSystemConsole";
 import type { PluginConsole } from "../lib/usePluginConsole";
@@ -15,9 +15,9 @@ import { Dropdown } from "./Dropdown";
 import { HelpTooltip } from "./HelpTooltip";
 import { Inspector } from "./Inspector";
 
-export function WorkflowEditor({ deck, disabled, obs, system, plugin, onChange, onAddButton, onLocateControl, runningWorkflowIds = [], workflowStatusError = false }: {
+export function WorkflowEditor({ deck, disabled, obs, system, plugin, onChange, onLocateControl, runningWorkflowIds = [], workflowStatusError = false }: {
   deck: Deck; disabled: boolean; obs: ObsConsole; system: SystemConsole; plugin: PluginConsole;
-  onChange: (deck: Deck) => void; onAddButton: (workflow: Workflow) => void;
+  onChange: (deck: Deck) => void;
   onLocateControl: (pageId: string, sectionId: string, controlId: string) => void;
   runningWorkflowIds?: string[]; workflowStatusError?: boolean;
 }) {
@@ -90,7 +90,6 @@ export function WorkflowEditor({ deck, disabled, obs, system, plugin, onChange, 
         <div className="workflow-toolbar">
           <button type="button" className="button secondary small" disabled={disabled || workflow.steps.length >= MAX_WORKFLOW_STEPS}
             onClick={() => { picker.current?.showModal(); picker.current?.querySelector<HTMLInputElement>('input[type="search"]')?.focus(); }}><Plus size={15} aria-hidden="true" />Add action</button>
-          <button type="button" className="button secondary small" disabled={disabled || !workflow.steps.length} onClick={() => onAddButton(workflow)}>Add button</button>
         </div>
         <div className={`workflow-control-actions${plugin.native ? " has-interrupt" : ""}`}>
           {locations.length <= 1 ? <button type="button" className="button secondary small" disabled={!locations.length} onClick={() => locate(locations[0].control.id)}>Locate control</button>

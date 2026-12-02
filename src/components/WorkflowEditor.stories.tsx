@@ -20,10 +20,9 @@ function Example({ width = 340, disabled = false, references = 0, native = false
     }
     return deck;
   });
-  const [assigned, setAssigned] = useState("");
   const [located, setLocated] = useState("");
-  return <div style={{ width, maxWidth: "100%" }} data-assigned={assigned} data-located={located}>
-    <WorkflowEditor deck={deck} disabled={disabled} obs={obs} system={system} plugin={{ ...plugin, native }} onChange={setDeck} runningWorkflowIds={running ? [deck.workflows![0].id] : []} workflowStatusError={activityFailed} onAddButton={workflow => setAssigned(workflow.name)} onLocateControl={(pageId, sectionId, controlId) => setLocated(`${pageId}/${sectionId}/${controlId}`)} />
+  return <div style={{ width, maxWidth: "100%" }} data-located={located}>
+    <WorkflowEditor deck={deck} disabled={disabled} obs={obs} system={system} plugin={{ ...plugin, native }} onChange={setDeck} runningWorkflowIds={running ? [deck.workflows![0].id] : []} workflowStatusError={activityFailed} onLocateControl={(pageId, sectionId, controlId) => setLocated(`${pageId}/${sectionId}/${controlId}`)} />
   </div>;
 }
 const meta = { title: "Editor/Workflows", component: Example } satisfies Meta<typeof Example>;
@@ -59,8 +58,7 @@ export const LinearActions: Story = { play: async ({ canvasElement }) => {
   expect(within(volumeCard).getByLabelText("Default volume")).toHaveValue(45);
   await userEvent.click(volumeHeader);
   expect(within(volumeCard).queryByLabelText("Default volume")).not.toBeInTheDocument();
-  await userEvent.click(canvas.getByRole("button", { name: "Add button" }));
-  expect(canvasElement.querySelector("[data-assigned]")).toHaveAttribute("data-assigned", "New workflow");
+  expect(canvas.queryByRole("button", { name: "Add button" })).not.toBeInTheDocument();
   expect(canvasElement.scrollWidth).toBeLessThanOrEqual(canvasElement.clientWidth + 1);
 } };
 export const AddAndConfigure: Story = { play: async ({ canvasElement }) => {
