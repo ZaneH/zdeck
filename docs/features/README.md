@@ -134,7 +134,7 @@ Choose how active control pages use the phone screen     // deck.phone.display
 ├── Show section labels -> ON by default; hidden labels remain accessible names
 ├── Edge-to-edge controls -> OFF by default
 │   ├── Active control pages hide the in-app logo, page title and section headings; accessible page/section names remain, and Settings/pairing keep normal chrome
-│   ├── Section backgrounds fill the viewport inside safe-area insets; top-aligned grids keep normal tile sizes, configured spans and theme sizing rather than stretching 1×1 tiles
+│   ├── Edge-to-edge section backgrounds fill the viewport width, including landscape safe areas, while controls stay inside the insets; top-aligned grids keep normal tile sizes, configured spans and theme sizing rather than stretching 1×1 tiles
 │   ├── Tall grids, including framed theme grids, grow the outer section/scroller; paging reaches every control first
 │   ├── Browser toolbar stays visible; edge-to-edge is not browser fullscreen (installed/standalone PWA comes closest)
 │   └── Safe-area insets on every edge stay clear of controls

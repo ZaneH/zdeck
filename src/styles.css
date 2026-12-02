@@ -1678,12 +1678,13 @@ body:has(.control-tile.is-dragging), body:has(.control-tile.is-dragging) * { cur
 .remote-app[data-phone-edge-to-edge="true"] .phone-page-heading,
 .phone-shell[data-phone-edge-to-edge="true"] .phone-page-heading { display: none; }
 .remote-app[data-phone-edge-to-edge="true"] .phone-main,
-.phone-shell[data-phone-edge-to-edge="true"] .phone-main { margin-top: 0; padding: max(0px, env(safe-area-inset-top)) max(0px, env(safe-area-inset-right)) 0 max(0px, env(safe-area-inset-left)); gap: 0; }
+.phone-shell[data-phone-edge-to-edge="true"] .phone-main { margin-top: 0; padding: max(0px, env(safe-area-inset-top)) 0 0; gap: 0; }
 .remote-app[data-phone-edge-to-edge="true"] > .phone-header[hidden] + .phone-main { margin-top: 0; }
 .phone-section[data-phone-edge-to-edge="true"] {
   display: flex;
   flex-direction: column;
-  padding: 0;
+  /* Paint the full width while keeping controls clear of landscape cutouts. */
+  padding: 0 env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px);
   border: 0;
   border-radius: 0;
   box-shadow: none;

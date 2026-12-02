@@ -10,7 +10,7 @@ import { parsePluginManifest } from "../lib/plugin";
 import { PhoneDeck } from "./PhoneDeck";
 import { PhoneDisplaySettings } from "./RemotePhoneApp";
 
-function edgeDeck(theme: "dark" | "glass" | "subway" | "terminal", count: number) {
+function edgeDeck(theme: "dark" | "glass" | "subway" | "terminal" | "macintosh", count: number) {
   const deck = createDefaultDeck();
   const page = deck.pages[0];
   const base = page.sections[0].controls;
@@ -30,7 +30,7 @@ function edgeDeck(theme: "dark" | "glass" | "subway" | "terminal", count: number
 }
 
 function EdgeFixture({ theme, count, showSectionLabels, edgeToEdge = true, multiSection = false }: {
-  theme: "dark" | "glass" | "subway" | "terminal";
+  theme: "dark" | "glass" | "subway" | "terminal" | "macintosh";
   count: number;
   showSectionLabels: boolean;
   edgeToEdge?: boolean;
@@ -147,8 +147,17 @@ async function verifyNoPeek(canvasElement: HTMLElement) {
           const rect = main.getBoundingClientRect();
           expect(main.scrollTop).toBe(0);
           expect(sections[1].getBoundingClientRect().top).toBeGreaterThanOrEqual(rect.bottom);
-          expect(sections[0].getBoundingClientRect().left).toBeGreaterThanOrEqual(rect.left + insets.left);
-          expect(sections[0].getBoundingClientRect().right).toBeLessThanOrEqual(rect.right - insets.right);
+          const sectionRect = sections[0].getBoundingClientRect();
+          if (sections[0].dataset.phoneEdgeToEdge === "true") {
+            expect(Math.abs(sectionRect.left - rect.left)).toBeLessThanOrEqual(1);
+            expect(Math.abs(sectionRect.right - rect.right)).toBeLessThanOrEqual(1);
+            const controlsRect = sections[0].querySelector("iframe, .phone-grid")!.getBoundingClientRect();
+            expect(controlsRect.left).toBeGreaterThanOrEqual(rect.left + insets.left);
+            expect(controlsRect.right).toBeLessThanOrEqual(rect.right - insets.right);
+          } else {
+            expect(sectionRect.left).toBeGreaterThanOrEqual(rect.left + insets.left);
+            expect(sectionRect.right).toBeLessThanOrEqual(rect.right - insets.right);
+          }
           expect(parseFloat(getComputedStyle(sections[0]).paddingBottom)).toBeGreaterThanOrEqual(insets.bottom);
         });
       });
@@ -164,6 +173,9 @@ export const DefaultSectionsNoPeek: Story = {
 };
 export const SubwaySectionsNoPeek: Story = {
   ...DefaultSectionsNoPeek, args: { ...DefaultSectionsNoPeek.args, theme: "subway" },
+};
+export const MacintoshSectionsNoPeek: Story = {
+  ...DefaultSectionsNoPeek, args: { ...DefaultSectionsNoPeek.args, theme: "macintosh" },
 };
 export const FramedSectionsNoPeek: Story = {
   ...DefaultSectionsNoPeek, args: { ...DefaultSectionsNoPeek.args, theme: "terminal" },
