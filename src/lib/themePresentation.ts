@@ -23,6 +23,8 @@ export interface GeometryRule {
   readonly maxColumns: number;
   readonly maxRows: number;
   readonly shape: string;
+  /** Minimum usable tile width in CSS pixels for Auto sizing. */
+  readonly minWidth?: number;
 }
 
 export interface ResolvedGeometry {
@@ -49,7 +51,8 @@ export function validateThemePresentation(value: unknown): ThemePresentation | n
   if (!Array.isArray(raw) || raw.length < 1 || raw.length > 16) return null;
   const rules: GeometryRule[] = [];
   for (const [index, entry] of raw.entries()) {
-    if (!record(entry) || !exact(entry, RULE_KEYS)) return null;
+    if (!record(entry) || !exact(entry, Object.hasOwn(entry, "minWidth") ? [...RULE_KEYS, "minWidth"] : RULE_KEYS)) return null;
+    if (Object.hasOwn(entry, "minWidth") && !integer(entry.minWidth, 1, 4096)) return null;
     const match = validateMatch(entry.match, index === raw.length - 1);
     if (!match) return null;
     if (!integer(entry.defaultColumns, 1, 4) || !integer(entry.defaultRows, 1, 24)
@@ -67,6 +70,7 @@ export function validateThemePresentation(value: unknown): ThemePresentation | n
       maxColumns: entry.maxColumns,
       maxRows: entry.maxRows,
       shape: entry.shape,
+      ...(Object.hasOwn(entry, "minWidth") ? { minWidth: entry.minWidth as number } : {}),
     });
   }
   return { [validatedPresentation]: true, sliderAxis: value.sliderAxis, rules };
@@ -87,17 +91,28 @@ function validateMatch(value: unknown, fallback: boolean): GeometryMatch | null 
   return Object.keys(match).length > 0 ? match : null;
 }
 
-/** Saved spans win, then the first matching rule's defaults, clamped to its bounds. */
+export interface GridMetrics {
+  cellWidth: number;
+  columnGap: number;
+}
+
+/** Saved spans win; Auto uses measured width when requested, otherwise the rule's default. */
 export function resolveGeometry(
   profile: ThemePresentation,
   control: Pick<Control, "action" | "columnSpan" | "rowSpan">,
   presentation: Presentation,
+  metrics?: GridMetrics,
 ): ResolvedGeometry {
   const rule = profile.rules.find(({ match }) =>
     (match.action === undefined || match.action === control.action)
     && (match.presentation === undefined || match.presentation === presentation))
     ?? profile.rules[profile.rules.length - 1];
-  const columns = Math.min(rule.maxColumns, Math.max(rule.minColumns, control.columnSpan ?? rule.defaultColumns));
+  const autoColumns = rule.minWidth !== undefined && metrics
+    && Number.isFinite(metrics.cellWidth) && metrics.cellWidth > 0
+    && Number.isFinite(metrics.columnGap) && metrics.columnGap >= 0
+    ? Math.ceil((rule.minWidth + metrics.columnGap) / (metrics.cellWidth + metrics.columnGap))
+    : rule.defaultColumns;
+  const columns = Math.min(rule.maxColumns, Math.max(rule.minColumns, control.columnSpan ?? autoColumns));
   const rows = Math.min(rule.maxRows, Math.max(rule.minRows, control.rowSpan ?? rule.defaultRows));
   const shape = rule.shape !== "auto" ? rule.shape
     : columns === 1 && rows === 1 && presentation === "button" ? "circle"
@@ -107,14 +122,18 @@ export function resolveGeometry(
 
 const macintosh = validateThemePresentation({
   sliderAxis: "horizontal",
-  rules: [{ match: {}, defaultColumns: 1, defaultRows: 1, minColumns: 1, minRows: 1, maxColumns: 4, maxRows: 24, shape: "tile" }],
+  rules: [
+    // Brave: 48px dial + 12px gap + 47.016px 100% readout + 24px padding + 2px border.
+    { match: { presentation: "dial" }, defaultColumns: 1, defaultRows: 1, minColumns: 1, minRows: 1, maxColumns: 4, maxRows: 24, shape: "tile", minWidth: 134 },
+    { match: {}, defaultColumns: 1, defaultRows: 1, minColumns: 1, minRows: 1, maxColumns: 4, maxRows: 24, shape: "tile" },
+  ],
 })!;
 
 const classic = validateThemePresentation({
   sliderAxis: "horizontal",
   rules: [
     { match: { presentation: "dial" }, defaultColumns: 2, defaultRows: 1, minColumns: 2, minRows: 1, maxColumns: 4, maxRows: 24, shape: "tile" },
-    ...macintosh.rules,
+    macintosh.rules[macintosh.rules.length - 1],
   ],
 })!;
 

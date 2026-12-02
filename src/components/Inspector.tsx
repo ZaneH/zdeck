@@ -278,7 +278,10 @@ export function Inspector({
             {!configurationOnly ? <details className="inspector-section" open>
               <summary className="disclosure">Layout</summary>
               <div className="inspector-section-body span-fields">
-                {([['columnSpan', 'Width', MAX_COLUMN_SPAN], ['rowSpan', 'Height', MAX_ROW_SPAN]] as const).map(([key, label, maximum]) =>
+                <Dropdown label="Width" value={control.columnSpan === undefined ? "auto" : String(control.columnSpan)}
+                  options={[{ value: "auto", label: "Auto" }, ...Array.from({ length: MAX_COLUMN_SPAN }, (_, index) => ({ value: String(index + 1), label: String(index + 1) }))]}
+                  onChange={value => onPatch({ columnSpan: value === "auto" ? null : Number(value) })} />
+                {([['rowSpan', 'Height', MAX_ROW_SPAN]] as const).map(([key, label, maximum]) =>
                   <label className="field" key={key}><span>{label}</span><input type="number" min={1} max={maximum} step={1}
                     key={`${control.id}-${key}-${effectivePresentation(control, plugin.snapshots)}`} defaultValue={control[key] ?? 1}
                     onChange={(event) => {

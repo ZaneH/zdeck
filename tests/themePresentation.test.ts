@@ -48,6 +48,17 @@ describe("theme presentation validation", () => {
     }
   });
 
+  it("accepts optional minWidth without changing legacy serialization", () => {
+    const legacy = profile([rule()]);
+    expect(JSON.parse(JSON.stringify(validateThemePresentation(legacy)))).toEqual(legacy);
+    for (const minWidth of [1, 134, 4096]) {
+      expect(validateThemePresentation(profile([rule({ minWidth })]))?.rules[0].minWidth).toBe(minWidth);
+    }
+    for (const minWidth of [null, undefined, 0, -1, 1.5, 4097, Infinity, NaN, "134"]) {
+      expect(validateThemePresentation(profile([rule({ minWidth })]))).toBeNull();
+    }
+  });
+
   it("requires ordered rules with a mandatory empty fallback", () => {
     expect(validateThemePresentation(profile([rule()]))).not.toBeNull();
     expect(validateThemePresentation(profile([]))).toBeNull();
@@ -105,6 +116,25 @@ describe("theme presentation validation", () => {
 
 describe("profile geometry resolution", () => {
   const play: Control = { id: "play", action: "media-play-pause", label: "Play" };
+
+  it("sizes Auto from measured cells and gaps, preserving explicit spans and all theme minima", () => {
+    const dial: Control = { id: "dial", action: "volume", label: "Volume", volume: 100 };
+    const mac = presentationProfiles.macintosh;
+    for (const [cellWidth, columnGap, expected] of [[134, 10, 1], [133, 10, 2], [62, 10, 2], [61, 10, 3], [10, 0, 4]]) {
+      expect(resolveGeometry(mac, dial, "dial", { cellWidth, columnGap }).columns).toBe(expected);
+      expect(resolveGeometry(mac, { ...dial, columnSpan: 2 }, "dial", { cellWidth, columnGap }).columns).toBe(2);
+    }
+    for (const theme of THEMES.filter(theme => theme !== "macintosh")) {
+      expect(resolveGeometry(presentationProfiles[theme], dial, "dial", { cellWidth: 500, columnGap: 10 }).columns).toBe(2);
+    }
+    for (const cellWidth of [0, -1, NaN, Infinity]) {
+      expect(resolveGeometry(mac, dial, "dial", { cellWidth, columnGap: 10 }).columns).toBe(1);
+    }
+    const custom = validateThemePresentation(profile([rule({ minWidth: 200, minColumns: 2, defaultColumns: 2 })]))!;
+    expect(resolveGeometry(custom, dial, "dial", { cellWidth: 50, columnGap: 10 }).columns).toBe(4);
+    expect(resolveGeometry(custom, dial, "dial", { cellWidth: 500, columnGap: 10 }).columns).toBe(2);
+    expect(resolveGeometry(custom, dial, "dial").columns).toBe(2);
+  });
 
   it("lets the first matching rule win, including action and presentation together", () => {
     const custom = validateThemePresentation(profile([
@@ -171,7 +201,7 @@ describe("profile geometry resolution", () => {
       pageName: "Home", previewVolume: 50, obs: { native: false }, system: { native: false }, plugin: { snapshots: {} },
       onPatch: () => {}, onRemove: () => {}, onPreviewPress: () => {}, onPreviewVolume: () => {},
     } as unknown as ComponentProps<typeof Inspector>));
-    expect(html).toMatch(/<span>Width<\/span><input type="number" min="1"[^>]*value="1"/);
+    expect(html).toContain('aria-label="Width: 1"');
   });
 
   it("keeps other built-in controlGeometry cases unchanged through the profiles", () => {

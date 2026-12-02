@@ -129,7 +129,8 @@ export type ControlPatch = {
   workflowId?: string;
   presentation?: Presentation;
   rowSpan?: number;
-  columnSpan?: number;
+  /** null restores Auto (no saved width). */
+  columnSpan?: number | null;
   label?: string;
   /** null resets to the action's default icon. */
   icon?: ControlIcon | null;

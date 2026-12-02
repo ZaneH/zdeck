@@ -236,6 +236,13 @@ struct GeometryRule {
     max_columns: Value,
     max_rows: Value,
     shape: String,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present_width")]
+    min_width: Option<Value>,
+}
+
+// Keep explicit null distinct from an absent optional field.
+fn present_width<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<Value>, D::Error> {
+    Value::deserialize(deserializer).map(Some)
 }
 
 fn integer(value: &Value, min: u32, max: u32) -> Option<u32> {
@@ -263,6 +270,9 @@ impl Presentation {
                 return false;
             }
             if rule.matched.action.as_deref().is_some_and(|action| !identifier(action)) {
+                return false;
+            }
+            if rule.min_width.as_ref().is_some_and(|width| integer(width, 1, 4096).is_none()) {
                 return false;
             }
             if !shape(&rule.shape) {
@@ -470,6 +480,25 @@ mod tests {
             &entries(b".deck { color: red; }\n", b"MIT\n", duplicated.into_bytes()),
             CompressionMethod::Stored,
         ));
+    }
+
+    #[test]
+    fn optional_min_width_is_strict_and_preserves_old_serialization() {
+        let value: Value = serde_json::from_slice(&manifest()).unwrap();
+        let original = value["presentation"].clone();
+        let parsed: Presentation = serde_json::from_value(original.clone()).unwrap();
+        assert_eq!(serde_json::to_value(parsed).unwrap(), original);
+        for width in [1, 134, 4096] {
+            let mut profile = original.clone();
+            profile["rules"][0]["minWidth"] = serde_json::json!(width);
+            let parsed: Presentation = serde_json::from_value(profile.clone()).unwrap();
+            assert!(parsed.valid());
+            assert_eq!(serde_json::to_value(parsed).unwrap(), profile);
+        }
+        for width in [serde_json::json!(null), serde_json::json!(0), serde_json::json!(-1),
+            serde_json::json!(1.5), serde_json::json!(4097), serde_json::json!("134")] {
+            assert_manifest_rejected(|value| rule(value)["minWidth"] = width);
+        }
     }
 
     #[test]

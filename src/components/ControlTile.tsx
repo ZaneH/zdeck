@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import type { CSSProperties } from "react";
 import { controlContract, effectivePresentation, presentationCompatible } from "../lib/presentations";
@@ -10,7 +10,7 @@ import { ActionIcon } from "./ActionIcon";
 import { Dropdown } from "./Dropdown";
 import { verticalReorderIndex } from "../lib/tileNavigation";
 import { presentationProfiles, resolveGeometry } from "../lib/themePresentation";
-import type { ThemePresentation } from "../lib/themePresentation";
+import type { GridMetrics, ThemePresentation } from "../lib/themePresentation";
 
 const VOLUME_COMMIT_KEYS = new Set([
   "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown",
@@ -72,7 +72,28 @@ export function ControlTile({
   const contract = controlContract(control, plugins);
   const presentation = effectivePresentation(control, plugins);
   const profile = presentationProfile ?? presentationProfiles[appearance];
-  const geometry = resolveGeometry(profile, control, presentation);
+  const [gridMetrics, setGridMetrics] = useState<GridMetrics>();
+  useLayoutEffect(() => {
+    const tile = tileRef.current;
+    const grid = tile?.parentElement;
+    const win = tile?.ownerDocument.defaultView;
+    if (!tile || !grid || !win) return;
+    const measure = () => {
+      const style = win.getComputedStyle(grid);
+      const tracks = style.gridTemplateColumns.split(/\s+/);
+      const cellWidth = tracks.every(track => /^\d+(?:\.\d+)?px$/.test(track)) ? parseFloat(tracks[0]) : 0;
+      const columnGap = parseFloat(style.columnGap) || 0;
+      setGridMetrics(previous => previous?.cellWidth === cellWidth && previous.columnGap === columnGap
+        ? previous : { cellWidth, columnGap });
+    };
+    measure();
+    const observer = new win.ResizeObserver(measure);
+    observer.observe(grid);
+    observer.observe(tile);
+    win.addEventListener("resize", measure);
+    return () => { observer.disconnect(); win.removeEventListener("resize", measure); };
+  }, [profile, presentation]);
+  const geometry = resolveGeometry(profile, control, presentation, gridMetrics);
   // CSS already defaults to 1×1, so only write the variables when the profile or a saved span resizes the tile.
   const layoutForced = control.columnSpan !== undefined || control.rowSpan !== undefined || geometry.columns > 1 || geometry.rows > 1;
   const numeric = contract?.kind === "numeric" && (presentation === "slider" || presentation === "dial") ? contract : null;
@@ -110,7 +131,7 @@ export function ControlTile({
     const value = numeric.minimum + targetStep * numeric.step;
     if (value !== valueRef.current) changeValue(value);
   }
-  useEffect(() => { volumeGesture.current = null; dialPointer.current = null; }, [disabled, control.id, semantics, appearance, presentation, profile.sliderAxis]);
+  useEffect(() => { volumeGesture.current = null; dialPointer.current = null; }, [disabled, control.id, semantics, appearance, presentation, profile.sliderAxis, gridMetrics]);
   const content = (
     <>
       <span className="tile-icon"><ActionIcon kind={control.action} icon={control.icon} size={22} /></span>

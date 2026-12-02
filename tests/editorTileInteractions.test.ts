@@ -6,6 +6,7 @@ vi.mock("react", async (original) => ({
   useState: (value: unknown) => [value, vi.fn()],
   useRef: (value: unknown) => ({ current: value }),
   useEffect: vi.fn(),
+  useLayoutEffect: vi.fn(),
 }));
 import { ControlTile } from "../src/components/ControlTile";
 

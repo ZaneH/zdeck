@@ -21,6 +21,21 @@ describe("control layout and ordering", () => {
     }
   });
 
+  it("round-trips Auto and explicit widths without persisting null", () => {
+    const storage = memoryStorage();
+    let deck = createDefaultDeck();
+    for (const columnSpan of [2, null, 1, 4, null] as const) {
+      deck = updateControl(deck, "page_stream", "ctl_mic", { columnSpan });
+      const control = deck.pages[0].sections[0].controls[2];
+      if (columnSpan === null) expect(control).not.toHaveProperty("columnSpan");
+      else expect(control.columnSpan).toBe(columnSpan);
+      expect(isDeck(deck)).toBe(true);
+      expect(saveDeck(storage, deck)).toBe(true);
+      expect(loadDeck(storage).deck).toEqual(deck);
+      deck = loadDeck(storage).deck;
+    }
+  });
+
   it("persists both spans and retains them through action and icon changes", () => {
     let deck = createDefaultDeck();
     deck = updateControl(deck, "page_stream", "ctl_mic", { rowSpan: 24, columnSpan: 4 });

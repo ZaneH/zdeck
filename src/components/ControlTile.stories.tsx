@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, waitFor } from "storybook/test";
+import { expect, userEvent, waitFor } from "storybook/test";
 import { ControlTile } from "./ControlTile";
 import type { Control, Presentation } from "../lib/types";
 import type { PluginSnapshots } from "../lib/plugin";
@@ -125,6 +125,81 @@ export const MacintoshDialSpacing: Story = {
     }
   },
 };
+function ResponsiveDials() {
+  const [appearance, setAppearance] = useState<"macintosh" | "dark">("macintosh");
+  const [changes, setChanges] = useState(0);
+  const [commits, setCommits] = useState(0);
+  return <div>
+    <button onClick={() => setAppearance(value => value === "macintosh" ? "dark" : "macintosh")}>Switch dial theme</button>
+    <output data-testid="dial-events">{changes}:{commits}</output>
+    {(["editor", "phone"] as const).map(variant => <section key={variant}
+      className={variant === "editor" ? "deck-section" : "phone-section"} data-appearance={appearance}>
+      <div className={variant === "editor" ? "control-grid" : "phone-grid"} data-testid={`${variant}-auto-grid`}
+        style={{ width: variant === "editor" ? 800 : 400, "--grid-columns": variant === "editor" ? 4 : 2,
+          gridTemplateColumns: `repeat(${variant === "editor" ? 4 : 2}, minmax(0, 1fr))` } as CSSProperties}>
+        {([undefined, 1, 2, 4] as const).map((columnSpan, index) => <ControlTile key={index}
+          control={{ id: `${variant}-${index}`, action: "volume", label: `Volume ${index}`, volume: 100, presentation: "dial", ...(columnSpan ? { columnSpan } : {}) }}
+          variant={variant} appearance={appearance} semantics="remote" volume={100}
+          onVolumeChange={() => setChanges(value => value + 1)} onVolumeCommit={() => setCommits(value => value + 1)} />)}
+        <ControlTile control={{ id: `${variant}-blocked`, action: "volume", label: "Blocked", volume: 100, presentation: "dial" }}
+          variant={variant} appearance={appearance} semantics="remote" volume={100} disabled transientDisabled
+          onVolumeChange={() => setChanges(value => value + 1)} onVolumeCommit={() => setCommits(value => value + 1)} />
+      </div>
+    </section>)}
+  </div>;
+}
+
+export const ResponsiveAutoDials: Story = {
+  render: () => <ResponsiveDials />,
+  play: async ({ canvasElement }) => {
+    await document.fonts.ready;
+    const events = canvasElement.querySelector('[data-testid="dial-events"]')!;
+    const grids = [...canvasElement.querySelectorAll<HTMLElement>('[data-testid$="auto-grid"]')];
+    for (const grid of grids) {
+      const editor = grid.classList.contains("control-grid");
+      const tiles = [...grid.querySelectorAll<HTMLElement>("article")];
+      const span = (index: number) => Number(getComputedStyle(tiles[index]).getPropertyValue("--column-span"));
+      const originalOrder = tiles.map(tile => tile.dataset.controlId);
+      for (const [width, expected] of [[editor ? 400 : 240, 2], [editor ? 800 : 400, 1], [editor ? 400 : 240, 2], [editor ? 566 : 276, 1]]) {
+        grid.style.width = `${width}px`;
+        await waitFor(() => expect(span(0)).toBe(expected));
+        expect(span(1)).toBe(1);
+        expect(span(2)).toBe(2);
+        expect(span(3)).toBe(4);
+        expect([...grid.children].map(tile => (tile as HTMLElement).dataset.controlId)).toEqual(originalOrder);
+        expect(events.textContent).toBe("0:0");
+      }
+      const tile = tiles[0].getBoundingClientRect();
+      const face = tiles[0].querySelector(".dial-face")!.getBoundingClientRect();
+      const readout = tiles[0].querySelector(".volume-readout")!.getBoundingClientRect();
+      expect(tile.width).toBe(134);
+      expect(face.width).toBe(48);
+      expect(readout.left - face.right).toBeGreaterThanOrEqual(12);
+      expect(face.left - tile.left).toBeGreaterThanOrEqual(13);
+      expect(tile.right - readout.right).toBeGreaterThanOrEqual(13);
+      expect(tiles[0].scrollWidth).toBeLessThanOrEqual(tiles[0].clientWidth);
+      expect(tiles[4].querySelector('[role="slider"]')).toHaveAttribute("aria-disabled", "true");
+    }
+    await userEvent.click(canvasElement.querySelector("button")!);
+    await waitFor(() => { for (const grid of grids) expect(getComputedStyle(grid.firstElementChild!).getPropertyValue("--column-span")).toBe("2"); });
+    await userEvent.click(canvasElement.querySelector("button")!);
+    await waitFor(() => { for (const grid of grids) expect(getComputedStyle(grid.firstElementChild!).getPropertyValue("--column-span")).toBe("1"); });
+    // Resizing cancels an unfinished gesture, rather than committing a stale target on release.
+    const dial = grids[0].querySelector<HTMLElement>('[role="slider"]')!;
+    dial.focus();
+    await userEvent.keyboard("{ArrowDown>}");
+    expect(events.textContent).toBe("1:0");
+    grids[0].style.width = "400px";
+    await waitFor(() => expect(getComputedStyle(grids[0].firstElementChild!).getPropertyValue("--column-span")).toBe("2"));
+    await userEvent.keyboard("{/ArrowDown}");
+    expect(events.textContent).toBe("1:0");
+    const blocked = grids[1].querySelector<HTMLElement>('[aria-label="Blocked"][role="slider"]')!;
+    blocked.focus();
+    await userEvent.keyboard("{ArrowDown}");
+    expect(events.textContent).toBe("1:0");
+  },
+};
+
 export const ToggleSwitch: Story = { render: () => <PresentationExample presentation="toggle-switch" /> };
 export const ToggleButton: Story = { render: () => <PresentationExample presentation="toggle-button" /> };
 export const PresentationStates: Story = { render: () => <div style={{ display: "flex", flexWrap: "wrap", gap: 24 }}>

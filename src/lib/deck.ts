@@ -135,13 +135,14 @@ export function patchControl(control: Control, patch: ControlPatch): Control {
   if (patch.icon !== undefined && patch.icon !== null && !isControlIcon(patch.icon)) return control;
   const icon = patch.icon === undefined ? control.icon : patch.icon;
   if (patch.rowSpan !== undefined && !isSpan(patch.rowSpan, MAX_ROW_SPAN)) return control;
-  if (patch.columnSpan !== undefined && !isSpan(patch.columnSpan, MAX_COLUMN_SPAN)) return control;
+  if (patch.columnSpan !== undefined && patch.columnSpan !== null && !isSpan(patch.columnSpan, MAX_COLUMN_SPAN)) return control;
+  const columnSpan = patch.columnSpan === undefined ? control.columnSpan : patch.columnSpan;
   const presentation = patch.presentation ?? (actionChanged ? undefined : control.presentation);
   if (presentation !== undefined && !validPresentation(action, presentation)) return control;
   const base = {
     ...(presentation ? { presentation } : {}),
     ...(patch.rowSpan !== undefined || control.rowSpan !== undefined ? { rowSpan: patch.rowSpan ?? control.rowSpan } : {}),
-    ...(patch.columnSpan !== undefined || control.columnSpan !== undefined ? { columnSpan: patch.columnSpan ?? control.columnSpan } : {}),
+    ...(columnSpan != null ? { columnSpan } : {}),
     ...(icon ? { icon } : {}),
     id: control.id,
     label:
