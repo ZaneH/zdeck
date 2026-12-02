@@ -49,6 +49,12 @@ Builds two frontend versions and drives installed `google-chrome` headlessly usi
 
 Coverage includes setup rehearsals, validation/save/skip/replay, page/control editing, modal focus/search/keyboard behavior, persistence and cross-tab sync, phone-preview page/slider input, Dark/Light/Glass/Wasteland Terminal themes and constrained layouts, offline shell behavior and the two-build service-worker update lifecycle. Fake desktop IPC checks Settings/QR/link lifecycle and plugin flows without native execution. Screenshots and a summary go under `/tmp`; the final `dist/` is an unmarked build.
 
+#### Landing-page demo
+
+Run `npm run landing:dev -- --port 5174`, then `node scripts/landing-demo-smoke.mjs` in another terminal. Set `LANDING_URL` for a different server. The smoke uses Playwright's installed Chromium, or `CHROME_BIN` to select a browser; on macOS use `CHROME_BIN="/Applications/Brave Browser.app/Contents/MacOS/Brave Browser"`. It checks the guided tour, manual scene/mic/music/volume responses, theme rendering, scroll/focus, release links, reduced motion, visibility pausing, and 390/320px layouts. Screenshots are written to the OS temporary directory as `zdeck-landing-*.png`.
+
+`npm run storybook:test -- src/landing` covers the same real control components in isolation, including Glass's vertical slider and compact geometry. The landing page is a simulation: it never connects to applications or runs native actions. Download buttons remain disabled and marked **Soon** until a release is available; installation commands are still labeled placeholders.
+
 #### `npm run smoke:remote`
 
 The npm script uses the repository's **Linux/Nix** environment and the ignored Rust `remote_browser_smoke` fixture. Requires installed Chrome and `openssl`. It builds the frontend, starts the actual Rust phone service with a temporary deck and fake action runner, and drives the phone UI through a disposable loopback HTTPS proxy. Host/Origin/cookies are forwarded unchanged; hostile boundary probes must fail.

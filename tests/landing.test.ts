@@ -43,7 +43,7 @@ function elements(node: unknown): Element[] {
 function send(element: Element, handler: string, event: unknown) {
   (element.props[handler] as (event: unknown) => void)(event);
 }
-function mountDeck() {
+function mountDeck(options: { shortcuts?: boolean; showcase?: boolean } = {}) {
   hooks.values = [];
   hooks.cursor = 0;
   hooks.mounting = true;
@@ -55,7 +55,7 @@ function mountDeck() {
   const onInteract = vi.fn();
   const render = () => {
     hooks.cursor = 0;
-    return elements(MiniDeck({ onInteract }));
+    return elements(MiniDeck({ onInteract, ...options }));
   };
   let tree = render();
   const cleanup = hooks.effects.map((effect) => effect());
@@ -129,6 +129,17 @@ describe("landing data and mini deck", () => {
     deck.cleanup();
     deck.key("keydown", "1");
     expect(deck.pressed()).toBe(false);
+  });
+
+  it("lets the lower showcase opt out of global shortcuts without disabling its controls", () => {
+    const deck = mountDeck({ shortcuts: false, showcase: true });
+    deck.key("keydown", "1");
+    expect(deck.onInteract).not.toHaveBeenCalled();
+    expect(deck.pressed()).toBe(false);
+    deck.activate();
+    expect(deck.onInteract).toHaveBeenCalledOnce();
+    expect((hooks.values[0] as typeof INITIAL_DECK_STATE).sceneIndex).toBe(1);
+    deck.cleanup();
   });
 
   it("tracks native Space/Enter holds, suppresses repeats and clears on blur", () => {

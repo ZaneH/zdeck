@@ -417,6 +417,7 @@ try {
   await landingPhone.captureArtifacts("landing-phone");
 
   const phoneStatus = () => landingPhone.eval("document.querySelector('.lp-status-pill').textContent.trim()");
+  await landingPhone.eval("document.querySelector('.lp-deck-grid input[type=range]').scrollIntoView({ block: 'center', behavior: 'instant' })");
   const phoneSlider = await landingPhone.eval(rectOf(".lp-deck-grid input[type=range]"));
   const sliderX = (fraction) => phoneSlider.left + (phoneSlider.right - phoneSlider.left) * fraction;
   const touchSlider = (type, x) => landingPhone.send("Input.dispatchTouchEvent", {

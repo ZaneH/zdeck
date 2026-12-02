@@ -45,6 +45,7 @@ export const MINI_DECK_CONTROLS: Control[] = [
     id: "mini-spotify",
     action: "plugin",
     label: "Next track",
+    icon: { type: "builtin", name: "skip-forward" },
     pluginId: "spotify",
     pluginAction: "next",
     pluginArgs: {},
