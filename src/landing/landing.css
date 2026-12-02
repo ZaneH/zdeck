@@ -1,12 +1,6 @@
 /* Compact one-page landing styles built on zDeck's core CSS tokens. */
 
 .lp-page {
-  --syn-kw: #c792ea;
-  --syn-fn: #82aaff;
-  --syn-str: #9ece6a;
-  --syn-prop: #7dcfff;
-  --syn-bool: #ff9e64;
-  --syn-punct: #7f8590;
   --focus: color-mix(in srgb, var(--accent) 45%, var(--text));
 
   display: flex;
@@ -19,7 +13,7 @@
   line-height: 1.55;
 }
 
-[data-theme="light"] .lp-page {
+[data-theme="light"] .lp-sdk-wrap {
   --syn-kw: #7c3aed;
   --syn-fn: #2563eb;
   --syn-str: #15803d;
@@ -426,6 +420,12 @@
 
 /* Syntax-Highlighted SDK Snippet */
 .lp-sdk-wrap {
+  --syn-kw: #c792ea;
+  --syn-fn: #82aaff;
+  --syn-str: #9ece6a;
+  --syn-prop: #7dcfff;
+  --syn-bool: #ff9e64;
+  --syn-punct: #7f8590;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -462,27 +462,27 @@
   color: var(--text);
 }
 
-.tok-kw {
+.lp-code-pre :is(.hljs-keyword, .hljs-type) {
   color: var(--syn-kw);
 }
 
-.tok-fn {
+.lp-code-pre :is(.hljs-title, .hljs-built_in) {
   color: var(--syn-fn);
 }
 
-.tok-str {
+.lp-code-pre .hljs-string {
   color: var(--syn-str);
 }
 
-.tok-prop {
+.lp-code-pre :is(.hljs-attr, .hljs-property) {
   color: var(--syn-prop);
 }
 
-.tok-bool {
+.lp-code-pre :is(.hljs-number, .hljs-literal) {
   color: var(--syn-bool);
 }
 
-.tok-p {
+.lp-code-pre .hljs-comment {
   color: var(--syn-punct);
 }
 

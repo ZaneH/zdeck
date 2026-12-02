@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { Check, Copy } from "lucide-react";
+import hljs from "highlight.js/lib/core";
+import typescript from "highlight.js/lib/languages/typescript";
 import "./landing.css";
 
 export const SDK_SNIPPET_RAW = `import { serve, type Plugin } from "@zdeck/plugin-sdk";
@@ -14,6 +16,9 @@ const plugin: Plugin = {
   execute: () => ({ count: ++count }),
 };
 await serve(plugin);`;
+
+hljs.registerLanguage("typescript", typescript);
+const HIGHLIGHTED_SNIPPET = hljs.highlight(SDK_SNIPPET_RAW, { language: "typescript" }).value;
 
 export function SdkSnippet() {
   const [copied, setCopied] = useState(false);
@@ -50,7 +55,7 @@ export function SdkSnippet() {
           </button>
         </div>
 
-        <pre className="lp-code-pre"><code>{SDK_SNIPPET_RAW}</code></pre>
+        <pre className="lp-code-pre"><code className="language-typescript" dangerouslySetInnerHTML={{ __html: HIGHLIGHTED_SNIPPET }} /></pre>
       </div>
 
       <div className="lp-deck-readout">

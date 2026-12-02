@@ -95,6 +95,12 @@ try {
   }
   await navigation.getByRole("link", { name: "Plugin SDK" }).click();
   assert.equal(await page.getByRole("heading", { name: "Make your own shortcut." }).count(), 1);
+  assert.equal(await page.locator(".lp-code-pre code").evaluate(code => {
+    const keyword = code.querySelector(".hljs-keyword");
+    const string = code.querySelector(".hljs-string");
+    return !!keyword && !!string && getComputedStyle(keyword).color !== getComputedStyle(code).color
+      && getComputedStyle(string).color !== getComputedStyle(keyword).color;
+  }), true, "plugin example renders distinct syntax colors");
   await page.getByRole("link", { name: "See it in action" }).click();
   assert.equal(await page.getByRole("heading", { name: "See what a tap can do." }).count(), 1);
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -104,7 +110,7 @@ try {
   await page.getByRole("link", { name: "Explore the deck" }).click();
   assert.equal(await page.evaluate(() => document.activeElement?.id), "explore");
   assert.deepEqual(errors, []);
-  console.log("PASS: hero tour, explore focus, scene/mic/music/volume, theme/accent, offscreen/hidden pause, 390/320px overflow, reduced motion, no browser errors");
+  console.log("PASS: hero tour, explore focus, scene/mic/music/volume, theme/accent, SDK syntax colors, offscreen/hidden pause, 390/320px overflow, reduced motion, no browser errors");
 } finally {
   await browser.close();
 }

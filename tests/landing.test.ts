@@ -164,7 +164,11 @@ describe("landing data and mini deck", () => {
     hooks.cursor = 0;
     hooks.mounting = true;
     const tree = elements(SdkSnippet());
-    expect(tree.find((el) => el.type === "code")?.props.children).toBe(SDK_SNIPPET_RAW);
+    const code = tree.find((el) => el.type === "code")!;
+    const { __html: highlighted } = code.props.dangerouslySetInnerHTML as { __html: string };
+    expect(highlighted).toContain('<span class="hljs-keyword">import</span>');
+    expect(highlighted).toContain('class="hljs-string"');
+    expect(highlighted).toContain('<span class="hljs-number">0</span>');
     expect(tree.some((el) => el.props.children === "plugins/counter/main.ts")).toBe(true);
     const writeText = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal("navigator", { clipboard: { writeText } });
