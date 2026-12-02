@@ -97,8 +97,7 @@ export function resolveGeometry(
     (match.action === undefined || match.action === control.action)
     && (match.presentation === undefined || match.presentation === presentation))
     ?? profile.rules[profile.rules.length - 1];
-  // Dials need two columns even when an imported profile permits only one; the grid clamps narrower layouts.
-  const columns = Math.max(presentation === "dial" ? 2 : 1, Math.min(rule.maxColumns, Math.max(rule.minColumns, control.columnSpan ?? rule.defaultColumns)));
+  const columns = Math.min(rule.maxColumns, Math.max(rule.minColumns, control.columnSpan ?? rule.defaultColumns));
   const rows = Math.min(rule.maxRows, Math.max(rule.minRows, control.rowSpan ?? rule.defaultRows));
   const shape = rule.shape !== "auto" ? rule.shape
     : columns === 1 && rows === 1 && presentation === "button" ? "circle"
@@ -106,15 +105,23 @@ export function resolveGeometry(
   return { columns, rows, shape };
 }
 
-const classic = validateThemePresentation({
+const macintosh = validateThemePresentation({
   sliderAxis: "horizontal",
   rules: [{ match: {}, defaultColumns: 1, defaultRows: 1, minColumns: 1, minRows: 1, maxColumns: 4, maxRows: 24, shape: "tile" }],
+})!;
+
+const classic = validateThemePresentation({
+  sliderAxis: "horizontal",
+  rules: [
+    { match: { presentation: "dial" }, defaultColumns: 2, defaultRows: 1, minColumns: 2, minRows: 1, maxColumns: 4, maxRows: 24, shape: "tile" },
+    ...macintosh.rules,
+  ],
 })!;
 
 const subway = validateThemePresentation({
   sliderAxis: "horizontal",
   rules: [
-    { match: { presentation: "dial" }, defaultColumns: 2, defaultRows: 1, minColumns: 1, minRows: 1, maxColumns: 4, maxRows: 24, shape: "tile" },
+    { match: { presentation: "dial" }, defaultColumns: 2, defaultRows: 1, minColumns: 2, minRows: 1, maxColumns: 4, maxRows: 24, shape: "tile" },
     { match: {}, defaultColumns: 1, defaultRows: 1, minColumns: 1, minRows: 1, maxColumns: 4, maxRows: 24, shape: "tile" },
   ],
 })!;
@@ -139,6 +146,6 @@ export const presentationProfiles: Readonly<Record<Theme, ThemePresentation>> = 
   light: classic,
   glass,
   terminal: classic,
-  macintosh: classic,
+  macintosh,
   subway,
 };

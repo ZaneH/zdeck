@@ -2,6 +2,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ControlTile } from "../src/components/ControlTile";
+import { Inspector } from "../src/components/Inspector";
+import type { ComponentProps } from "react";
 import {
   presentationProfiles, resolveGeometry, validateThemePresentation,
 } from "../src/lib/themePresentation";
@@ -117,13 +119,13 @@ describe("profile geometry resolution", () => {
     expect(resolveGeometry(custom, other, "button"))
       .toEqual({ columns: 4, rows: 1, shape: "tile" });
     expect(resolveGeometry(custom, other, "dial"))
-      .toEqual({ columns: 2, rows: 1, shape: "tile" });
+      .toEqual({ columns: 1, rows: 1, shape: "tile" });
   });
 
-  it("enforces the dial minimum even for a one-column custom rule", () => {
+  it("honours a one-column dial rule without overriding its bounds", () => {
     const custom = validateThemePresentation(profile([rule({ maxColumns: 1 })]))!;
     const saved = { ...play, columnSpan: 1, rowSpan: 1 };
-    expect(resolveGeometry(custom, saved, "dial")).toEqual({ columns: 2, rows: 1, shape: "tile" });
+    expect(resolveGeometry(custom, saved, "dial")).toEqual({ columns: 1, rows: 1, shape: "tile" });
     expect(resolveGeometry(custom, saved, "button")).toEqual({ columns: 1, rows: 1, shape: "tile" });
     expect(saved.columnSpan).toBe(1);
   });
@@ -145,7 +147,7 @@ describe("profile geometry resolution", () => {
       rule({ defaultColumns: 2, defaultRows: 2, maxColumns: 4, shape: "auto" }),
     ]))!;
     expect(resolveGeometry(custom, { ...play, columnSpan: 1, rowSpan: 1 }, "button").shape).toBe("circle");
-    expect(resolveGeometry(custom, { ...play, columnSpan: 1, rowSpan: 1 }, "dial").shape).toBe("capsule");
+    expect(resolveGeometry(custom, { ...play, columnSpan: 1, rowSpan: 1 }, "dial").shape).toBe("module");
     expect(resolveGeometry(custom, play, "button").shape).toBe("module");
     const wide = { ...play, columnSpan: 3, rowSpan: 1 };
     const saved = structuredClone(wide);
@@ -153,14 +155,33 @@ describe("profile geometry resolution", () => {
     expect(wide).toEqual(saved);
   });
 
-  it("keeps every current controlGeometry case unchanged through the profiles", () => {
+  it("allows one-column Macintosh dials by default and preserves saved widths", () => {
+    const volume: Control = { id: "volume", action: "volume", label: "Volume", volume: 50, presentation: "dial" };
+    for (const columnSpan of [undefined, 1, 2, MAX_COLUMN_SPAN]) {
+      const control = { ...volume, columnSpan };
+      expect(controlGeometry(control, "dial", "macintosh"))
+        .toEqual({ columns: columnSpan ?? 1, rows: 1, shape: "tile" });
+      expect(control.columnSpan).toBe(columnSpan);
+    }
+  });
+
+  it("lets the inspector edit a saved one-column dial without forcing two", () => {
+    const html = renderToStaticMarkup(createElement(Inspector, {
+      control: { id: "volume", action: "volume", label: "Volume", volume: 50, presentation: "dial", columnSpan: 1 },
+      pageName: "Home", previewVolume: 50, obs: { native: false }, system: { native: false }, plugin: { snapshots: {} },
+      onPatch: () => {}, onRemove: () => {}, onPreviewPress: () => {}, onPreviewVolume: () => {},
+    } as unknown as ComponentProps<typeof Inspector>));
+    expect(html).toMatch(/<span>Width<\/span><input type="number" min="1"[^>]*value="1"/);
+  });
+
+  it("keeps other built-in controlGeometry cases unchanged through the profiles", () => {
     const controls: Control[] = [play,
       { id: "scene", action: "obs-scene", label: "Scene", scene: "Main" },
       { id: "mute", action: "mic-mute", label: "Mute" },
       { id: "volume", action: "volume", label: "Volume", volume: 50 },
       { id: "plugin", action: "plugin", label: "Plugin", pluginId: "test", pluginAction: "level", pluginArgs: {} },
     ];
-    for (const theme of THEMES) for (const original of controls) {
+    for (const theme of THEMES.filter((theme) => theme !== "macintosh")) for (const original of controls) {
       for (const presentation of ["button", "slider", "dial", "toggle-switch", "toggle-button", "value"] as const) {
         for (const columnSpan of [undefined, 1, 2, MAX_COLUMN_SPAN]) {
           for (const rowSpan of [undefined, 1, 2, MAX_ROW_SPAN]) {

@@ -106,6 +106,9 @@ export const MacintoshDialSpacing: Story = {
     await document.fonts.ready;
     for (const tile of canvasElement.querySelectorAll('[data-presentation="dial"]')) {
       const bounds = tile.getBoundingClientRect();
+      const neighbor = tile.nextElementSibling!.getBoundingClientRect();
+      expect(neighbor.top).toBe(bounds.top);
+      expect(neighbor.width).toBeCloseTo(bounds.width, 0);
       const heading = tile.querySelector(".tile-primary")!.getBoundingClientRect();
       const dial = tile.querySelector(".dial-face")!.getBoundingClientRect();
       const topSpace = heading.top - bounds.top;

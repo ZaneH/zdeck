@@ -279,8 +279,8 @@ export function Inspector({
               <summary className="disclosure">Layout</summary>
               <div className="inspector-section-body span-fields">
                 {([['columnSpan', 'Width', MAX_COLUMN_SPAN], ['rowSpan', 'Height', MAX_ROW_SPAN]] as const).map(([key, label, maximum]) =>
-                  <label className="field" key={key}><span>{label}</span><input type="number" min={key === 'columnSpan' && effectivePresentation(control, plugin.snapshots) === 'dial' ? 2 : 1} max={maximum} step={1}
-                    key={`${control.id}-${key}-${effectivePresentation(control, plugin.snapshots)}`} defaultValue={key === 'columnSpan' && effectivePresentation(control, plugin.snapshots) === 'dial' ? Math.max(2, control[key] ?? 1) : control[key] ?? 1}
+                  <label className="field" key={key}><span>{label}</span><input type="number" min={1} max={maximum} step={1}
+                    key={`${control.id}-${key}-${effectivePresentation(control, plugin.snapshots)}`} defaultValue={control[key] ?? 1}
                     onChange={(event) => {
                       const value = Number(event.currentTarget.value);
                       if (isSpan(value, maximum) && value >= Number(event.currentTarget.min)) onPatch({ [key]: value });
