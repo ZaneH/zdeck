@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { ChevronDown, Trash2 } from "lucide-react";
 import { ActionLibrary } from "./ActionLibrary";
 import { Dropdown } from "./Dropdown";
-import { isSpan, MAX_COLUMN_SPAN, MAX_ROW_SPAN } from "../lib/deck";
+import { MAX_COLUMN_SPAN, MAX_ROW_SPAN } from "../lib/deck";
 import { ACTION_CATALOG, clampVolume } from "../lib/actions";
 import { IconPicker } from "./IconPicker";
 import { canRunPlugin, enabledPluginManifests, EMPTY_PLUGIN, pluginControlAction, pluginEntry, pluginChoices, pluginValue } from "../lib/plugin";
@@ -281,16 +281,9 @@ export function Inspector({
                 <Dropdown label="Width" value={control.columnSpan === undefined ? "auto" : String(control.columnSpan)}
                   options={[{ value: "auto", label: "Auto" }, ...Array.from({ length: MAX_COLUMN_SPAN }, (_, index) => ({ value: String(index + 1), label: String(index + 1) }))]}
                   onChange={value => onPatch({ columnSpan: value === "auto" ? null : Number(value) })} />
-                {([['rowSpan', 'Height', MAX_ROW_SPAN]] as const).map(([key, label, maximum]) =>
-                  <label className="field" key={key}><span>{label}</span><input type="number" min={1} max={maximum} step={1}
-                    key={`${control.id}-${key}-${effectivePresentation(control, plugin.snapshots)}`} defaultValue={control[key] ?? 1}
-                    onChange={(event) => {
-                      const value = Number(event.currentTarget.value);
-                      if (isSpan(value, maximum) && value >= Number(event.currentTarget.min)) onPatch({ [key]: value });
-                    }}
-                    onBlur={(event) => {
-                      event.currentTarget.value = String(Math.max(Number(event.currentTarget.min), control[key] ?? 1));
-                    }} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur(); } }} /></label>)}
+                <Dropdown label="Height" value={String(control.rowSpan ?? 1)}
+                  options={Array.from({ length: MAX_ROW_SPAN }, (_, index) => ({ value: String(index + 1), label: String(index + 1) }))}
+                  onChange={value => onPatch({ rowSpan: Number(value) })} />
               </div>
             </details> : null}
             <details className="inspector-section" open>

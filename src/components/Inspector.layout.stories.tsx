@@ -26,7 +26,11 @@ export const AutoWidth: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const saved = () => JSON.parse(canvasElement.querySelector('[data-saved-control]')!.getAttribute('data-saved-control')!);
-    expect(canvas.getByRole("button", { name: "Width: 2" })).toBeVisible();
+    const width = canvas.getByRole("button", { name: "Width: 2" });
+    const height = canvas.getByRole("button", { name: "Height: 1" });
+    expect(width).toBeVisible();
+    expect(height.getBoundingClientRect().top).toBe(width.getBoundingClientRect().top);
+    expect(height.getBoundingClientRect().height).toBe(width.getBoundingClientRect().height);
     for (const value of ["Auto", "1", "2", "3", "4", "Auto"]) {
       await userEvent.click(canvas.getByRole("button", { name: /^Width:/ }));
       const options = canvas.getAllByRole("menuitemradio");
@@ -35,6 +39,13 @@ export const AutoWidth: Story = {
       expect(canvas.getByRole("button", { name: `Width: ${value}` })).toHaveFocus();
       if (value === "Auto") expect(saved()).not.toHaveProperty("columnSpan");
       else expect(saved().columnSpan).toBe(Number(value));
+    }
+    for (const value of ["24", "1"]) {
+      await userEvent.click(canvas.getByRole("button", { name: /^Height:/ }));
+      await userEvent.click(canvas.getByRole("menuitemradio", { name: value }));
+      expect(saved().rowSpan).toBe(Number(value));
+      expect(saved()).not.toHaveProperty("columnSpan");
+      expect(canvas.getByRole("button", { name: `Height: ${value}` })).toHaveFocus();
     }
   },
 };
