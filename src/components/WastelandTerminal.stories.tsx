@@ -2,10 +2,15 @@ import { useEffect } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect } from "storybook/test";
 import { applyTheme } from "../lib/theme";
+import { resolveDeckTheme } from "../lib/customThemes";
+import { createDefaultDeck } from "../lib/deck";
+
 import { ACCENTS, PRESENTATIONS } from "../lib/types";
 import type { Control } from "../lib/types";
 import type { PluginSnapshots } from "../lib/plugin";
 import { ControlTile } from "./ControlTile";
+
+const terminalPresentation = resolveDeckTheme({ ...createDefaultDeck(), theme: "terminal" }, []).surface!.presentation;
 
 const controls: Control[] = [
   { id: "terminal-button", action: "obs-scene", label: "Signal relay", scene: "Signal" },
@@ -63,7 +68,7 @@ function TerminalFixture() {
     <section className="deck-section" data-appearance="terminal" data-testid="terminal-section">
       <h2 className="section-heading">Wasteland Terminal</h2>
       <div className="control-grid">
-        {controls.map((control, index) => <ControlTile key={control.id} control={control} plugins={plugins} variant="editor" appearance="terminal" volume={68} disabled={index === 6} />)}
+        {controls.map((control, index) => <ControlTile key={control.id} control={control} plugins={plugins} variant="editor" appearance="terminal" presentationProfile={terminalPresentation} volume={68} disabled={index === 6} />)}
       </div>
     </section>
     <section className="deck-section" data-theme="dark" data-appearance="dark" data-testid="dark-section">
@@ -76,7 +81,7 @@ function TerminalFixture() {
         <section className="phone-section" data-theme="terminal" data-appearance="terminal">
           <h2 className="section-heading">Wasteland Terminal</h2>
           <div className="phone-grid">
-            {controls.map((control, index) => <ControlTile key={control.id} control={control} plugins={plugins} variant="phone" appearance="terminal" volume={68} disabled={index === 6} />)}
+            {controls.map((control, index) => <ControlTile key={control.id} control={control} plugins={plugins} variant="phone" appearance="terminal" presentationProfile={terminalPresentation} volume={68} disabled={index === 6} />)}
           </div>
         </section>
         <section className="phone-section" data-theme="dark" data-appearance="dark" data-testid="dark-phone-section">
@@ -212,20 +217,20 @@ export const TwoSectionDialLayout: Story = {
     {["First", "Second"].map((name) => <section key={name} className="deck-section" data-appearance="terminal">
       <h2 className="section-heading">{name}</h2>
       <div className="control-grid">
-        {name === "First" ? <ControlTile control={controls[0]} variant="editor" appearance="terminal" volume={0} /> : <>
-          <ControlTile control={{ id: "dial", action: "volume", label: "Volume", volume: 50, presentation: "dial", columnSpan: 1, rowSpan: 1 }} variant="editor" appearance="terminal" volume={50} />
-          <ControlTile control={{ id: "power", action: "mic-mute", label: "Power" }} variant="editor" appearance="terminal" volume={0} />
+        {name === "First" ? <ControlTile control={controls[0]} variant="editor" appearance="terminal" presentationProfile={terminalPresentation} volume={0} /> : <>
+          <ControlTile control={{ id: "dial", action: "volume", label: "Volume", volume: 50, presentation: "dial", columnSpan: 1, rowSpan: 1 }} variant="editor" appearance="terminal" presentationProfile={terminalPresentation} volume={50} />
+          <ControlTile control={{ id: "power", action: "mic-mute", label: "Power" }} variant="editor" appearance="terminal" presentationProfile={terminalPresentation} volume={0} />
         </>}
       </div>
     </section>)}
     <div className="control-grid" data-testid="single-column" style={{ gridTemplateColumns: "minmax(0, 1fr)", "--grid-columns": 1 } as React.CSSProperties}>
-      <ControlTile control={{ id: "single", action: "volume", label: "Volume", volume: 50, presentation: "dial", columnSpan: 1 }} variant="editor" appearance="terminal" volume={50} />
+      <ControlTile control={{ id: "single", action: "volume", label: "Volume", volume: 50, presentation: "dial", columnSpan: 1 }} variant="editor" appearance="terminal" presentationProfile={terminalPresentation} volume={50} />
     </div>
   </div>,
   play: async ({ canvasElement }) => {
     const sections = canvasElement.querySelectorAll("section");
     const tile = sections[1].querySelector<HTMLElement>('[data-presentation="dial"]')!;
-    expect(getComputedStyle(tile).gridColumnStart).toBe("span 2");
+    expect(getComputedStyle(tile).gridColumnStart).toBe("span 1");
     expect(getComputedStyle(tile).gridRowStart).toBe("span 1");
     const box = tile.getBoundingClientRect();
     for (const selector of [".tile-label", ".dial-face", ".volume-readout"]) {

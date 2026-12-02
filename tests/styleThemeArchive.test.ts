@@ -55,9 +55,11 @@ describe("style theme archive fixture", () => {
     });
     expect(parsed!.css).toBe(new TextDecoder().decode(files["surface.css"]));
     expect(parsed!.presentation.sliderAxis).toBe("horizontal");
-    expect(parsed!.presentation.rules).toHaveLength(1);
-    expect(parsed!.presentation.rules[0]).toMatchObject({ match: {}, shape: "tile" });
-    expect(Object.keys(parsed!.presentation.rules[0]).sort()).toEqual([
+    expect(parsed!.presentation.rules).toHaveLength(2);
+    expect(parsed!.presentation).toEqual(presentationProfiles.terminal);
+    expect(parsed!.presentation.rules[0]).toMatchObject({ match: { presentation: "dial" }, minColumns: 1, minWidth: 130 });
+    expect(parsed!.presentation.rules[1]).toMatchObject({ match: {}, shape: "tile" });
+    expect(Object.keys(parsed!.presentation.rules[1]).sort()).toEqual([
       "defaultColumns", "defaultRows", "match", "maxColumns", "maxRows", "minColumns", "minRows", "shape",
     ]);
   });

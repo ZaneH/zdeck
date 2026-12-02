@@ -824,7 +824,7 @@ details[open] > .disclosure::before { transform: rotate(45deg); }
 .phone-grid { --grid-columns: 2; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 116px; gap: 8px; }
 .phone-grid .tile-label { font-size: 14px; }
 
-.phone-grid [data-action="volume"] .tile-primary { min-height: 50px; }
+.phone-grid [data-action="volume"]:not([data-presentation="dial"]) .tile-primary { min-height: 50px; }
 .phone-notice { color: var(--text-muted); font-size: 12px; line-height: 1.6; }
 .phone-notice:empty { display: none; }
 .phone-storage-note { color: var(--danger); font-size: 12px; line-height: 1.5; }
@@ -1546,6 +1546,7 @@ details[open] > .disclosure::before { transform: rotate(45deg); }
 :is(.deck-section, .phone-section)[data-appearance="subway"] :is(.tile-reading .value-unit, .volume-readout .value-unit) { font-size: 14px; font-weight: 400; color: var(--text-muted); }
 :is(.deck-section, .phone-section)[data-appearance="subway"] .reading-time { font-size: 10px; letter-spacing: .02em; color: var(--text-faint); }
 :is(.deck-section, .phone-section)[data-appearance="subway"] .control-tile[data-presentation="dial"] { justify-content: center; gap: 6px; }
+:is(.deck-section, .phone-section)[data-appearance="subway"] .control-tile[data-presentation="dial"] .tile-primary { min-height: 0; padding: 0 12px; }
 :is(.deck-section, .phone-section)[data-appearance="subway"] .control-tile[data-presentation="dial"] .tile-volume { justify-content: center; gap: 20px; }
 :is(.deck-section, .phone-section)[data-appearance="subway"] .tile-dial { flex: none; padding: 0 12px; }
 /* Flat ring dial: an outer value arc, an inner hub and an ink needle. No easing or ornament. */

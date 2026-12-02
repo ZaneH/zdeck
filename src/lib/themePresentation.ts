@@ -132,7 +132,8 @@ const macintosh = validateThemePresentation({
 const classic = validateThemePresentation({
   sliderAxis: "horizontal",
   rules: [
-    { match: { presentation: "dial" }, defaultColumns: 2, defaultRows: 1, minColumns: 2, minRows: 1, maxColumns: 4, maxRows: 24, shape: "tile" },
+    // Brave: 48px face + 12px gap + 43.828px 100% readout + 26px padding/border.
+    { match: { presentation: "dial" }, defaultColumns: 1, defaultRows: 1, minColumns: 1, minRows: 1, maxColumns: 4, maxRows: 24, shape: "tile", minWidth: 130 },
     macintosh.rules[macintosh.rules.length - 1],
   ],
 })!;
@@ -140,7 +141,8 @@ const classic = validateThemePresentation({
 const subway = validateThemePresentation({
   sliderAxis: "horizontal",
   rules: [
-    { match: { presentation: "dial" }, defaultColumns: 2, defaultRows: 1, minColumns: 2, minRows: 1, maxColumns: 4, maxRows: 24, shape: "tile" },
+    // Brave: 52px face + 20px gap + 49.672px 100% readout + 26px padding/border.
+    { match: { presentation: "dial" }, defaultColumns: 1, defaultRows: 1, minColumns: 1, minRows: 1, maxColumns: 4, maxRows: 24, shape: "tile", minWidth: 148 },
     { match: {}, defaultColumns: 1, defaultRows: 1, minColumns: 1, minRows: 1, maxColumns: 4, maxRows: 24, shape: "tile" },
   ],
 })!;

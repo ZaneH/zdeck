@@ -18,7 +18,7 @@ const rule = (overrides: Record<string, unknown> = {}) => ({
 });
 const profile = (rules: unknown[], sliderAxis: unknown = "horizontal") => ({ sliderAxis, rules });
 
-// Independent pre-profile behavior, not another call to the new resolver.
+// Independent expected behavior, including deliberate Glass module minima.
 function legacyGeometry(control: Control, presentation: Presentation, theme: Theme) {
   const glass = theme === "glass";
   const module = glass && (control.action === "obs-scene" || presentation === "value");
@@ -26,7 +26,7 @@ function legacyGeometry(control: Control, presentation: Presentation, theme: The
   const verticalSlider = glass && presentation === "slider";
   const dial = glass && presentation === "dial";
   const columns = verticalSlider ? 1 : dial ? Math.max(2, control.columnSpan ?? 2)
-    : presentation === "dial" ? Math.max(2, control.columnSpan ?? 1) : control.columnSpan ?? (module || wide ? 2 : 1);
+    : control.columnSpan ?? (module || wide ? 2 : 1);
   const rows = verticalSlider || dial ? Math.max(2, control.rowSpan ?? 2) : control.rowSpan ?? (module ? 2 : 1);
   const shape = !glass ? "tile" : verticalSlider ? "slider" : dial ? "module"
     : columns === 1 && rows === 1 && presentation === "button" ? "circle"
@@ -125,7 +125,7 @@ describe("profile geometry resolution", () => {
       expect(resolveGeometry(mac, { ...dial, columnSpan: 2 }, "dial", { cellWidth, columnGap }).columns).toBe(2);
     }
     for (const theme of THEMES.filter(theme => theme !== "macintosh")) {
-      expect(resolveGeometry(presentationProfiles[theme], dial, "dial", { cellWidth: 500, columnGap: 10 }).columns).toBe(2);
+      expect(resolveGeometry(presentationProfiles[theme], dial, "dial", { cellWidth: 500, columnGap: 10 }).columns).toBe(theme === "glass" ? 2 : 1);
     }
     for (const cellWidth of [0, -1, NaN, Infinity]) {
       expect(resolveGeometry(mac, dial, "dial", { cellWidth, columnGap: 10 }).columns).toBe(1);
@@ -134,6 +134,19 @@ describe("profile geometry resolution", () => {
     expect(resolveGeometry(custom, dial, "dial", { cellWidth: 50, columnGap: 10 }).columns).toBe(4);
     expect(resolveGeometry(custom, dial, "dial", { cellWidth: 500, columnGap: 10 }).columns).toBe(2);
     expect(resolveGeometry(custom, dial, "dial").columns).toBe(2);
+  });
+
+  it("uses each horizontal theme's measured boundary only for Auto, not explicit spans", () => {
+    const dial: Control = { id: "dial", action: "volume", label: "Volume", volume: 100 };
+    for (const [theme, minimum] of [["dark", 130], ["light", 130], ["terminal", 130], ["macintosh", 134], ["subway", 148]] as const) {
+      const profile = presentationProfiles[theme];
+      for (const cellWidth of [minimum - 1, minimum, 500]) {
+        expect(resolveGeometry(profile, dial, "dial", { cellWidth, columnGap: 8 }).columns).toBe(cellWidth < minimum ? 2 : 1);
+        for (const columnSpan of [1, 2, 4]) {
+          expect(resolveGeometry(profile, { ...dial, columnSpan }, "dial", { cellWidth, columnGap: 8 }).columns).toBe(columnSpan);
+        }
+      }
+    }
   });
 
   it("lets the first matching rule win, including action and presentation together", () => {
@@ -204,7 +217,7 @@ describe("profile geometry resolution", () => {
     expect(html).toContain('aria-label="Width: 1"');
   });
 
-  it("keeps other built-in controlGeometry cases unchanged through the profiles", () => {
+  it("preserves explicit spans and deliberate Glass minima through the profiles", () => {
     const controls: Control[] = [play,
       { id: "scene", action: "obs-scene", label: "Scene", scene: "Main" },
       { id: "mute", action: "mic-mute", label: "Mute" },

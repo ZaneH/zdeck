@@ -180,9 +180,12 @@ export const ResponsiveAutoDials: Story = {
       expect(tiles[0].scrollWidth).toBeLessThanOrEqual(tiles[0].clientWidth);
       expect(tiles[4].querySelector('[role="slider"]')).toHaveAttribute("aria-disabled", "true");
     }
-    await userEvent.click(canvasElement.querySelector("button")!);
+    for (const grid of grids) grid.style.width = grid.classList.contains("control-grid") ? "558px" : "274px";
     await waitFor(() => { for (const grid of grids) expect(getComputedStyle(grid.firstElementChild!).getPropertyValue("--column-span")).toBe("2"); });
     await userEvent.click(canvasElement.querySelector("button")!);
+    await waitFor(() => { for (const grid of grids) expect(getComputedStyle(grid.firstElementChild!).getPropertyValue("--column-span")).toBe("1"); });
+    await userEvent.click(canvasElement.querySelector("button")!);
+    for (const grid of grids) grid.style.width = grid.classList.contains("control-grid") ? "566px" : "278px";
     await waitFor(() => { for (const grid of grids) expect(getComputedStyle(grid.firstElementChild!).getPropertyValue("--column-span")).toBe("1"); });
     // Resizing cancels an unfinished gesture, rather than committing a stale target on release.
     const dial = grids[0].querySelector<HTMLElement>('[role="slider"]')!;

@@ -38,6 +38,17 @@
     "sliderAxis": "horizontal",
     "rules": [
       {
+        "match": { "presentation": "dial" },
+        "defaultColumns": 1,
+        "defaultRows": 1,
+        "minColumns": 1,
+        "minRows": 1,
+        "maxColumns": 4,
+        "maxRows": 24,
+        "shape": "tile",
+        "minWidth": 130
+      },
+      {
         "match": {},
         "defaultColumns": 1,
         "defaultRows": 1,
