@@ -40,7 +40,8 @@ try {
   await deck.getByRole("slider").focus();
   await page.keyboard.press("ArrowLeft");
   assert.equal(await showcase.getByRole("meter").getAttribute("value"), "71");
-  await showcase.locator("summary").click();
+  assert.equal(await showcase.getByRole("button", { name: "Light", exact: true }).isVisible(), true, "themes are visible without expanding a menu");
+  assert.equal(await showcase.getByRole("button", { name: "Rose accent" }).isVisible(), true, "accents are visible without expanding a menu");
   for (const theme of ["Light", "Glass", "Terminal", "Macintosh", "Subway", "Dark"]) {
     await showcase.getByRole("button", { name: theme, exact: true }).click();
     assert.equal(await showcase.locator(".lp-showcase-preview").getAttribute("data-appearance"), theme.toLowerCase());

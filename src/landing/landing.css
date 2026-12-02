@@ -623,20 +623,15 @@
 }
 
 .lp-appearance-settings {
-  border-top: 1px solid var(--border);
-  border-bottom: 1px solid var(--border);
-  padding-bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
 }
 
-.lp-appearance-settings summary {
-  min-height: 44px;
-  display: list-item;
-  align-content: center;
-  cursor: pointer;
-}
-
-.lp-appearance-settings .lp-setting-group {
-  margin-top: 12px;
+.lp-appearance-settings h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 550;
 }
 
 .lp-showcase-preview {

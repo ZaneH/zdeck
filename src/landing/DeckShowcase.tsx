@@ -19,8 +19,8 @@ export function DeckShowcase({ initialTheme = "dark", initialAccent = ACCENTS[0]
     <div className="lp-showcase-body">
       <aside className="lp-demo-settings" aria-label="Demo settings">
         <p>Your deck, your workflow.</p>
-        <details className="lp-appearance-settings">
-          <summary>Appearance</summary>
+        <section className="lp-appearance-settings" aria-label="Appearance">
+          <h3>Appearance</h3>
           <div className="lp-setting-group" role="group" aria-label="Deck appearance">
             <span>Built-in themes</span>
             <div className="lp-theme-choices">{THEMES.map(value => <button type="button" key={value}
@@ -33,7 +33,7 @@ export function DeckShowcase({ initialTheme = "dark", initialAccent = ACCENTS[0]
               style={{ ["--swatch" as string]: swatch.value }} aria-label={`${swatch.name} accent`}
               aria-pressed={accent === swatch.value} onClick={() => setAccent(swatch.value)} />)}</div>
           </div>
-        </details>
+        </section>
       </aside>
       <div className="lp-showcase-preview" data-appearance={theme} style={{ ["--accent" as string]: accent }}>
         <MiniDeck autoplay showcase shortcuts={false} appearance={theme} />

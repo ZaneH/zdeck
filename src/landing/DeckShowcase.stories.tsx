@@ -28,7 +28,8 @@ export const InAction: Story = {
     const slider = deck.getByRole("slider");
     await fireEvent.change(slider, { target: { value: "41" } });
     await expect(canvas.getByRole("meter")).toHaveAttribute("value", "41");
-    await userEvent.click(canvas.getByText("Appearance", { selector: "summary" }));
+    await expect(canvas.getByRole("button", { name: "Light" })).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Rose accent" })).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: "Light" }));
     await expect(canvasElement.querySelector(".lp-showcase-preview")).toHaveAttribute("data-appearance", "light");
     await userEvent.click(canvas.getByRole("button", { name: "Rose accent" }));
