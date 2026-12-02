@@ -63,30 +63,11 @@ describe("phone display preferences", () => {
     }
   });
 
-  it("migrates legacy edge-to-edge to both layout choices with labels hidden", () => {
-    const storage = memory();
-    storage.setItem("deck.phone.display.v1", '{"showSectionLabels":true,"edgeToEdge":true}');
-    const restored = loadPhoneDisplay(storage);
-    const preferences = { showPageLabels: false, showSectionLabels: false, removeOuterSpacing: true, fullWidthBackgrounds: true };
-    expect(restored).toEqual({ ...preferences, error: null });
-    expect(savePhoneDisplay(storage, preferences)).toBe(true);
-    expect(JSON.parse(storage.values.get("deck.phone.display.v1")!)).toEqual(preferences);
-    expect(loadPhoneDisplay(storage)).toEqual(restored);
-  });
-
-  it("migrates existing preferences without changing section or edge choices", () => {
-    const storage = memory();
-    storage.setItem("deck.phone.display.v1", '{"showSectionLabels":false,"edgeToEdge":false}');
-    expect(loadPhoneDisplay(storage)).toEqual({ ...PHONE_DISPLAY_DEFAULTS, showSectionLabels: false, error: null });
-    storage.setItem("deck.phone.display.v1", '{"showPageLabels":false,"showSectionLabels":true,"edgeToEdge":false}');
-    expect(loadPhoneDisplay(storage)).toEqual({ ...PHONE_DISPLAY_DEFAULTS, showPageLabels: false, error: null });
-  });
-
   it("rejects malformed records and reports unavailable storage without blocking defaults", () => {
     const malformed = { getItem: () => '{"showSectionLabels":false}', setItem: () => {} };
-    const extra = { getItem: () => '{"showSectionLabels":false,"edgeToEdge":true,"secret":"x"}', setItem: () => {} };
+    const extra = { getItem: () => JSON.stringify({ ...PHONE_DISPLAY_DEFAULTS, secret: "x" }), setItem: () => {} };
     const throwing = { getItem: () => { throw new Error("blocked"); }, setItem: () => { throw new Error("blocked"); } };
-    const invalidPage = { getItem: () => '{"showPageLabels":"false","showSectionLabels":true,"edgeToEdge":false}', setItem: () => {} };
+    const invalidPage = { getItem: () => JSON.stringify({ ...PHONE_DISPLAY_DEFAULTS, showPageLabels: "false" }), setItem: () => {} };
     const missingLayout = { getItem: () => '{"showPageLabels":true,"showSectionLabels":true,"removeOuterSpacing":false}', setItem: () => {} };
     const invalidLayout = { getItem: () => JSON.stringify({ ...PHONE_DISPLAY_DEFAULTS, fullWidthBackgrounds: "true" }), setItem: () => {} };
     for (const storage of [null, malformed, extra, invalidPage, missingLayout, invalidLayout, throwing]) {

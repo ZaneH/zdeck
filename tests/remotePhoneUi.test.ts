@@ -120,11 +120,11 @@ describe("remote phone command gating", () => {
     expect(hidden).toContain('class="phone-header remote-header" hidden=""');
   });
 
-  it("migrates legacy layout choices and applies them only to active control pages", () => {
+  it("applies independent layout choices only to active control pages", () => {
     fixture.remote = makeRemote();
     const storage = {
       getItem: (key: string) => key === "deck.phone.display.v1"
-        ? '{"showSectionLabels":false,"edgeToEdge":true}'
+        ? '{"showPageLabels":false,"showSectionLabels":false,"removeOuterSpacing":true,"fullWidthBackgrounds":true}'
         : key === "deck.phone.showLogo.v1" ? "false" : null,
       setItem: () => {},
     };

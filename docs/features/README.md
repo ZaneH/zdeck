@@ -139,7 +139,6 @@ Choose how active control pages use the phone screen     // deck.phone.display
 │   ├── Top-aligned grids keep normal tile sizes, configured spans and theme sizing rather than stretching 1×1 tiles
 │   └── Tall grids, including framed theme grids, grow the outer section/scroller; paging reaches every control first
 ├── Settings/pairing keep their normal layout; the browser toolbar stays visible (these choices are not fullscreen)
-├── Legacy edge-to-edge preferences migrate to both layout choices enabled with page/section labels hidden; logo visibility follows its separate preference
 ├── Persist each choice per device/browser when applied, separately from deck data and secrets
 └── Load failure -> defaults; save failure -> session-only choice; keep either failure visible
 ```

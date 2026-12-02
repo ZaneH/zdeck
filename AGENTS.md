@@ -17,6 +17,7 @@ For stale phone UI, run `npm run build` and refresh the phone app first. Build/c
 
 ## Invariants
 
+- The product currently has no users. Do not add legacy compatibility or data migrations unless explicitly requested.
 - Settings errors never prevent launch.
 - Remember explicit user configuration across sessions by default (including integration enablement and connection details); save when applied, not only on quit. Keep secrets in the OS credential store, separate from decks, exports, logs and browser storage, and offer a way to forget them. Report persistence failures visibly without blocking launch or silently falling back to plaintext. Restore plugin enablement only for unchanged trusted packages; live execution mode, action requests/results and other transient safety state stay session-only. Add restart/round-trip coverage for new persistent settings.
 - Windows, macOS, and Linux must all be supported. Platform-specific features require supported implementations and verification on all three; silently unsupported behavior is not acceptable.

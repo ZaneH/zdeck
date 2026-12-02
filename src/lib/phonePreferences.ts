@@ -47,22 +47,10 @@ export function loadPhoneDisplay(storage: StorageLike | null): PhoneDisplayPrefe
     const parsed: unknown = JSON.parse(raw);
     if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) throw new Error("Invalid preference");
     const value = parsed as Record<string, unknown>;
-    const legacy = "edgeToEdge" in value;
-    const keys = legacy
-      ? ["showPageLabels", "showSectionLabels", "edgeToEdge"]
-      : Object.keys(PHONE_DISPLAY_DEFAULTS);
-    if (Object.keys(value).some(key => !keys.includes(key))
-      || Object.entries(value).some(([, entry]) => typeof entry !== "boolean")
-      || typeof value.showSectionLabels !== "boolean"
-      || (legacy ? typeof value.edgeToEdge !== "boolean"
-        : keys.some(key => typeof value[key] !== "boolean"))) throw new Error("Invalid preference");
-    return legacy ? {
-      showPageLabels: !value.edgeToEdge && value.showPageLabels !== false,
-      showSectionLabels: !value.edgeToEdge && value.showSectionLabels,
-      removeOuterSpacing: value.edgeToEdge as boolean,
-      fullWidthBackgrounds: value.edgeToEdge as boolean,
-      error: null,
-    } : { ...(value as PhoneDisplayPreferences), error: null };
+    const keys = Object.keys(PHONE_DISPLAY_DEFAULTS);
+    if (Object.keys(value).length !== keys.length
+      || keys.some(key => typeof value[key] !== "boolean")) throw new Error("Invalid preference");
+    return { ...(value as PhoneDisplayPreferences), error: null };
   } catch {
     return { ...PHONE_DISPLAY_DEFAULTS, error: "The display preferences could not be loaded. Using the defaults for this session." };
   }
