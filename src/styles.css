@@ -690,7 +690,9 @@ input[type="range"] { min-height: 44px; accent-color: var(--text-muted); cursor:
 .settings-help > ol, .remote-help > ol { padding-left: 20px; }
 .settings-help li + li, .remote-help li + li { margin-top: var(--settings-gap-small); }
 .plugin-connection-content, .plugin-connection-content form { display: grid; gap: 16px; min-width: 0; }
+.settings-help[open]:has(> .plugin-connection-content) { gap: 0; }
 .plugin-connection-content { padding-top: 16px; }
+.plugin-connection-content form > div:has(> .field) { display: grid; gap: 8px; }
 .plugin-connection-content p { margin: 0; }
 .plugin-connection-content .settings-actions { align-items: center; }
 .plugin-connection-content .setting-help { margin-left: auto; }

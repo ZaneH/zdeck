@@ -34,7 +34,7 @@ function SettingsExample({ initial = "empty", width = 720 }: { initial?: Fixture
       setNote("Demo forgot the saved secret flag. No credential store was touched.");
     },
   };
-  return <div style={{ width, maxWidth: "100%" }}><p className="field-note" role="status">{note}</p>
+  return <div className="settings-card" style={{ width, maxWidth: "100%" }}><p className="field-note" role="status">{note}</p>
     <PluginConnectionSettings id={initial === "stocks" ? "stock-quotes" : "home-assistant"}
       schema={initial === "stocks" ? { tickers: { type: "text", label: "Tickers" } } : schema} trusted={initial !== "untrusted"}
       connected={initial === "connected"} io={io} />
@@ -82,6 +82,12 @@ export const ConfiguredAndForget: Story = { args: { initial: "configured" }, pla
   expect(canvasElement.textContent).not.toContain("example-token");
   const forget = canvas.getByRole("button", { name: "Forget Long-lived access token" });
   expect(forget).toBeEnabled();
+  const summary = canvas.getByText("Connection settings").getBoundingClientRect();
+  const firstField = canvas.getByLabelText("Home Assistant URL").closest("label")!.getBoundingClientRect();
+  expect(firstField.top - summary.bottom).toBeGreaterThanOrEqual(16);
+  expect(firstField.top - summary.bottom).toBeLessThanOrEqual(17);
+  expect(forget.getBoundingClientRect().top - token.getBoundingClientRect().bottom).toBeGreaterThanOrEqual(8);
+  expect(canvas.getByRole("button", { name: "Apply settings" }).getBoundingClientRect().top - forget.getBoundingClientRect().bottom).toBeGreaterThanOrEqual(16);
   await userEvent.click(forget);
   await waitFor(() => expect(canvas.getByText("No secret saved")).toBeVisible());
   expect(forget).toBeDisabled();
