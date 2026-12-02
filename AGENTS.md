@@ -11,6 +11,8 @@ created by the user.
 
 Commit completed work incrementally: one coherent, independently reviewable/revertible change per commit, with its tests and relevant docs. Do not accumulate unrelated changes; report checks and never push unless asked.
 
+For stale phone UI, run `npm run build` and refresh the phone app first. Build/cache-only issues need no code changes or new tests.
+
 ## Feature Map
 
 ## Invariants
