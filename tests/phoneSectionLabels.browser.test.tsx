@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { userEvent, waitFor, within } from "storybook/test";
 import { createDefaultDeck, setCustomTheme } from "../src/lib/deck";
 import { THEMES, type Theme } from "../src/lib/types";
-import { loadPhoneDisplay, normalizePhoneDisplay } from "../src/lib/phonePreferences";
+import { loadPhoneDisplay, PHONE_DISPLAY_DEFAULTS } from "../src/lib/phonePreferences";
 import type { RemotePhoneController } from "../src/lib/useRemotePhone";
 import type { RuntimeTheme } from "../src/lib/runtimeThemes";
 import { validateThemePackage } from "../src/lib/themePackage";
@@ -46,11 +46,11 @@ function makeDeck(theme: Theme | "custom") {
 }
 
 function Preview({ deck }: { deck: ReturnType<typeof makeDeck> }) {
-  const [display, setDisplay] = useState({ edgeToEdge: false, showSectionLabels: true, showPageLabels: true });
+  const [display, setDisplay] = useState(PHONE_DISPLAY_DEFAULTS);
   return <>
     <PhoneDisplaySettings logo={{ showLogo: true, error: null }} display={{ ...display, error: null }}
       onLogoChange={() => {}} onDisplayChange={(key, value) =>
-        setDisplay(current => normalizePhoneDisplay({ ...current, [key]: value }))} />
+        setDisplay(current => ({ ...current, [key]: value }))} />
     <PhoneDeck initialDeck={deck} initialStatus="loaded" mode="native" installedThemes={fixture.themes} displayPreferences={display} />
   </>;
 }
@@ -152,26 +152,44 @@ for (const renderer of ["PhoneDeck", "RemotePhoneApp"] as const) {
         await controls();
         verify(true, true);
         expect(host.querySelector("[data-phone-edge-to-edge]")).toBeNull();
-        await settings();
-        await click(canvas.getByRole("checkbox", { name: "Edge-to-edge controls" }));
-        const pageLabels = canvas.getByRole("checkbox", { name: "Show page labels" });
-        expect(pageLabels).toBeDisabled();
-        expect(pageLabels).not.toBeChecked();
-        const labels = canvas.getByRole("checkbox", { name: "Show section labels" });
-        expect(labels).toBeDisabled();
-        expect(labels).not.toBeChecked();
-        await controls();
-        verify(true, true);
-        await settings();
-        await click(canvas.getByRole("checkbox", { name: "Edge-to-edge controls" }));
-        expect(canvas.getByRole("checkbox", { name: "Show section labels" })).toBeEnabled();
-        expect(canvas.getByRole("checkbox", { name: "Show page labels" })).toBeEnabled();
-        await controls();
-        verify(true, true);
-        if (renderer === "RemotePhoneApp") {
-          await act(async () => { root.unmount(); root = createRoot(host); root.render(render()); });
+        const layout = () => {
+          const main = host.querySelector<HTMLElement>(".phone-main")!;
+          const section = host.querySelector<HTMLElement>("[data-phone-section]")!;
+          return { main: getComputedStyle(main), section: getComputedStyle(section),
+            inset: section.getBoundingClientRect().left - main.getBoundingClientRect().left };
+        };
+        for (const [name, removeOuterSpacing, fullWidthBackgrounds] of [
+          ["Full-width section backgrounds", false, true],
+          ["Remove outer spacing", true, true],
+          ["Full-width section backgrounds", true, false],
+          ["Remove outer spacing", false, false],
+        ] as const) {
+          await settings();
+          await click(canvas.getByRole("checkbox", { name }));
+          for (const label of ["Show page labels", "Show section labels"]) expect(canvas.getByRole("checkbox", { name: label })).toBeEnabled();
+          await controls();
           verify(true, true);
+          const measured = layout();
+          expect(parseFloat(measured.main.gap) === 0).toBe(removeOuterSpacing);
+          expect(Math.abs(measured.inset) < 1).toBe(removeOuterSpacing || fullWidthBackgrounds);
+          if (fullWidthBackgrounds) {
+            expect(measured.section.borderRadius).toBe("0px");
+            expect(parseFloat(measured.section.paddingLeft) === 0).toBe(removeOuterSpacing);
+          }
+          if (renderer === "RemotePhoneApp") {
+            expect(loadPhoneDisplay(localStorage)).toMatchObject({ removeOuterSpacing, fullWidthBackgrounds });
+            await act(async () => { root.unmount(); root = createRoot(host); root.render(render()); });
+            verify(true, true);
+            expect(Math.abs(layout().inset) < 1).toBe(removeOuterSpacing || fullWidthBackgrounds);
+          }
         }
+        // Layout choices never force labels off.
+        await settings();
+        for (const name of ["Remove outer spacing", "Full-width section backgrounds", "Show page labels", "Show section labels"]) {
+          await click(canvas.getByRole("checkbox", { name }));
+        }
+        await controls();
+        verify(false);
       });
     }
   });

@@ -91,7 +91,7 @@ export function PhoneDeck({ subwayTone = "light", initialDeck, initialStatus, mo
 
   const surfaceSection = page.sections[navigation.sectionIndex] ?? page.sections[0];
   const surface = resolveSectionTheme(deck, surfaceSection, installedThemes, subwayTone);
-  const edgeToEdge = displayPreferences.edgeToEdge;
+  const { fullWidthBackgrounds, removeOuterSpacing } = displayPreferences;
 
   const press = (control: Control) => {
     setPressedId(control.id);
@@ -126,10 +126,11 @@ export function PhoneDeck({ subwayTone = "light", initialDeck, initialStatus, mo
       <div className="phone-shell" data-appearance={surface.appearance} data-subway-tone={surface.subwayTone}
         data-custom-theme={surface.custom ? "true" : undefined}
         data-custom-motif={surface.motif ?? undefined}
-        data-phone-edge-to-edge={edgeToEdge ? "true" : undefined}
+        data-phone-full-width={fullWidthBackgrounds ? "true" : undefined}
+        data-phone-remove-spacing={removeOuterSpacing ? "true" : undefined}
         style={{ ...sectionStyle(surfaceSection), ...surface.style }}>
       <UpdateBanner />
-      <header className="phone-header" hidden={edgeToEdge || undefined}>
+      <header className="phone-header">
         <div className="phone-brand">
           <BrandMark />
         </div>
@@ -146,7 +147,7 @@ export function PhoneDeck({ subwayTone = "light", initialDeck, initialStatus, mo
       ) : null}
 
       <main className="phone-main" aria-label={page.name} ref={scrollerRef} {...navigation.pagerProps}>
-        <div className="phone-page-heading" hidden={edgeToEdge || !displayPreferences.showPageLabels}>
+        <div className="phone-page-heading" hidden={!displayPreferences.showPageLabels}>
           <h1>{page.name}</h1>
         </div>
 
@@ -160,12 +161,12 @@ export function PhoneDeck({ subwayTone = "light", initialDeck, initialStatus, mo
             data-custom-motif={section.customTheme ? resolved.motif ?? undefined : undefined}
             style={{ ...sectionStyle(section), ...resolved.style }}
             aria-labelledby={`phone-section-${section.id}`}
-            data-phone-edge-to-edge={edgeToEdge ? "true" : undefined}
+            data-phone-edge-to-edge={fullWidthBackgrounds ? "true" : undefined}
           >
             <h2 id={`phone-section-${section.id}`} className="section-heading" data-labels-hidden={!displayPreferences.showSectionLabels || undefined}>{section.name}</h2>
             {resolved.missing ? <p className="theme-recovery" role="alert">Installed theme unavailable; this section uses its built-in base.</p> : null}
             <StyledControlSurface theme={resolved} title={`${section.name} themed controls`} accent={section.accent ?? deck.accent}
-              edgeToEdge={edgeToEdge}>
+              edgeToEdge={fullWidthBackgrounds}>
             <div className="phone-grid">
               {section.controls.map((control) => (
                 <ControlTile

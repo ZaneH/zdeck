@@ -3,7 +3,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 import { cdp, page } from "@vitest/browser/context";
 import { createDefaultDeck } from "../lib/deck";
-import { loadPhoneDisplay, loadPhoneLogo, normalizePhoneDisplay, savePhoneDisplay, savePhoneLogo } from "../lib/phonePreferences";
+import { loadPhoneDisplay, loadPhoneLogo, PHONE_DISPLAY_DEFAULTS, savePhoneDisplay, savePhoneLogo } from "../lib/phonePreferences";
 import { ControlTile } from "./ControlTile";
 import rawManifest from "../../plugins/home-assistant/manifest.json";
 import { parsePluginManifest } from "../lib/plugin";
@@ -45,7 +45,7 @@ function EdgeFixture({ theme, count, showSectionLabels, edgeToEdge = true, multi
     initialDeck={deck}
     initialStatus="empty"
     mode="native"
-    displayPreferences={{ edgeToEdge, showSectionLabels, showPageLabels: true }}
+    displayPreferences={{ removeOuterSpacing: edgeToEdge, fullWidthBackgrounds: edgeToEdge, showSectionLabels: !edgeToEdge && showSectionLabels, showPageLabels: !edgeToEdge }}
   />;
 }
 
@@ -179,7 +179,7 @@ export const MacintoshPageHeader: Story = {
     const deck = edgeDeck("macintosh", 4);
     deck.theme = "macintosh";
     return <PhoneDeck initialDeck={deck} initialStatus="loaded" mode="native"
-      displayPreferences={{ edgeToEdge: false, showSectionLabels: false, showPageLabels: true }} />;
+      displayPreferences={{ ...PHONE_DISPLAY_DEFAULTS, showSectionLabels: false }} />;
   },
   play: async ({ canvasElement }) => {
     for (const [width, height] of [[390, 844], [844, 390]]) {
@@ -292,7 +292,7 @@ export const TallFramedSections: Story = {
     initialDeck={tallFramedDeck(14)}
     initialStatus="empty"
     mode="native"
-    displayPreferences={{ edgeToEdge: true, showSectionLabels: true, showPageLabels: true }}
+    displayPreferences={{ removeOuterSpacing: true, fullWidthBackgrounds: true, showSectionLabels: false, showPageLabels: false }}
   />,
   play: async ({ canvasElement }) => {
     await page.viewport(320, 568);
@@ -377,13 +377,13 @@ export const HiddenLabelsRemainAccessible: Story = {
 };
 
 function LabelToggleFixture({ theme }: { theme: "glass" | "subway" }) {
-  const [display, setDisplay] = useState({ edgeToEdge: false, showSectionLabels: true, showPageLabels: true });
+  const [display, setDisplay] = useState(PHONE_DISPLAY_DEFAULTS);
   const deck = edgeDeck(theme, 4);
   deck.pages[0].sections[0].name = deck.pages[0].name;
   return <>
     <PhoneDisplaySettings logo={{ showLogo: true, error: null }} display={{ ...display, error: null }}
       onLogoChange={() => {}} onDisplayChange={(key, value) =>
-        setDisplay(current => normalizePhoneDisplay({ ...current, [key]: value }))} />
+        setDisplay(current => ({ ...current, [key]: value }))} />
     <PhoneDeck initialDeck={deck} initialStatus="loaded" mode="native" displayPreferences={display} />
   </>;
 }
@@ -428,7 +428,8 @@ function SettingsFixture() {
     }}
     onDisplayChange={(key, value) => {
       setDisplay((current) => {
-        const next = normalizePhoneDisplay({ ...current, [key]: value });
+        const { error: _error, ...preferences } = current;
+        const next = { ...preferences, [key]: value };
         const saved = savePhoneDisplay(storage, next);
         return { ...next, error: saved ? null : "The display preferences were not saved. They only apply for this session." };
       });
@@ -503,29 +504,19 @@ export const DisplaySettings: Story = {
   play: async ({ canvasElement }) => {
     await page.viewport(390, 844);
     expect(getComputedStyle(canvasElement.querySelector(".phone-main")!).paddingBottom).toBe("44px");
-    const boxes = () => Array.from(canvasElement.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'));
-    const edge = boxes()[1]!;
-    const labels = boxes()[2]!;
-    expect(labels.checked).toBe(true);
-    expect(edge.checked).toBe(false);
-    await userEvent.click(edge);
-    expect(labels.checked).toBe(false);
-    expect(labels).toBeDisabled();
-    expect(getComputedStyle(labels).cursor).toBe("not-allowed");
-    expect(getComputedStyle(labels.closest("label")!).cursor).toBe("not-allowed");
-    expect(edge.checked).toBe(true);
-    expect(loadPhoneDisplay(window.localStorage)).toMatchObject({ showSectionLabels: false, edgeToEdge: true, error: null });
-    await userEvent.click(within(canvasElement).getByRole("button", { name: "Reopen settings" }));
-    expect(boxes()[1]).toBeChecked();
-    expect(boxes()[2]).not.toBeChecked();
-    expect(boxes()[2]).toBeDisabled();
-    await userEvent.click(boxes()[1]);
-    expect(boxes()[2]).toBeEnabled();
-    expect(boxes()[2]).not.toBeChecked();
-    await userEvent.click(boxes()[2]);
-    await userEvent.click(within(canvasElement).getByRole("button", { name: "Reopen settings" }));
-    expect(boxes()[1]).not.toBeChecked();
-    expect(boxes()[2]).toBeChecked();
-    expect(boxes()[2]).toBeEnabled();
+    const canvas = within(canvasElement);
+    for (const name of ["Remove outer spacing", "Full-width section backgrounds"]) {
+      expect(canvas.getByRole("checkbox", { name })).not.toBeChecked();
+      await userEvent.click(canvas.getByRole("checkbox", { name }));
+    }
+    expect(loadPhoneDisplay(window.localStorage)).toEqual({ ...PHONE_DISPLAY_DEFAULTS, removeOuterSpacing: true, fullWidthBackgrounds: true, error: null });
+    await userEvent.click(canvas.getByRole("button", { name: "Reopen settings" }));
+    for (const name of ["Remove outer spacing", "Full-width section backgrounds", "Show page labels", "Show section labels"]) {
+      const box = canvas.getByRole("checkbox", { name });
+      expect(box).toBeChecked();
+      expect(box).toBeEnabled();
+      expect(getComputedStyle(box).cursor).toBe("pointer");
+      expect(getComputedStyle(box.closest("label")!).cursor).toBe("pointer");
+    }
   },
 };

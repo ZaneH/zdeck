@@ -1682,36 +1682,43 @@ body:has(.control-tile.is-dragging), body:has(.control-tile.is-dragging) * { cur
   :is([data-custom-theme], .deck-sections[data-custom-motif]) { background-image: none !important; }
 }
 
-/* Edge-to-edge is an active control-page mode; Settings and pairing keep their normal chrome. */
-.remote-app[data-phone-edge-to-edge="true"] > .phone-header,
-.phone-shell[data-phone-edge-to-edge="true"] > .phone-header,
-.remote-app[data-phone-edge-to-edge="true"] .phone-page-heading,
-.phone-shell[data-phone-edge-to-edge="true"] .phone-page-heading { display: none; }
-.remote-app[data-phone-edge-to-edge="true"] .phone-main,
-.phone-shell[data-phone-edge-to-edge="true"] .phone-main { margin-top: 0; padding: max(0px, env(safe-area-inset-top)) 0 0; gap: 0; }
-.remote-app[data-phone-edge-to-edge="true"] > .phone-header[hidden] + .phone-main { margin-top: 0; }
+/* Independent control-page layout choices; Settings and pairing keep normal spacing. */
+:is(.remote-app, .phone-shell)[data-phone-remove-spacing="true"] .phone-main {
+  margin-top: 0;
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px);
+  gap: 0;
+}
+:is(.remote-app, .phone-shell)[data-phone-remove-spacing="true"] > .phone-header[hidden] + .phone-main { margin-top: 0; }
+:is(.remote-app, .phone-shell)[data-phone-full-width="true"] .phone-main { padding-inline: 0; }
+:is(.remote-app, .phone-shell)[data-phone-full-width="true"] .phone-main > :not(.phone-section) {
+  margin-inline: max(16px, env(safe-area-inset-left, 0px)) max(16px, env(safe-area-inset-right, 0px));
+}
+:is(.remote-app, .phone-shell)[data-phone-full-width="true"][data-phone-remove-spacing="true"] .phone-main > :not(.phone-section) {
+  margin-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
+}
 .phone-section[data-phone-edge-to-edge="true"] {
   display: flex;
   flex-direction: column;
   /* Paint the full width while keeping controls clear of landscape cutouts. */
-  padding: 0 env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px);
+  padding: 0 max(16px, env(safe-area-inset-right, 0px)) 0 max(16px, env(safe-area-inset-left, 0px));
   border: 0;
   border-radius: 0;
   box-shadow: none;
   max-width: none;
 }
-.remote-app[data-phone-edge-to-edge="true"] .phone-section + .phone-section,
-.phone-shell[data-phone-edge-to-edge="true"] .phone-section + .phone-section { margin-top: 0; }
+:is(.remote-app, .phone-shell)[data-phone-remove-spacing="true"] .phone-section + .phone-section { margin-top: 0; }
+:is(.remote-app, .phone-shell)[data-phone-remove-spacing="true"] .phone-section[data-phone-edge-to-edge="true"] {
+  padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
+}
 /* Settings/empty pages and trailing notices still need their own bottom clearance. */
 :is(.phone-shell, .remote-app) .phone-main:not(:has(> .phone-section)) { padding-bottom: max(44px, env(safe-area-inset-bottom)); }
 .phone-main:has(> .phone-section) > :last-child:not(.phone-section) { margin-bottom: max(44px, env(safe-area-inset-bottom)); }
 /* Keep bottom clearance inside each section: scrollport padding exposes the next section. */
 .phone-main > .phone-section { padding-bottom: max(44px, env(safe-area-inset-bottom)); }
-.phone-main > .phone-section[data-phone-edge-to-edge="true"] { padding-bottom: env(safe-area-inset-bottom, 0px); }
+:is(.remote-app, .phone-shell)[data-phone-remove-spacing="true"] .phone-main > .phone-section { padding-bottom: env(safe-area-inset-bottom, 0px); }
 /* Fill the section backdrop, not its grid rows; configured tile spans keep normal sizing. */
 .phone-section[data-phone-edge-to-edge="true"] > .phone-grid { flex: 0 0 auto; align-content: start; }
 /* Outrank theme heading decoration while preserving the section's accessible name. */
-.phone-section[data-phone-edge-to-edge="true"] > .section-heading,
 .phone-section > .section-heading[data-labels-hidden="true"] {
   position: absolute;
   width: 1px;

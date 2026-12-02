@@ -131,14 +131,15 @@ Status: implemented with automated browser/unit coverage; physical-phone and Win
 
 ```text
 Choose how active control pages use the phone screen     // deck.phone.display
-├── Show page labels -> ON by default; hide the page title independently of section labels or edge-to-edge controls
+├── Show page labels -> ON by default; hide the page title independently of section labels and layout choices
 ├── Show section labels -> ON by default; hidden labels remain accessible names
-├── Edge-to-edge controls -> OFF by default
-│   ├── Active control pages hide the in-app logo, page title and section headings; accessible page/section names remain, and Settings/pairing keep normal chrome
-│   ├── Edge-to-edge section backgrounds fill the viewport width, including landscape safe areas, while controls stay inside the insets; top-aligned grids keep normal tile sizes, configured spans and theme sizing rather than stretching 1×1 tiles
-│   ├── Tall grids, including framed theme grids, grow the outer section/scroller; paging reaches every control first
-│   ├── Browser toolbar stays visible; edge-to-edge is not browser fullscreen (installed/standalone PWA comes closest)
-│   └── Safe-area insets on every edge stay clear of controls
+├── Remove outer spacing -> OFF by default; remove page margins, inter-section gaps and trailing section clearance except safe-area insets
+├── Full-width section backgrounds -> OFF by default; extend section backgrounds to the screen edges without hiding labels or the logo
+│   ├── With outer spacing retained, controls keep side gutters; with spacing removed, only safe-area insets remain
+│   ├── Top-aligned grids keep normal tile sizes, configured spans and theme sizing rather than stretching 1×1 tiles
+│   └── Tall grids, including framed theme grids, grow the outer section/scroller; paging reaches every control first
+├── Settings/pairing keep their normal layout; the browser toolbar stays visible (these choices are not fullscreen)
+├── Legacy edge-to-edge preferences migrate to both layout choices enabled with page/section labels hidden; logo visibility follows its separate preference
 ├── Persist each choice per device/browser when applied, separately from deck data and secrets
 └── Load failure -> defaults; save failure -> session-only choice; keep either failure visible
 ```

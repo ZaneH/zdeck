@@ -22,10 +22,10 @@ import { getStorage } from "../lib/persistence";
 import {
   loadPhoneDisplay,
   loadPhoneLogo,
-  normalizePhoneDisplay,
   savePhoneDisplay,
   savePhoneLogo,
   type PhoneDisplayPreference,
+  type PhoneDisplayPreferences,
 } from "../lib/phonePreferences";
 import { usePhoneViewportTheme } from "../lib/usePhoneViewportTheme";
 import {
@@ -118,14 +118,14 @@ export function PhoneDisplaySettings({
   logo: { showLogo: boolean; error: string | null };
   display: PhoneDisplayPreference;
   onLogoChange: (showLogo: boolean) => void;
-  onDisplayChange: (key: "showPageLabels" | "showSectionLabels" | "edgeToEdge", value: boolean) => void;
+  onDisplayChange: (key: keyof PhoneDisplayPreferences, value: boolean) => void;
 }) {
   return (
     <section className="settings-card" aria-labelledby="phone-display-heading">
       <h2 id="phone-display-heading" className="settings-heading">
         Display
         <HelpTooltip label="About phone display">
-          Page labels name the current page; section labels name each group of controls. Edge-to-edge turns both labels off and hides the logo while active; Settings and pairing are unchanged. Safe-area insets stay clear.
+          Page labels name the current page; section labels name each group of controls. Remove outer spacing reduces the margins around control sections. Full-width section backgrounds extend to the sides of the screen. These choices are independent; Settings and pairing keep their normal layout, and controls stay clear of safe-area insets.
         </HelpTooltip>
       </h2>
       <label className="desktop-close-choice">
@@ -133,17 +133,22 @@ export function PhoneDisplaySettings({
         <span>Show zDeck logo</span>
       </label>
       <label className="desktop-close-choice">
-        <input type="checkbox" checked={display.edgeToEdge} onChange={(event) =>
-          onDisplayChange("edgeToEdge", event.target.checked)} />
-        <span>Edge-to-edge controls</span>
+        <input type="checkbox" checked={display.removeOuterSpacing} onChange={(event) =>
+          onDisplayChange("removeOuterSpacing", event.target.checked)} />
+        <span>Remove outer spacing</span>
       </label>
       <label className="desktop-close-choice">
-        <input type="checkbox" checked={display.showPageLabels} disabled={display.edgeToEdge} onChange={(event) =>
+        <input type="checkbox" checked={display.fullWidthBackgrounds} onChange={(event) =>
+          onDisplayChange("fullWidthBackgrounds", event.target.checked)} />
+        <span>Full-width section backgrounds</span>
+      </label>
+      <label className="desktop-close-choice">
+        <input type="checkbox" checked={display.showPageLabels} onChange={(event) =>
           onDisplayChange("showPageLabels", event.target.checked)} />
         <span>Show page labels</span>
       </label>
       <label className="desktop-close-choice">
-        <input type="checkbox" checked={display.showSectionLabels} disabled={display.edgeToEdge} onChange={(event) =>
+        <input type="checkbox" checked={display.showSectionLabels} onChange={(event) =>
           onDisplayChange("showSectionLabels", event.target.checked)} />
         <span>Show section labels</span>
       </label>
@@ -259,9 +264,10 @@ export function RemotePhoneApp({ initialInvite }: { initialInvite: string | null
     setShowSettings(id === SETTINGS_PAGE_ID);
     if (id !== SETTINGS_PAGE_ID) remote.setPage(id);
   };
-  const updateDisplay = (key: "showPageLabels" | "showSectionLabels" | "edgeToEdge", value: boolean) => {
+  const updateDisplay = (key: keyof PhoneDisplayPreferences, value: boolean) => {
     setDisplayPreference((current) => {
-      const next = normalizePhoneDisplay({ ...current, [key]: value });
+      const { error: _error, ...preferences } = current;
+      const next = { ...preferences, [key]: value };
       const saved = savePhoneDisplay(getStorage(), next);
       return { ...next, error: saved ? null : "The display preferences were not saved. They only apply for this session." };
     });
@@ -436,7 +442,8 @@ export function RemotePhoneApp({ initialInvite }: { initialInvite: string | null
   }
 
     const active = remote.phase === "active";
-    const edgeToEdge = active && !showSettings && displayPreference.edgeToEdge;
+    const fullWidthBackgrounds = active && !showSettings && displayPreference.fullWidthBackgrounds;
+    const removeOuterSpacing = active && !showSettings && displayPreference.removeOuterSpacing;
     const controlsDisabled = !active || remote.busyControlId !== null;
     const transientCommand = active && remote.busyControlId !== null;
     const latestActivity = remote.activity[0];
@@ -445,9 +452,10 @@ export function RemotePhoneApp({ initialInvite }: { initialInvite: string | null
     <div className="remote-app" data-state={remote.phase} data-appearance={surface.appearance} data-subway-tone={surface.subwayTone}
       data-custom-theme={surface.custom ? "true" : undefined}
       data-custom-motif={surface.motif ?? undefined}
-      data-phone-edge-to-edge={edgeToEdge ? "true" : undefined}
+      data-phone-full-width={fullWidthBackgrounds ? "true" : undefined}
+      data-phone-remove-spacing={removeOuterSpacing ? "true" : undefined}
       style={{ ...sectionStyle(surfaceSection), ...surface.style }}>
-      <header className="phone-header remote-header" hidden={edgeToEdge || (!logoPreference.showLogo && active)}>
+      <header className="phone-header remote-header" hidden={!logoPreference.showLogo && active}>
         {logoPreference.showLogo ? <div className="phone-brand"><BrandMark /></div> : null}
         {active ? null : (
           <span className="remote-connection" data-state={remote.phase}>
@@ -457,7 +465,7 @@ export function RemotePhoneApp({ initialInvite }: { initialInvite: string | null
       </header>
 
       <main className="phone-main" id="main" aria-label={showSettings ? "Settings" : page.name} ref={scrollerRef} {...navigation.pagerProps}>
-        <div className="phone-page-heading" hidden={edgeToEdge || (!showSettings && !displayPreference.showPageLabels)}>
+        <div className="phone-page-heading" hidden={!showSettings && !displayPreference.showPageLabels}>
           <h1>{showSettings ? "Settings" : page.name}</h1>
         </div>
 
@@ -473,12 +481,12 @@ export function RemotePhoneApp({ initialInvite }: { initialInvite: string | null
             data-custom-motif={section.customTheme ? resolved.motif ?? undefined : undefined}
             style={{ ...sectionStyle(section), ...resolved.style }}
             aria-labelledby={`remote-section-${section.id}`}
-            data-phone-edge-to-edge={edgeToEdge ? "true" : undefined}
+            data-phone-edge-to-edge={fullWidthBackgrounds ? "true" : undefined}
           >
             <h2 id={`remote-section-${section.id}`} className="section-heading" data-labels-hidden={!displayPreference.showSectionLabels || undefined}>{section.name}</h2>
             {resolved.missing && catalogEnabled && !awaitingTheme ? <p className="theme-recovery" role="alert">Installed theme unavailable; this section uses its built-in base.</p> : null}
             <StyledControlSurface theme={resolved} title={`${section.name} themed controls`} accent={section.accent ?? deck.accent}
-              edgeToEdge={edgeToEdge}>
+              edgeToEdge={fullWidthBackgrounds}>
             <div className="phone-grid">
               {section.controls.map((control) => (
                 <ControlTile

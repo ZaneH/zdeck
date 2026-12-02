@@ -120,7 +120,7 @@ describe("remote phone command gating", () => {
     expect(hidden).toContain('class="phone-header remote-header" hidden=""');
   });
 
-  it("shows both display choices and applies edge-to-edge only to active control pages", () => {
+  it("migrates legacy layout choices and applies them only to active control pages", () => {
     fixture.remote = makeRemote();
     const storage = {
       getItem: (key: string) => key === "deck.phone.display.v1"
@@ -141,10 +141,14 @@ describe("remote phone command gating", () => {
     const settings = render();
     expect(settings).not.toContain('data-phone-edge-to-edge="true"');
     expect(settings).toContain("Show section labels");
-    expect(settings).toContain("Edge-to-edge controls");
-    expect(settings).toMatch(/<input type="checkbox" disabled=""\/>[\s\S]*?<span>Show section labels<\/span>/);
-    expect(settings.indexOf("Edge-to-edge controls</span>")).toBeLessThan(settings.indexOf("Show section labels</span>"));
-    expect(settings).toMatch(/<input type="checkbox" checked=""\/>[\s\S]*?<span>Edge-to-edge controls<\/span>/);
+    expect(settings).not.toContain("Edge-to-edge controls");
+    expect(settings).not.toContain('data-phone-remove-spacing="true"');
+    expect(settings).not.toContain('data-phone-full-width="true"');
+    expect(settings).not.toContain('type="checkbox" disabled=""');
+    expect(settings).toContain("Remove outer spacing");
+    expect(settings).toContain("Full-width section backgrounds");
+    expect(settings).toMatch(/<input type="checkbox" checked=""\/>[\s\S]*?<span>Remove outer spacing<\/span>/);
+    expect(settings).toMatch(/<input type="checkbox" checked=""\/>[\s\S]*?<span>Full-width section backgrounds<\/span>/);
   });
 
   it("reports malformed display storage without blocking active controls", () => {
