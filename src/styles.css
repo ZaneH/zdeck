@@ -817,7 +817,7 @@ details[open] > .disclosure::before { transform: rotate(45deg); }
 }
 .phone-section { flex: 0 0 auto; min-height: 100%; }
 .phone-page-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-.phone-page-heading h1 { min-width: 0; overflow-wrap: anywhere; font-size: 18px; font-weight: 550; letter-spacing: -.3px; }
+.phone-page-heading h1 { flex: 1; min-width: 0; margin: 0; overflow-wrap: anywhere; color: var(--text); font-size: 13px; font-weight: 550; letter-spacing: 0; }
 .remote-app .settings-heading { position: relative; display: flex; align-items: center; gap: 8px; }
 .remote-app .settings-heading .setting-help { position: static; }
 .remote-app .settings-heading .setting-tooltip { top: 100%; left: 0; right: auto; width: min(280px, calc(100vw - 32px)); }
@@ -1430,8 +1430,12 @@ details[open] > .disclosure::before { transform: rotate(45deg); }
 :is(.deck-section, .phone-section)[data-appearance="macintosh"] { --focus: #000; padding: 10px 12px 12px; border: 1px solid var(--section-border); background: var(--section-bg); box-shadow: var(--section-shadow); }
 :is(.deck-section, .phone-section)[data-appearance="macintosh"] .section-heading { display: flex; align-items: center; gap: 8px; color: var(--text); letter-spacing: 0; text-align: center; }
 :is(.deck-section, .phone-section)[data-appearance="macintosh"] .section-heading::before,
-:is(.deck-section, .phone-section)[data-appearance="macintosh"] .section-heading::after { content: ""; flex: 1; min-width: 8px; height: 13px; background: repeating-linear-gradient(#000 0 1px, #fff 1px 3px); }
+:is(.deck-section, .phone-section)[data-appearance="macintosh"] .section-heading::after,
+:is(.phone-shell, .remote-app)[data-appearance="macintosh"] .phone-page-heading h1::before,
+:is(.phone-shell, .remote-app)[data-appearance="macintosh"] .phone-page-heading h1::after { content: ""; flex: 1; min-width: 8px; height: 13px; background: repeating-linear-gradient(#000 0 1px, #fff 1px 3px); }
 .deck-section[data-appearance="macintosh"] .deck-section-head { background: repeating-linear-gradient(#000 0 1px, #fff 1px 3px); border-bottom: 1px solid var(--border); padding-bottom: 6px; }
+:is(.phone-shell, .remote-app)[data-appearance="macintosh"] .phone-page-heading { padding: 6px 8px; border: 1px solid var(--border); box-shadow: var(--section-shadow); }
+:is(.phone-shell, .remote-app)[data-appearance="macintosh"] .phone-page-heading h1 { display: flex; align-items: center; gap: 8px; text-align: center; }
 .deck-section[data-appearance="macintosh"] :is(.section-name-input, .section-actions, .section-drag) { background: var(--surface); }
 :is(.deck-section, .phone-section)[data-appearance="macintosh"] .control-tile { --control-accent: #000; transition: none; }
 :is(.deck-section, .phone-section)[data-appearance="macintosh"] .control-tile[data-variant="phone"] { animation: none; }
@@ -1512,7 +1516,8 @@ details[open] > .disclosure::before { transform: rotate(45deg); }
   text-transform: uppercase;
 }
 :is(.deck-section, .phone-section)[data-appearance="subway"] .section-heading::before { content: ""; flex: none; width: 10px; height: 10px; background: var(--control-accent); }
-.deck-section[data-appearance="subway"] .deck-section-head { padding-bottom: 6px; border-bottom: 1px solid var(--border); }
+.deck-section[data-appearance="subway"] .deck-section-head,
+:is(.phone-shell, .remote-app)[data-appearance="subway"] .phone-page-heading { padding-bottom: 6px; border-bottom: 1px solid var(--border); }
 .deck-section[data-appearance="subway"] :is(.section-name-input, .section-actions, .section-drag) { background: var(--surface); }
 :is(.deck-section, .phone-section)[data-appearance="subway"] .control-tile {
   border-color: transparent;

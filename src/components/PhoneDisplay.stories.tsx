@@ -174,6 +174,31 @@ export const DefaultSectionsNoPeek: Story = {
 export const SubwaySectionsNoPeek: Story = {
   ...DefaultSectionsNoPeek, args: { ...DefaultSectionsNoPeek.args, theme: "subway" },
 };
+export const MacintoshPageHeader: Story = {
+  render: () => {
+    const deck = edgeDeck("macintosh", 4);
+    deck.theme = "macintosh";
+    return <PhoneDeck initialDeck={deck} initialStatus="loaded" mode="native"
+      displayPreferences={{ edgeToEdge: false, showSectionLabels: false }} />;
+  },
+  play: async ({ canvasElement }) => {
+    for (const [width, height] of [[390, 844], [844, 390]]) {
+      await atViewport(width, height, () => {
+        const header = canvasElement.querySelector<HTMLElement>(".phone-page-heading")!;
+        const title = header.querySelector<HTMLElement>("h1")!;
+        expect(title).toBeVisible();
+        expect(getComputedStyle(title).fontSize).toBe("13px");
+        expect(getComputedStyle(header).borderTopWidth).toBe("1px");
+        for (const pseudo of ["::before", "::after"]) {
+          expect(getComputedStyle(title, pseudo).backgroundImage).toContain("repeating-linear-gradient");
+        }
+        expect(header.querySelector("button, input")).toBeNull();
+        expect(header.scrollWidth).toBeLessThanOrEqual(header.clientWidth);
+      });
+    }
+  },
+};
+
 export const MacintoshSectionsNoPeek: Story = {
   ...DefaultSectionsNoPeek, args: { ...DefaultSectionsNoPeek.args, theme: "macintosh" },
 };
