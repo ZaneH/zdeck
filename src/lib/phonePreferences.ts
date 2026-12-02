@@ -5,6 +5,7 @@ const DISPLAY_KEY = "deck.phone.display.v1";
 const SIGNED_OUT_KEY = "deck.phone.signedOut.v1";
 
 export type PhoneDisplayPreferences = {
+  showPageLabels: boolean;
   showSectionLabels: boolean;
   edgeToEdge: boolean;
 };
@@ -12,6 +13,7 @@ export type PhoneDisplayPreferences = {
 export type PhoneDisplayPreference = PhoneDisplayPreferences & { error: string | null };
 
 export const PHONE_DISPLAY_DEFAULTS: PhoneDisplayPreferences = {
+  showPageLabels: true,
   showSectionLabels: true,
   edgeToEdge: false,
 };
@@ -36,7 +38,11 @@ export function savePhoneLogo(storage: StorageLike | null, showLogo: boolean): b
 }
 
 export function normalizePhoneDisplay(preferences: PhoneDisplayPreferences): PhoneDisplayPreferences {
-  return { showSectionLabels: !preferences.edgeToEdge && preferences.showSectionLabels, edgeToEdge: preferences.edgeToEdge };
+  return {
+    showPageLabels: !preferences.edgeToEdge && preferences.showPageLabels,
+    showSectionLabels: !preferences.edgeToEdge && preferences.showSectionLabels,
+    edgeToEdge: preferences.edgeToEdge,
+  };
 }
 
 export function loadPhoneDisplay(storage: StorageLike | null): PhoneDisplayPreference {
@@ -46,12 +52,13 @@ export function loadPhoneDisplay(storage: StorageLike | null): PhoneDisplayPrefe
     if (raw === null) return { ...PHONE_DISPLAY_DEFAULTS, error: null };
     const parsed: unknown = JSON.parse(raw);
     if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)
-      || Object.keys(parsed).length !== 2
+      || Object.keys(parsed).some(key => !["showPageLabels", "showSectionLabels", "edgeToEdge"].includes(key))
+      || ("showPageLabels" in parsed && typeof parsed.showPageLabels !== "boolean")
       || typeof (parsed as Record<string, unknown>).showSectionLabels !== "boolean"
       || typeof (parsed as Record<string, unknown>).edgeToEdge !== "boolean") {
       throw new Error("Invalid preference");
     }
-    const value = parsed as PhoneDisplayPreferences;
+    const value = { showPageLabels: true, ...parsed } as PhoneDisplayPreferences;
     return { ...normalizePhoneDisplay(value), error: null };
   } catch {
     return { ...PHONE_DISPLAY_DEFAULTS, error: "The display preferences could not be loaded. Using the defaults for this session." };

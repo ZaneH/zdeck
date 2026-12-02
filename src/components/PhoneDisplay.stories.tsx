@@ -45,7 +45,7 @@ function EdgeFixture({ theme, count, showSectionLabels, edgeToEdge = true, multi
     initialDeck={deck}
     initialStatus="empty"
     mode="native"
-    displayPreferences={{ edgeToEdge, showSectionLabels }}
+    displayPreferences={{ edgeToEdge, showSectionLabels, showPageLabels: true }}
   />;
 }
 
@@ -179,7 +179,7 @@ export const MacintoshPageHeader: Story = {
     const deck = edgeDeck("macintosh", 4);
     deck.theme = "macintosh";
     return <PhoneDeck initialDeck={deck} initialStatus="loaded" mode="native"
-      displayPreferences={{ edgeToEdge: false, showSectionLabels: false }} />;
+      displayPreferences={{ edgeToEdge: false, showSectionLabels: false, showPageLabels: true }} />;
   },
   play: async ({ canvasElement }) => {
     for (const [width, height] of [[390, 844], [844, 390]]) {
@@ -292,7 +292,7 @@ export const TallFramedSections: Story = {
     initialDeck={tallFramedDeck(14)}
     initialStatus="empty"
     mode="native"
-    displayPreferences={{ edgeToEdge: true, showSectionLabels: true }}
+    displayPreferences={{ edgeToEdge: true, showSectionLabels: true, showPageLabels: true }}
   />,
   play: async ({ canvasElement }) => {
     await page.viewport(320, 568);
@@ -377,7 +377,7 @@ export const HiddenLabelsRemainAccessible: Story = {
 };
 
 function LabelToggleFixture({ theme }: { theme: "glass" | "subway" }) {
-  const [display, setDisplay] = useState({ edgeToEdge: false, showSectionLabels: true });
+  const [display, setDisplay] = useState({ edgeToEdge: false, showSectionLabels: true, showPageLabels: true });
   const deck = edgeDeck(theme, 4);
   deck.pages[0].sections[0].name = deck.pages[0].name;
   return <>

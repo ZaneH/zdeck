@@ -131,6 +131,7 @@ Status: implemented with automated browser/unit coverage; physical-phone and Win
 
 ```text
 Choose how active control pages use the phone screen     // deck.phone.display
+├── Show page labels -> ON by default; hide the page title independently of section labels or edge-to-edge controls
 ├── Show section labels -> ON by default; hidden labels remain accessible names
 ├── Edge-to-edge controls -> OFF by default
 │   ├── Active control pages hide the in-app logo, page title and section headings; accessible page/section names remain, and Settings/pairing keep normal chrome

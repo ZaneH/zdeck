@@ -819,6 +819,7 @@ details[open] > .disclosure::before { transform: rotate(45deg); }
 }
 .phone-section { flex: 0 0 auto; min-height: 100%; }
 .phone-page-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.phone-page-heading[hidden] { display: none; }
 .phone-page-heading h1 { flex: 1; min-width: 0; margin: 0; overflow-wrap: anywhere; color: var(--text); font-size: 13px; font-weight: 550; letter-spacing: 0; }
 .remote-app .settings-heading { position: relative; display: flex; align-items: center; gap: 8px; }
 .remote-app .settings-heading .setting-help { position: static; }

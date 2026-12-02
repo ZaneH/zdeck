@@ -118,14 +118,14 @@ export function PhoneDisplaySettings({
   logo: { showLogo: boolean; error: string | null };
   display: PhoneDisplayPreference;
   onLogoChange: (showLogo: boolean) => void;
-  onDisplayChange: (key: "showSectionLabels" | "edgeToEdge", value: boolean) => void;
+  onDisplayChange: (key: "showPageLabels" | "showSectionLabels" | "edgeToEdge", value: boolean) => void;
 }) {
   return (
     <section className="settings-card" aria-labelledby="phone-display-heading">
       <h2 id="phone-display-heading" className="settings-heading">
         Display
         <HelpTooltip label="About phone display">
-          Section labels name each group of controls. Edge-to-edge turns section labels off and hides the logo and page title while active; Settings and pairing are unchanged. Safe-area insets stay clear.
+          Page labels name the current page; section labels name each group of controls. Edge-to-edge turns both labels off and hides the logo while active; Settings and pairing are unchanged. Safe-area insets stay clear.
         </HelpTooltip>
       </h2>
       <label className="desktop-close-choice">
@@ -136,6 +136,11 @@ export function PhoneDisplaySettings({
         <input type="checkbox" checked={display.edgeToEdge} onChange={(event) =>
           onDisplayChange("edgeToEdge", event.target.checked)} />
         <span>Edge-to-edge controls</span>
+      </label>
+      <label className="desktop-close-choice">
+        <input type="checkbox" checked={display.showPageLabels} disabled={display.edgeToEdge} onChange={(event) =>
+          onDisplayChange("showPageLabels", event.target.checked)} />
+        <span>Show page labels</span>
       </label>
       <label className="desktop-close-choice">
         <input type="checkbox" checked={display.showSectionLabels} disabled={display.edgeToEdge} onChange={(event) =>
@@ -254,7 +259,7 @@ export function RemotePhoneApp({ initialInvite }: { initialInvite: string | null
     setShowSettings(id === SETTINGS_PAGE_ID);
     if (id !== SETTINGS_PAGE_ID) remote.setPage(id);
   };
-  const updateDisplay = (key: "showSectionLabels" | "edgeToEdge", value: boolean) => {
+  const updateDisplay = (key: "showPageLabels" | "showSectionLabels" | "edgeToEdge", value: boolean) => {
     setDisplayPreference((current) => {
       const next = normalizePhoneDisplay({ ...current, [key]: value });
       const saved = savePhoneDisplay(getStorage(), next);
@@ -452,7 +457,7 @@ export function RemotePhoneApp({ initialInvite }: { initialInvite: string | null
       </header>
 
       <main className="phone-main" id="main" aria-label={showSettings ? "Settings" : page.name} ref={scrollerRef} {...navigation.pagerProps}>
-        <div className="phone-page-heading" hidden={edgeToEdge}>
+        <div className="phone-page-heading" hidden={edgeToEdge || (!showSettings && !displayPreference.showPageLabels)}>
           <h1>{showSettings ? "Settings" : page.name}</h1>
         </div>
 

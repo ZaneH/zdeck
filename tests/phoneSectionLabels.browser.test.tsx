@@ -46,7 +46,7 @@ function makeDeck(theme: Theme | "custom") {
 }
 
 function Preview({ deck }: { deck: ReturnType<typeof makeDeck> }) {
-  const [display, setDisplay] = useState({ edgeToEdge: false, showSectionLabels: true });
+  const [display, setDisplay] = useState({ edgeToEdge: false, showSectionLabels: true, showPageLabels: true });
   return <>
     <PhoneDisplaySettings logo={{ showLogo: true, error: null }} display={{ ...display, error: null }}
       onLogoChange={() => {}} onDisplayChange={(key, value) =>
@@ -89,12 +89,15 @@ for (const renderer of ["PhoneDeck", "RemotePhoneApp"] as const) {
         const canvas = within(host);
         const click = async (element: HTMLElement) => act(async () => { await userEvent.click(element); });
         const settings = async () => {
-          if (renderer === "RemotePhoneApp") await click(canvas.getByRole("button", { name: "Settings" }));
+          if (renderer === "RemotePhoneApp") {
+            await click(canvas.getByRole("button", { name: "Settings" }));
+            expect(canvas.getByRole("heading", { name: "Settings", level: 1 })).toBeVisible();
+          }
         };
         const controls = async () => {
           if (renderer === "RemotePhoneApp") await click(canvas.getByRole("button", { name: deck.pages[0].name }));
         };
-        const verify = (hidden: boolean, edge = false) => {
+        const verify = (hidden: boolean, pageHidden = false) => {
           const sections = host.querySelectorAll<HTMLElement>("section[data-phone-section]");
           expect(sections.length).toBe(2);
           for (const section of sections) {
@@ -109,7 +112,7 @@ for (const renderer of ["PhoneDeck", "RemotePhoneApp"] as const) {
               expect(style.position).toBe("absolute");
             } else expect(heading.getBoundingClientRect().height).toBeGreaterThan(1);
           }
-          expect(getComputedStyle(host.querySelector(".phone-page-heading")!).display === "none").toBe(edge);
+          expect(getComputedStyle(host.querySelector(".phone-page-heading")!).display === "none").toBe(pageHidden);
           expect(host.querySelector(".phone-page-heading h1")!.textContent).toBe(deck.pages[0].name);
         };
         if (theme === "custom") {
@@ -132,8 +135,28 @@ for (const renderer of ["PhoneDeck", "RemotePhoneApp"] as const) {
           await act(async () => { root.unmount(); root = createRoot(host); root.render(render()); });
           verify(false);
         }
+        for (const show of [false, true, false]) {
+          await settings();
+          await click(canvas.getByRole("checkbox", { name: "Show page labels" }));
+          await controls();
+          verify(false, !show);
+          expect(host.querySelector("[data-phone-edge-to-edge]")).toBeNull();
+          if (renderer === "RemotePhoneApp") {
+            expect(loadPhoneDisplay(localStorage).showPageLabels).toBe(show);
+            await act(async () => { root.unmount(); root = createRoot(host); root.render(render()); });
+            verify(false, !show);
+          }
+        }
+        await settings();
+        await click(canvas.getByRole("checkbox", { name: "Show section labels" }));
+        await controls();
+        verify(true, true);
+        expect(host.querySelector("[data-phone-edge-to-edge]")).toBeNull();
         await settings();
         await click(canvas.getByRole("checkbox", { name: "Edge-to-edge controls" }));
+        const pageLabels = canvas.getByRole("checkbox", { name: "Show page labels" });
+        expect(pageLabels).toBeDisabled();
+        expect(pageLabels).not.toBeChecked();
         const labels = canvas.getByRole("checkbox", { name: "Show section labels" });
         expect(labels).toBeDisabled();
         expect(labels).not.toBeChecked();
@@ -142,11 +165,12 @@ for (const renderer of ["PhoneDeck", "RemotePhoneApp"] as const) {
         await settings();
         await click(canvas.getByRole("checkbox", { name: "Edge-to-edge controls" }));
         expect(canvas.getByRole("checkbox", { name: "Show section labels" })).toBeEnabled();
+        expect(canvas.getByRole("checkbox", { name: "Show page labels" })).toBeEnabled();
         await controls();
-        verify(true);
+        verify(true, true);
         if (renderer === "RemotePhoneApp") {
           await act(async () => { root.unmount(); root = createRoot(host); root.render(render()); });
-          verify(true);
+          verify(true, true);
         }
       });
     }
