@@ -87,6 +87,40 @@ try {
 
   await page.getByRole("button", { name: "Manage pages" }).click();
   await page.locator(".page-select").filter({ hasText: "Media" }).click();
+  const play = frame.locator('.control-tile[data-action="media-play-pause"] .tile-primary');
+  for (const width of [1440, 320]) {
+    await page.setViewportSize({ width, height: 1000 });
+    await play.scrollIntoViewIfNeeded();
+    for (const side of ['right', 'left']) {
+      const bounds = await play.boundingBox();
+      assert(bounds);
+      await page.mouse.move(side === 'right' ? bounds.x + bounds.width - 2 : bounds.x + 2, bounds.y + bounds.height / 2);
+      await page.mouse.down();
+      try {
+        await page.waitForTimeout(200);
+        const held = await play.evaluate(el => {
+          const tile = el.closest('.control-tile'), doc = el.ownerDocument;
+          return {
+            active: el.matches(':active'),
+            shift: tile.getBoundingClientRect().top - tile.parentElement.getBoundingClientRect().top,
+            overflow: doc.documentElement.scrollHeight - doc.documentElement.clientHeight,
+            tileOutline: getComputedStyle(tile).outlineStyle,
+            primaryOutline: getComputedStyle(el).outlineStyle,
+            selection: doc.getSelection()?.toString(),
+          };
+        });
+        assert(held.active, `${width}/${side}: inspect an actual held press`);
+        assert.equal(held.shift, 0, `${width}/${side}: selection does not move the tile outside its grid`);
+        assert.equal(held.overflow, 0, `${width}/${side}: held press does not create a frame scrollbar`);
+        assert.equal(held.tileOutline, 'none', `${width}/${side}: no clipped outer selection outline`);
+        assert.equal(held.primaryOutline, 'none', `${width}/${side}: pointer press has no keyboard ring`);
+        assert.equal(held.selection, '', `${width}/${side}: no selected text`);
+      } finally { await page.mouse.up(); }
+      assert.equal(await play.getAttribute('aria-pressed'), 'true', 'Release selects the action');
+      await assertPointerSelection(play, `Terminal action ${width}/${side}`);
+    }
+  }
+  await page.setViewportSize({ width: 1440, height: 1000 });
   const volume = frame.locator('.control-tile[data-action="volume"]');
   const primary = volume.locator('.tile-primary');
   await volume.locator('.tile-label').click({ clickCount: 2 });
