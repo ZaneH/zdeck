@@ -33,7 +33,24 @@ test('sets both Cargo runners and forwards Tauri arguments', (t) => {
   assert.equal(readFileSync(join(dir, 'tauri-args'), 'utf8'), 'dev\n--no-watch\n');
   const runners = readFileSync(join(dir, 'runners'), 'utf8').split('\n');
   assert.equal(runners[0], runners[1]);
-  assert.match(runners[0], /tauri-dev-signed.sh" --run-binary$/);
+  assert.equal(runners[0], 'bash ../scripts/tauri-dev-signed.sh --run-binary');
+});
+
+test('Cargo-style whitespace splitting launches the runner in a checkout with spaces', (t) => {
+  const { dir, app, run } = fixture(t);
+  mkdirSync(join(dir, 'scripts'));
+  mkdirSync(join(dir, 'src-tauri'));
+  writeFileSync(join(dir, 'scripts', 'tauri-dev-signed.sh'), readFileSync(script));
+  assert.equal(run().status, 0);
+  const [runner] = readFileSync(join(dir, 'runners'), 'utf8').split('\n');
+  const [command, ...args] = runner.split(/\s+/);
+  const result = spawnSync(command, [...args, app, 'argument with spaces'], {
+    cwd: join(dir, 'src-tauri'), encoding: 'utf8',
+    env: { ...process.env, PATH: `${join(dir, 'node_modules', '.bin')}:${process.env.PATH}`,
+      TEST_DIR: dir, ZDECK_DEV_SIGNING_IDENTITY: 'zDeck Local Development' },
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(readFileSync(join(dir, 'launched'), 'utf8'), 'argument with spaces');
 });
 
 test('signs before launch and preserves binary arguments with spaces', (t) => {

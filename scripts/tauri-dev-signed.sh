@@ -18,8 +18,9 @@ if [[ ${1:-} == --run-binary ]]; then
 fi
 
 # Cargo's runner is invoked after each successful build, before launching the app.
-script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-printf -v runner 'bash "%s/tauri-dev-signed.sh" --run-binary' "$script_dir"
+# Cargo splits runner strings on whitespace without interpreting shell quotes.
+# Tauri runs Cargo in src-tauri; a relative path also handles checkout paths with spaces.
+runner='bash ../scripts/tauri-dev-signed.sh --run-binary'
 export CARGO_TARGET_AARCH64_APPLE_DARWIN_RUNNER="$runner"
 export CARGO_TARGET_X86_64_APPLE_DARWIN_RUNNER="$runner"
 exec ./node_modules/.bin/tauri dev "$@"
