@@ -616,12 +616,23 @@ export const PageDots: Story = {
     const first = canvasElement.querySelector<HTMLButtonElement>('[aria-label="First, page 1 of 2"]')!;
     const second = canvasElement.querySelector<HTMLButtonElement>('[aria-label="Second, page 2 of 2"]')!;
     expect(first).toHaveAttribute("aria-current", "page");
+    const markerSize = (button: HTMLElement) => {
+      const { width, height } = getComputedStyle(button.querySelector("span")!);
+      return [width, height];
+    };
+    expect(markerSize(first)).toEqual(["16px", "6px"]);
+    expect(markerSize(second)).toEqual(["5px", "5px"]);
+    expect(getComputedStyle(second).borderRadius).toBe("50%");
+    const nav = canvasElement.querySelector<HTMLElement>(".phone-position-dots")!;
+    expect(nav.getBoundingClientRect().height).toBe(96);
     const dots = canvasElement.querySelectorAll<HTMLButtonElement>(".phone-position-dot:not([data-shared])");
     expect(dots.length).toBe(4); // Two pages + three sections, sharing one visible active dot.
     expect(canvasElement.querySelector<HTMLElement>('.phone-position-rail[data-axis="page"]')?.style.transform).toBe("translateX(0px)");
     second.click();
     await waitFor(() => expect(second).toHaveAttribute("aria-current", "page"));
     expect(first).not.toHaveAttribute("aria-current");
+    expect(markerSize(first)).toEqual(["5px", "5px"]);
+    expect(markerSize(second)).toEqual(["16px", "6px"]);
     expect(canvasElement.querySelector<HTMLElement>('.phone-position-rail[data-axis="page"]')?.style.transform).toBe("translateX(-28px)");
     pointer(main, "pointerdown", 60, 200);
     pointer(main, "pointerup", 200, 200);
