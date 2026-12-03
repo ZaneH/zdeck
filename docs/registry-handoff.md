@@ -2,7 +2,7 @@
 
 ## Current implementation
 
-Settings → Integrations → External plugins uses the shared right-aligned **Install from…** menu:
+Settings → Plugins → External plugins uses the shared right-aligned **Install from…** menu:
 **Local .zdx**, then **Open plugin registry**. The website opener is a fixed build-owned external
 URL, never navigation of the privileged webview or arbitrary URL IPC. Missing website configuration
 leaves that action unavailable with keyboard-accessible guidance. See [zdx.md](zdx.md).

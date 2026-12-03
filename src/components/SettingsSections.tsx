@@ -1,15 +1,15 @@
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 
-const sections = [["general", "General"], ["phone", "Phone connection"], ["integrations", "Integrations"], ["footer", "Toolbar"]] as const;
+const sections = [["general", "General"], ["phone", "Phone connection"], ["integrations", "Integrations"], ["plugins", "Plugins"], ["footer", "Toolbar"]] as const;
 type SettingsSection = typeof sections[number][0];
 
 function currentSection(): SettingsSection {
   const section = window.location.hash.split("/")[2];
-  return section === "phone" || section === "integrations" || section === "footer" ? section : "general";
+  return section === "phone" || section === "integrations" || section === "plugins" || section === "footer" ? section : "general";
 }
 
-export function SettingsSections({ general, phone, integrations, footer }: Record<SettingsSection, ReactNode>) {
+export function SettingsSections({ general, phone, integrations, plugins, footer }: Record<Exclude<SettingsSection, "phone">, ReactNode> & { phone: ReactNode | ((active: boolean) => ReactNode) }) {
   // Mount a section when it is first opened, then keep it mounted so unsaved
   // fields survive tab switches. Unopened sections never mount (and never read
   // their settings).
@@ -26,11 +26,10 @@ export function SettingsSections({ general, phone, integrations, footer }: Recor
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
-  const content = { general, phone, integrations, footer };
+  const content = { general, phone: typeof phone === "function" ? phone(view.active === "phone") : phone, integrations, plugins, footer };
   return <>
     <nav className="settings-nav" aria-label="Settings sections">
-      {sections.map(([section, label]) => <a key={section} className="button secondary"
-        href={`#/settings/${section}`} aria-current={view.active === section ? "page" : undefined}>{label}</a>)}
+      {sections.map(([section, label]) => <a key={section} href={`#/settings/${section}`} aria-current={view.active === section ? "page" : undefined}>{label}</a>)}
     </nav>
     {sections.filter(([section]) => view.visited.includes(section)).map(([section, label]) => <div key={section} className="settings-group"
       hidden={view.active !== section} role="region" aria-label={label}>{content[section]}</div>)}

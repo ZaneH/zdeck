@@ -761,7 +761,7 @@ export default function App() {
             : "Local storage is unavailable.";
 
   if (setupOpen && route === "editor") {
-    return <><SetupGuide pageName={page.name} canAdd={pageControls(page).length < MAX_CONTROLS_PER_PAGE} storageAlert={storageAlert} onFinish={finishSetup} onDismiss={closeSetup} /><UpdateBanner /><PluginArchiveInstaller onInstalled={() => { window.location.hash = "#/settings/integrations"; void plugin.refreshCatalog(); }} /></>;
+    return <><SetupGuide pageName={page.name} canAdd={pageControls(page).length < MAX_CONTROLS_PER_PAGE} storageAlert={storageAlert} onFinish={finishSetup} onDismiss={closeSetup} /><UpdateBanner /><PluginArchiveInstaller onInstalled={() => { window.location.hash = "#/settings/plugins"; void plugin.refreshCatalog(); }} /></>;
   }
 
   // A pending row for the same exact reference will resolve; do not call it missing yet.
@@ -780,7 +780,7 @@ export default function App() {
           !(target as Element).closest(".control-tile, .inspector-dock, .sidebar-toggle, .status-footer, .history-actions, dialog")) setSelectedControlId(null);
       }}
     >
-      <PluginArchiveInstaller onInstalled={() => { window.location.hash = "#/settings/integrations"; void plugin.refreshCatalog(); }} />
+      <PluginArchiveInstaller onInstalled={() => { window.location.hash = "#/settings/plugins"; void plugin.refreshCatalog(); }} />
       <header className={`topbar${route === "settings" ? " settings-topbar" : ""}`}>
         <a className="brand" href="#/" aria-label="zDeck editor"><BrandMark /></a>
         {route === "editor" ? (
@@ -856,7 +856,7 @@ export default function App() {
         <main className="settings-view" id="main">
           <div className="settings-header">
             <h1>Settings</h1>
-            <p>Phone connection, integrations, appearance, and local preferences.</p>
+            <p>Phone connection, integrations, plugins, appearance, and local preferences.</p>
           </div>
 
           <SettingsSections footer={<section className="settings-card" aria-labelledby="footer-heading">
@@ -867,9 +867,9 @@ export default function App() {
                 <span>{label}</span>
               </label>
             ))}
-          </section>} phone={<>
+          </section>} phone={(active) => <>
             {serviceRestore.error ? <p className="settings-error" role="alert">{serviceRestore.error}</p> : null}
-            {serviceRestore.pending ? <p role="status">Checking local service…</p> : <RemoteSettingsCard onServiceAction={serviceRestore.clearError} />}
+            {serviceRestore.pending ? <p role="status">Checking local service…</p> : <RemoteSettingsCard active={active} onServiceAction={serviceRestore.clearError} />}
           </>} general={<>
           <DesktopPreferencesCard />
           <section className="settings-card">
@@ -986,10 +986,7 @@ export default function App() {
               Network-device installation remains unverified.
             </p>
           </section>
-          </>} integrations={<>
-            <ObsSettingsCard obs={obs} />
-            <PluginSettingsCard plugin={plugin} />
-          </>} />
+          </>} integrations={<ObsSettingsCard obs={obs} />} plugins={<PluginSettingsCard plugin={plugin} />} />
         </main>
       ) : (
         <main className={`workspace${sidebar.collapsed ? " sidebar-collapsed" : ""}`} id="main">

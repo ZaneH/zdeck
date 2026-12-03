@@ -19,7 +19,7 @@ npm run plugin:package:spotify
 
 The result is `dist/plugins/spotify/`, including the SDK runtime and licenses. A later frontend build can clear `dist`, so package after building. Distribute the **complete folder**; copying `plugins/spotify` directly from the source tree is not a supported installation. The source dependency now pins the published SDK version `0.1.0`; the generated folder includes real SDK files and version-only metadata, so recipients do not need npm or a repository checkout. Nothing is published, installed or enabled by the packaging command.
 
-For local archive users, build the app then package with `npm run plugin:zdx:spotify` (or `npm run plugin:zdx:home-assistant`). In desktop **Settings → Integrations → External plugins**, choose **Install from… → Local .zdx**, or drop one local archive onto the desktop window. Review its identity, runtime and local unsigned provenance; choose **Install disabled**, then trust and enable separately. Existing IDs are refused; disable and explicitly uninstall first to replace one. See [the `.zdx` guide](zdx.md) for the canonical root layout and security limits.
+For local archive users, build the app then package with `npm run plugin:zdx:spotify` (or `npm run plugin:zdx:home-assistant`). In desktop **Settings → Plugins → External plugins**, choose **Install from… → Local .zdx**, or drop one local archive onto the desktop window. Review its identity, runtime and local unsigned provenance; choose **Install disabled**, then trust and enable separately. Existing IDs are refused; disable and explicitly uninstall first to replace one. See [the `.zdx` guide](zdx.md) for the canonical root layout and security limits.
 
 The complete-folder method is also supported:
 

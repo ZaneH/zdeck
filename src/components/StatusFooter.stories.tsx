@@ -48,6 +48,7 @@ export const ControlsToggle: Story = {
     await expect(args.onEdit).not.toHaveBeenCalled();
     await userEvent.click(canvas.getByRole("button", { name: /plugins loaded/ }));
     await waitFor(() => expect(canvas.getByText("Loaded plugins are enabled and ready to provide controls. Disabled plugins are not counted.")).toBeVisible());
+    await expect(canvas.getByRole("menuitem", { name: "Manage plugins" })).toHaveAttribute("href", "#/settings/plugins");
     await userEvent.keyboard("{Escape}");
     await expect(canvas.getByRole("button", { name: /plugins loaded/ })).toHaveFocus();
   },

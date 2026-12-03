@@ -92,7 +92,7 @@ try {
       throw new Error('Unexpected fixture command: '+command);
     }};
   },{deck});
-  await app.goto(`${appUrl}/#/settings/integrations`); await app.waitForLoadState('networkidle');
+  await app.goto(`${appUrl}/#/settings/plugins`); await app.waitForLoadState('networkidle');
   const picker=app.getByRole('button',{name:'Install from…'});
   await picker.click();
   const unavailable=app.getByRole('menuitem',{name:'Open plugin registry'});
@@ -155,7 +155,7 @@ try {
     await app.keyboard.press('Escape');assert.equal(await picker.evaluate(e=>e===document.activeElement),true);
   }
   await app.setViewportSize({width:960,height:800});
-  await app.goto(`${appUrl}/?registry-configured#/settings/integrations`);await app.waitForLoadState('networkidle');
+  await app.goto(`${appUrl}/?registry-configured#/settings/plugins`);await app.waitForLoadState('networkidle');
   await picker.click();await app.getByRole('menuitem',{name:'Open plugin registry'}).click();
   await app.waitForFunction(()=>window.__zdxCalls.some(c=>c.command==='plugin_registry_open_website'));
   const openerCalls=await app.evaluate(()=>window.__zdxCalls.filter(c=>c.command==='plugin_registry_open_website'));
@@ -164,7 +164,7 @@ try {
   await picker.click();await app.getByRole('menuitem',{name:'Open plugin registry'}).click();
   await app.getByRole('alert').filter({hasText:'Could not open the registry website'}).waitFor();
   await app.screenshot({path:`${output}/registry-open-error.png`,fullPage:true});
-  const preview=await browser.newPage();await preview.goto(`${appUrl}/#/settings/integrations`);await preview.waitForLoadState('networkidle');
+  const preview=await browser.newPage();await preview.goto(`${appUrl}/#/settings/plugins`);await preview.waitForLoadState('networkidle');
   assert.equal(await preview.getByRole('button',{name:'Install from…'}).count(),0);
   assert.ok(await preview.getByText(/browser stays preview-only/).count());
   await writeFile(`${output}/results.json`,JSON.stringify({measurements,archiveCalls:calls.filter(c=>c.command.startsWith('plugin_archive_')),checks:'Storybook seven local and six registry states at 960/320, authenticated metadata vs actual archive authorization, registry lookup/download busy cancellation, long IDs/URLs, hashes, keyboard/backdrop busy, picker/drop parity, cancel/focus, collision, runtime missing, publication error, uncertain delivery, disabled install, no trust/enable, browser preview; install menu ordering, unavailable explanation/keyboard, right-aligned above list at 960/320, no overflow, disabled cursor, fixed website opener and persistent error. All browser fakes; no native parity claim.'},null,2));

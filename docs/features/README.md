@@ -149,7 +149,8 @@ Choose how active control pages use the phone screen     // deck.phone.display
 Settings                                              // settings.navigation
 ├── General -> native closing preference, appearance, storage, preview/help, setup and web app
 ├── Phone connection -> local service, addresses, pairing and approved phones
-├── Integrations -> OBS and external plugins
+├── Integrations -> OBS
+├── Plugins -> external plugin installation, trust and settings
 ├── Named section links work with keyboard and narrow screens; active section is indicated
 ├── Switching sections retains mounted cards, drafts and background polling; it never stops the service
 ├── Direct section URLs work; tray Settings and service-error links open Phone connection

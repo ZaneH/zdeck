@@ -715,7 +715,7 @@ try {
   check("clicking the same settings control returns to the editor", await editor.waitFor("!!document.querySelector('.canvas-panel') && !document.querySelector('.settings-view')"));
   await editor.eval(click('[aria-label="Open settings"]'));
   await editor.waitFor("!!document.querySelector('.settings-view')");
-  check("settings groups are navigable with an active General section", await editor.eval("document.querySelector('.settings-nav [aria-current=page]')?.textContent === 'General' && document.querySelectorAll('.settings-nav a').length === 4"));
+  check("settings groups are navigable with an active General section", await editor.eval("document.querySelector('.settings-nav [aria-current=page]')?.textContent === 'General' && document.querySelectorAll('.settings-nav a').length === 5"));
   check("browser Settings does not offer native close behavior", await editor.eval("!document.getElementById('desktop-preferences-heading')"));
   await editor.eval("document.querySelector('.settings-nav a[href=\"#/settings/phone\"]').focus()");
   await pressKey(editor, 'Enter', 'Enter', 13, '\r');
@@ -1414,7 +1414,7 @@ try {
   await admin.screenshot('/tmp/deck-design-pairing-steps.png');
   await admin.eval("document.querySelector('.remote-command-row').scrollIntoView({block:'center'})");
   await admin.screenshot('/tmp/zdeck-settings-tailscale-desktop.png');
-  await admin.eval(clickText('.settings-card button', 'Create pairing link'));
+  await admin.eval(clickText('.settings-card button', 'Create pairing code or link'));
   check('desktop pairing creates a local SVG QR', await admin.waitFor("!!document.querySelector('.pairing-qr path')"));
   check('pairing expiry sits directly below the field and above Copy', await admin.eval("(() => { const invite = document.querySelector('.remote-invite'); const field = invite.querySelector('.field').getBoundingClientRect(), expiry = invite.querySelector('.remote-invite-expiry').getBoundingClientRect(), copy = invite.querySelector('button').getBoundingClientRect(); return expiry.top >= field.bottom && copy.top >= expiry.bottom; })()"));
   const originalQr = await admin.eval("document.querySelector('.pairing-qr path').getAttribute('d')");
@@ -1430,10 +1430,10 @@ try {
   await admin.screenshot('/tmp/zdeck-settings-tailscale-narrow.png');
   check('narrow disclosures align their arrows and centered labels across sections', await checkDisclosureGeometry());
   await admin.screenshot('/tmp/deck-design-pairing-narrow.png');
-  await admin.eval(clickText('.settings-card button', 'Replace pairing link'));
+  await admin.eval(clickText('.settings-card button', 'Replace pairing code or link'));
   check('replacement invitation replaces the QR', await admin.waitFor(`document.querySelector('.pairing-qr path')?.getAttribute('d') !== ${JSON.stringify(originalQr)}`));
   check('expiry removes both the pairing link and QR', await admin.waitFor("!document.querySelector('.remote-invite, .pairing-qr')", 5000));
-  await admin.eval(clickText('.settings-card button', 'Create pairing link'));
+  await admin.eval(clickText('.settings-card button', 'Create pairing code or link'));
   await admin.waitFor("!!document.querySelector('.pairing-qr')");
   await admin.eval(clickText('.settings-card button', 'Stop local service'));
   check('stop removes invitation and QR immediately', await admin.waitFor("!document.querySelector('.remote-invite, .pairing-qr') && document.querySelector('.settings-view').textContent.includes('Local service stopped.')"));
@@ -1483,7 +1483,7 @@ try {
   await admin.eval("document.getElementById('remote-heading').scrollIntoView()");
   await admin.screenshot('/tmp/zdeck-local-https-help.png');
   await admin.send('Emulation.setDeviceMetricsOverride', { width: 1024, height: 900, deviceScaleFactor: 1, mobile: false });
-  await admin.eval(clickText('.settings-actions button', 'Create pairing link'));
+  await admin.eval(clickText('.settings-actions button', 'Create pairing code or link'));
   check('local pairing uses its exact HTTPS origin', await admin.waitFor("document.querySelector('.remote-invite input')?.value.startsWith('https://192.168.1.20:8443/#/pair?invite=')"));
   await admin.eval(clickText('.settings-actions button', 'Stop local service'));
   await admin.waitFor("!document.querySelector('input[type=url]').disabled");
@@ -1538,8 +1538,8 @@ try {
   await admin.eval("window.__failPreferenceSave = true");
   await admin.eval(click('[aria-describedby=close-to-tray-help]'));
   check('failed preference save keeps the last confirmed value and shows error', await admin.waitFor("document.querySelector('[aria-describedby=close-to-tray-help]').checked && document.querySelector('[aria-labelledby=desktop-preferences-heading] [role=alert]')?.textContent.includes('Preference was not saved')"));
-  await admin.eval("location.hash = '#/settings/integrations'");
-  await admin.waitFor("!document.querySelector('[aria-label=Integrations][role=region]').hidden");
+  await admin.eval("location.hash = '#/settings/plugins'");
+  await admin.waitFor("!document.querySelector('[aria-label=Plugins][role=region]').hidden");
   // ------------------------------------------------------------ plugin UI (owned IPC fake, never osascript)
   await admin.send('Emulation.setDeviceMetricsOverride', { width: 960, height: 680, deviceScaleFactor: 1, mobile: false });
   check('plugin mount only requests catalog and cached metadata', await admin.eval("window.__adminCalls.filter(c => c.startsWith('plugin_')).every(c => ['plugin_snapshots','plugin_catalog','plugin_registry_website_status'].includes(c))"));
@@ -1766,7 +1766,7 @@ try {
   await admin.eval("window.__failPlugin = true");
   await admin.eval(clickText('.native-control button', 'Run plugin action'));
   check('unknown outcome is sanitized, warns, disables Run and requires explicit reconnect', await admin.waitFor("document.querySelector('.inspector-form').textContent.includes('Outcome unknown')") && await admin.eval("document.querySelector('.native-control .button.primary').disabled && !document.querySelector('.inspector-form').textContent.includes('raw secret')"));
-  await admin.eval("location.hash = '#/settings/integrations'");
+  await admin.eval("location.hash = '#/settings/plugins'");
   await admin.waitFor("!!document.querySelector('.plugin-settings')");
   check('one failed plugin does not overwrite its healthy neighbor or expose raw trust fields', await admin.eval("!document.querySelector('.plugin-settings input[type=text]') && !document.querySelector('.plugin-settings input[type=checkbox]') && document.querySelector('[data-plugin-id=other] .plugin-row-actions > button').textContent==='Disable' && !document.querySelector('[data-plugin-id=other]').textContent.includes('Outcome unknown') && !JSON.stringify(localStorage).includes('/detected/node')"));
   await admin.eval("window.__trustCallsBefore = window.__pluginCalls.filter(c=>c.command==='plugin_trust').length");

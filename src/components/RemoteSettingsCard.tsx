@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, Copy } from "lucide-react";
 import { PairingQrCode } from "./PairingQrCode";
 import { useRemoteConsole } from "../lib/useRemoteConsole";
@@ -14,8 +14,20 @@ const SERVE_COMMAND = "tailscale serve --bg --https=443 http://127.0.0.1:45829";
  * The admin console lives here so leaving Settings unmounts it: polling stops
  * and the transient pairing link is dropped.
  */
-export function RemoteSettingsCard({ onServiceAction }: { onServiceAction?: () => void } = {}) {
+export function RemoteSettingsCard({ active = true, onServiceAction }: { active?: boolean; onServiceAction?: () => void } = {}) {
   const remote = useRemoteConsole();
+  const invitationArea = useRef<HTMLDivElement>(null);
+  const lastInvitation = useRef<string | undefined>(undefined);
+  const invitationUrl = remote.invitation?.url;
+  useEffect(() => {
+    const changed = invitationUrl !== lastInvitation.current;
+    lastInvitation.current = invitationUrl;
+    // Hidden mounted sections must not steal focus, including when a request finishes there.
+    if (!active || !changed || !invitationUrl) return;
+    invitationArea.current?.focus({ preventScroll: true });
+    invitationArea.current?.scrollIntoView({ block: "start", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+  }, [active, invitationUrl]);
+  const pendingApproval = remote.pending[0];
   const [chosenMode, setChosenMode] = useState<RemoteMode>(() => remote.native ? loadRemoteMode(getStorage()) : "tailscale");
   const [remembered, setRemembered] = useState(() => ({
     tailscale: remote.native ? loadRemoteOrigin(getStorage(), "tailscale") : "",
@@ -111,6 +123,18 @@ export function RemoteSettingsCard({ onServiceAction }: { onServiceAction?: () =
   return (
     <section className="settings-card" aria-labelledby="remote-heading">
       <h2 id="remote-heading">Phone connection</h2>
+      <span className="sr-only" role="status" aria-live="polite" aria-atomic="true">{active && remote.running && pendingApproval ? `${pendingApproval.name} is requesting phone access. ${remote.pending.length} pending. Review Approve or Deny.` : ""}</span>
+      {active && remote.running && pendingApproval ? <aside className="remote-approval-notice" aria-label="Phone approval">
+        <p>
+          <strong>{pendingApproval.name}</strong> is requesting access.
+          {remote.pending.length > 1 ? ` ${remote.pending.length - 1} more waiting.` : ""}
+        </p>
+        <div className="settings-actions">
+          <button type="button" className="button small primary" disabled={remote.busy} onClick={() => void remote.approve(pendingApproval.requestId)}>Approve</button>
+          <button type="button" className="button small secondary" disabled={remote.busy} onClick={() => void remote.deny(pendingApproval.requestId)}>Deny</button>
+        </div>
+        {remote.error ? <p className="settings-error" role="alert">{remote.error}</p> : null}
+      </aside> : null}
       <div className="settings-actions">
         {running ? <button type="button" className="button secondary" disabled={remote.busy} onClick={() => { onServiceAction?.(); void remote.stop(); }}>Stop local service</button>
           : <button type="button" className="button primary" disabled={!editing || !normalizedOrigin} onClick={() => void handleStart()}>
@@ -233,7 +257,7 @@ https://192.168.1.20:8443 {
           </div>
 
           {remote.invitation ? (
-            <div className="remote-invite">
+            <div className="remote-invite" ref={invitationArea} tabIndex={-1} role="region" aria-label="New pairing code and link">
               <div className="remote-pairing-code">
                 <span id="remote-pairing-code-label" className="remote-pairing-code-label">Pairing code</span>
                 <output className="remote-pairing-code-value" aria-labelledby="remote-pairing-code-label">{remote.invitation.code}</output>

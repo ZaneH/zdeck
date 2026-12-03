@@ -10,7 +10,8 @@ function SettingsExample({ width = 960 }: { width?: number }) {
     <SettingsSections general={<DesktopPreferencesCard />}
       footer={<section className="settings-card"><h2>Toolbar</h2><p>Toolbar visibility preferences live here.</p></section>}
       phone={<section className="settings-card"><h2>Phone connection</h2><label className="field">Device name<input defaultValue="Studio phone" /></label></section>}
-      integrations={<section className="settings-card"><h2>Integrations</h2><p>OBS and external plugin settings live here.</p></section>} />
+      plugins={<section className="settings-card"><h2>Plugins</h2><p>External plugin settings live here.</p></section>}
+      integrations={<section className="settings-card"><h2>Integrations</h2><p>OBS settings live here.</p></section>} />
   </main>;
 }
 const meta = {
@@ -53,8 +54,13 @@ export const General: Story = {
     await userEvent.type(device, " edited");
     await userEvent.click(nav.getByRole("link", { name: "Integrations" }));
     await waitFor(() => expect(canvas.getByRole("region", { name: "Integrations" })).toBeVisible());
+    const integrationsRegion = canvas.getByRole("region", { name: "Integrations" });
     await expect(nav.getByRole("link", { name: "Integrations" })).toHaveAttribute("aria-current", "page");
     await expect(window.location.hash).toBe("#/settings/integrations");
+    await userEvent.click(nav.getByRole("link", { name: "Plugins" }));
+    await waitFor(() => expect(canvas.getByRole("region", { name: "Plugins" })).toBeVisible());
+    await expect(integrationsRegion).not.toBeVisible();
+    await expect(window.location.hash).toBe("#/settings/plugins");
     await expect(checkbox).not.toBeVisible();
     await expect(checkbox).toBeInTheDocument();
     await userEvent.click(nav.getByRole("link", { name: "Phone connection" }));
@@ -67,11 +73,12 @@ export const General: Story = {
 };
 const checkDeepLink: Story["play"] = async ({ canvasElement, parameters }) => {
   const canvas = within(canvasElement);
-  const label = parameters.settingsSection === "phone" ? "Phone connection" : "Integrations";
+  const label = parameters.settingsSection === "phone" ? "Phone connection" : parameters.settingsSection === "plugins" ? "Plugins" : "Integrations";
   await expect(canvas.getByRole("region", { name: label })).toBeVisible();
   await expect(canvas.getByRole("link", { name: label })).toHaveAttribute("aria-current", "page");
   await expect(window.location.hash).toBe(`#/settings/${parameters.settingsSection}`);
 };
 export const PhoneConnectionDeepLink: Story = { parameters: { settingsSection: "phone" }, play: checkDeepLink };
 export const IntegrationsDeepLink: Story = { parameters: { settingsSection: "integrations" }, play: checkDeepLink };
+export const PluginsDeepLink: Story = { parameters: { settingsSection: "plugins" }, play: checkDeepLink };
 export const Narrow: Story = { args: { width: 320 }, play: General.play };

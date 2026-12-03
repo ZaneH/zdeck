@@ -10,7 +10,7 @@ No publisher identity verification, update/replacement flow, bundled runtimes or
 
 ## User flow
 
-1. In desktop **Settings → Integrations → External plugins**, choose **Install from… → Local .zdx**, or drop
+1. In desktop **Settings → Plugins → External plugins**, choose **Install from… → Local .zdx**, or drop
    exactly one local `.zdx` onto the desktop editor/settings window. Both native sources use the
    same inspector and installer. Browser preview has no native file installation.
 2. Review the actual static manifest ID/version/protocol, detected runtime compatibility, local

@@ -128,9 +128,9 @@ export function StatusFooter({ preferences, native, service: observedService, se
           { label: "Phone connection settings", href: "#/settings/phone" },
         ]} /> : null}
       {preferences.plugins ? <FooterMenu label={pluginsUnknown ? "Plugins unknown" : `${pluginCount} ${pluginCount === 1 ? "plugin" : "plugins"} loaded`}
-        icon={<Plug size={14} aria-hidden="true" />} detail={pluginsUnknown ? "Plugin status could not be read or is still loading. Open Integrations to review it."
+        icon={<Plug size={14} aria-hidden="true" />} detail={pluginsUnknown ? "Plugin status could not be read or is still loading. Open Plugins to review it."
           : "Loaded plugins are enabled and ready to provide controls. Disabled plugins are not counted."}
-        items={[{ label: "Manage plugins", href: "#/settings/integrations" }]} /> : null}
+        items={[{ label: "Manage plugins", href: "#/settings/plugins" }]} /> : null}
       <a className="footer-settings" href="#/settings" aria-label="Open settings"><Settings2 size={14} aria-hidden="true" /></a>
     </div>
   </footer>;
