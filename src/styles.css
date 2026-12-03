@@ -275,12 +275,12 @@
   --key-light: transparent;
   /* Small square marks need 3:1 against the white section, flat tiles and gray track;
      the saved accent alone is too pale for cyan, mint and amber there. */
-  --control-accent: color-mix(in srgb, var(--accent) 50%, #1a1a1a);
+  --control-accent: color-mix(in srgb, var(--accent) var(--control-accent-weight), var(--text));
   --control-accent-weight: 50%;
-  --subway-button-ink: var(--text);
+  --subway-button-ink: #1a1a1a;
   --app-bg-image: none;
-  --section-bg: #ffffff;
-  --section-border: #d9d9d9;
+  --section-bg: var(--bg);
+  --section-border: var(--border);
   --section-radius: 0px;
   --phone-section-radius: 0px;
   --section-shadow: none;
@@ -584,9 +584,13 @@ input[type="range"] { min-height: 44px; accent-color: var(--text-muted); cursor:
 .plugin-install-tools { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; min-width: 0; }
 .plugin-install-tools > .settings-error { flex-basis: 100%; }
 @media (prefers-reduced-motion: reduce) { .dropdown-menu { animation: none; } }
+.theme-settings-group { display: grid; gap: 12px; }
+.theme-settings-group + .theme-settings-group { margin-top: 20px; }
+.theme-settings-group h3 { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
 .appearance-fields { display: flex; flex-wrap: wrap; gap: 12px; }
 .appearance-fields .dropdown { flex: 1 1 160px; max-width: 280px; }
 .appearance-fields .dropdown-label { max-width: none; }
+.theme-settings-group .dropdown-label { max-width: 60%; flex-shrink: 1; }
 .search-field { display: flex; align-items: center; gap: 8px; padding: 0 10px; border: 1px solid var(--border); border-radius: 5px; color: var(--text-faint); background: var(--bg); }
 .search-field input { flex: 1; width: 0; min-width: 0; min-height: 38px; border: 0; outline: 0; color: var(--text); background: transparent; font-size: 13px; }
 .search-field:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
@@ -1477,31 +1481,6 @@ details[open] > .disclosure::before { transform: rotate(45deg); }
   :is(.deck-section, .phone-section)[data-appearance="macintosh"] .dial-scale-value { stroke: Highlight; }
   :is(.deck-section, .phone-section)[data-appearance="macintosh"] .dial-scale-track { stroke: CanvasText; }
   :is(.deck-section, .phone-section)[data-appearance="macintosh"] .dial-indicator::before { background: CanvasText; }
-}
-/* Only resolved built-ins receive this attribute; package palettes remain their own. */
-[data-appearance="subway"][data-subway-tone="dark"] {
-  --bg: #000000;
-  --bg-soft: #141414;
-  --surface: #000000;
-  --surface-2: #1c1c1c;
-  --surface-3: #404040;
-  --border: #404040;
-  --border-strong: #949494;
-  --text: #ffffff;
-  --text-muted: #d0d0d0;
-  --text-faint: #b0b0b0;
-  --danger: #ff9292;
-  --danger-soft: #3b1616;
-  --warning: #f4cf80;
-  --focus: var(--accent);
-  --key-bottom: #404040;
-  --control-accent: color-mix(in srgb, var(--accent) 100%, var(--text));
-  --control-accent-weight: 100%;
-  --section-bg: #000000;
-  --section-border: #404040;
-  --tile-surface: #1c1c1c;
-  --subway-button-ink: #1a1a1a;
-  color-scheme: dark;
 }
 /* Subway presentation: host controls, input handling and state semantics are unchanged. */
 :root[data-theme="subway"], [data-appearance="subway"] { font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, system-ui, sans-serif; }

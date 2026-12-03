@@ -1,0 +1,136 @@
+{
+  "schema": 1,
+  "kind": "zdeck-theme",
+  "id": "subway",
+  "version": "1.0.0",
+  "name": "Subway",
+  "author": "zDeck",
+  "license": "MIT",
+  "source": "Built-in zDeck theme",
+  "appearance": {
+    "base": "subway",
+    "motif": "none",
+    "colors": {
+      "bg": "#ffffff",
+      "bgSoft": "#f2f2f2",
+      "surface": "#ffffff",
+      "surface2": "#f0f0f0",
+      "surface3": "#d9d9d9",
+      "border": "#d9d9d9",
+      "borderStrong": "#767676",
+      "text": "#1a1a1a",
+      "textMuted": "#4d4d4d",
+      "textFaint": "#5f5f5f",
+      "danger": "#b31b1b",
+      "warning": "#6b4b00",
+      "maze": "#3158ff",
+      "pellet": "#f4cf80",
+      "tileSurface": "#f0f0f0"
+    },
+    "tileRadius": 0,
+    "sectionRadius": 0
+  },
+  "settings": [
+    {
+      "id": "appearance",
+      "label": "Appearance",
+      "default": "light",
+      "options": [
+        {
+          "id": "light",
+          "label": "Light",
+          "appearance": {
+            "colors": {
+              "bg": "#ffffff",
+              "bgSoft": "#f2f2f2",
+              "surface": "#ffffff",
+              "surface2": "#f0f0f0",
+              "surface3": "#d9d9d9",
+              "border": "#d9d9d9",
+              "borderStrong": "#767676",
+              "text": "#1a1a1a",
+              "textMuted": "#4d4d4d",
+              "textFaint": "#5f5f5f",
+              "danger": "#b31b1b",
+              "warning": "#6b4b00",
+              "maze": "#3158ff",
+              "pellet": "#f4cf80",
+              "tileSurface": "#f0f0f0"
+            },
+            "colorScheme": "light"
+          }
+        },
+        {
+          "id": "dark",
+          "label": "Dark",
+          "appearance": {
+            "colors": {
+              "bg": "#000000",
+              "bgSoft": "#141414",
+              "surface": "#000000",
+              "surface2": "#1c1c1c",
+              "surface3": "#404040",
+              "border": "#404040",
+              "borderStrong": "#949494",
+              "text": "#ffffff",
+              "textMuted": "#d0d0d0",
+              "textFaint": "#b0b0b0",
+              "danger": "#ff9292",
+              "warning": "#f4cf80",
+              "maze": "#3158ff",
+              "pellet": "#f4cf80",
+              "tileSurface": "#1c1c1c"
+            },
+            "colorScheme": "dark"
+          }
+        },
+        {
+          "id": "match",
+          "label": "Match zDeck",
+          "appearance": {
+            "light": {
+              "colors": {
+                "bg": "#ffffff",
+                "bgSoft": "#f2f2f2",
+                "surface": "#ffffff",
+                "surface2": "#f0f0f0",
+                "surface3": "#d9d9d9",
+                "border": "#d9d9d9",
+                "borderStrong": "#767676",
+                "text": "#1a1a1a",
+                "textMuted": "#4d4d4d",
+                "textFaint": "#5f5f5f",
+                "danger": "#b31b1b",
+                "warning": "#6b4b00",
+                "maze": "#3158ff",
+                "pellet": "#f4cf80",
+                "tileSurface": "#f0f0f0"
+              },
+              "colorScheme": "light"
+            },
+            "dark": {
+              "colors": {
+                "bg": "#000000",
+                "bgSoft": "#141414",
+                "surface": "#000000",
+                "surface2": "#1c1c1c",
+                "surface3": "#404040",
+                "border": "#404040",
+                "borderStrong": "#949494",
+                "text": "#ffffff",
+                "textMuted": "#d0d0d0",
+                "textFaint": "#b0b0b0",
+                "danger": "#ff9292",
+                "warning": "#f4cf80",
+                "maze": "#3158ff",
+                "pellet": "#f4cf80",
+                "tileSurface": "#1c1c1c"
+              },
+              "colorScheme": "dark"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

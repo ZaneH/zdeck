@@ -11,7 +11,7 @@ const review = (reviewId = "a".repeat(32), licenseText = "MIT License\n\nPermiss
   reviewId,
   package: pkg,
   reference: { id: pkg.id, version: pkg.version, digest: "b".repeat(64) },
-  validatorVersion: "theme-assets-1",
+  validatorVersion: "theme-assets-2",
   descriptorDigest: "c".repeat(64),
   descriptorBytes: 4096,
   assetCount: 2,

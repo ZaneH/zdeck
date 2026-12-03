@@ -343,8 +343,9 @@ describe("device name validation", () => {
   });
 });
 
-it("updates phone tone at the same deck revision and defaults older servers to Light", async () => {
-  const initial = { ...snapshotBody(3, sampleDeck), subwayTone: "dark" };
+const themeChoices = (option: string) => ({ values: { [`third-party@1.0.0#${"a".repeat(64)}`]: { appearance: option } }, appAppearance: "dark" as const });
+it("updates generic phone settings at the same deck revision", async () => {
+  const initial = { ...snapshotBody(3, sampleDeck), themeSettings: themeChoices("dark") };
   const harness = createHarness(path => {
     if (path === "/api/v1/pair/status") return jsonResponse(200, { requestId: "r1", status: "approved" });
     if (path === "/api/v1/state") return jsonResponse(200, initial);
@@ -353,28 +354,27 @@ it("updates phone tone at the same deck revision and defaults older servers to L
   const connection = new RemotePhoneConnection(harness.deps);
   connection.start();
   for (let i = 0; i < 3; i++) await flush();
-  expect(connection.getSnapshot().subwayTone).toBe("dark");
-  harness.sockets[0].emit({ ...initial, subwayTone: "light" });
+  expect(connection.getSnapshot().themeSettings).toEqual(themeChoices("dark"));
+  harness.sockets[0].emit({ ...initial, themeSettings: themeChoices("light") });
   await flush();
-  expect(connection.getSnapshot().subwayTone).toBe("light");
+  expect(connection.getSnapshot().themeSettings).toEqual(themeChoices("light"));
   expect(connection.getSnapshot().revision).toBe(3);
   harness.sockets[0].emit(initial);
   await flush();
-  expect(connection.getSnapshot().subwayTone).toBe("dark");
+  expect(connection.getSnapshot().themeSettings).toEqual(themeChoices("dark"));
   harness.sockets[0].emit(snapshotBody(3, sampleDeck));
   await flush();
-  expect(connection.getSnapshot().subwayTone).toBe("light");
+  expect(connection.getSnapshot().themeSettings).toEqual({ values: {}, appAppearance: "dark" });
   connection.stop();
 });
 
 describe("protocol validation", () => {
-  it("accepts optional built-in Subway tone and safely falls back for unknown values", () => {
-    expect(parseSnapshot({ ...snapshotBody(3, sampleDeck), subwayTone: "dark" })?.subwayTone).toBe("dark");
-    expect(parseSnapshot({ ...snapshotBody(3, sampleDeck), subwayTone: "light" })?.subwayTone).toBe("light");
-    for (const subwayTone of [null, "system", {}, 1]) {
-      expect(parseSnapshot({ ...snapshotBody(3, sampleDeck), subwayTone })?.subwayTone).toBe("light");
+  it("accepts bounded generic settings and fails closed on malformed values", () => {
+    expect(parseSnapshot({ ...snapshotBody(3, sampleDeck), themeSettings: themeChoices("dark") })?.themeSettings).toEqual(themeChoices("dark"));
+    for (const themeSettings of [null, "system", {}, 1, { values: {}, appAppearance: "match" }, { values: { "builtin:subway": { appearance: "url(https://bad)" } }, appAppearance: "dark" }]) {
+      expect(parseSnapshot({ ...snapshotBody(3, sampleDeck), themeSettings })).toBeNull();
     }
-    expect(parseSnapshot(snapshotBody(3, sampleDeck))?.subwayTone).toBeUndefined();
+    expect(parseSnapshot(snapshotBody(3, sampleDeck))?.themeSettings).toBeUndefined();
   });
   it("accepts only protocol v1 with a safe positive revision and a real deck", () => {
     expect(parseSnapshot(snapshotBody(3, sampleDeck))).toEqual({ revision: 3, deck: sampleDeck });

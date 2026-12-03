@@ -3,6 +3,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 import { cdp, page } from "@vitest/browser/context";
 import { createDefaultDeck } from "../lib/deck";
+import { resolveDeckTheme } from "../lib/customThemes";
 import { loadPhoneDisplay, loadPhoneLogo, PHONE_DISPLAY_DEFAULTS, savePhoneDisplay, savePhoneLogo } from "../lib/phonePreferences";
 import { ControlTile } from "./ControlTile";
 import rawManifest from "../../plugins/home-assistant/manifest.json";
@@ -453,7 +454,7 @@ function ReopenSettingsFixture() {
 
 export const SubwayReadingRefresh: Story = {
   render: () => <div style={{ width: 390, maxWidth: "100%" }}>
-    {(["light", "dark"] as const).map((tone) => <section key={tone} className="phone-section" data-appearance="subway" data-subway-tone={tone}>
+    {(["light", "dark"] as const).map((tone) => <section key={tone} className="phone-section" data-appearance="subway" style={resolveDeckTheme({ ...createDefaultDeck(), theme: "subway" }, [], { values: { "builtin:subway": { appearance: tone } }, appAppearance: "dark" }).style}>
       <div className="phone-grid">
         <ControlTile control={{ id: `reading-${tone}`, label: "Hall temperature", action: "plugin", pluginId: "home-assistant", pluginAction: "temperature", pluginArgs: { entity: 7 }, presentation: "value" }}
           plugins={{ "home-assistant": { status: "connected", manifest: parsePluginManifest(rawManifest)!, lastError: null, state: {} } }}

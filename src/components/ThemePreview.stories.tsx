@@ -3,7 +3,8 @@ import type { CSSProperties } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent } from "storybook/test";
 import { applyTheme } from "../lib/theme";
-import { appearanceTokens } from "../lib/customThemes";
+import { appearanceTokens, resolveDeckTheme } from "../lib/customThemes";
+import { createDefaultDeck } from "../lib/deck";
 import type { ThemePackageAppearance } from "../lib/themePackage";
 import { ACCENTS, PRESENTATIONS } from "../lib/types";
 import type { Control, Theme } from "../lib/types";
@@ -73,14 +74,13 @@ const BACKGROUND: Record<Theme, string> = { dark: "#18191b", light: "#f4f5f6", g
 
 type Viewport = "desktop" | "phone";
 
-export function StandardFixture({ theme, viewport, customAppearance, subwayTone = "light" }: { theme: Theme; viewport: Viewport; customAppearance?: ThemePackageAppearance; subwayTone?: "light" | "dark" }) {
+export function StandardFixture({ theme, viewport, customAppearance, themeSettings }: { theme: Theme; viewport: Viewport; customAppearance?: ThemePackageAppearance; themeSettings?: import("../lib/themeSettings").ThemePreferences }) {
   // The Storybook toolbar decorator applies its own theme after this story mounts; the args win.
   useEffect(() => { applyTheme(theme, ACCENTS[0].value); }, [theme]);
-  const customStyle = customAppearance ? appearanceTokens(customAppearance) as CSSProperties : undefined;
-  const toneAttributes = theme === "subway" && !customAppearance ? { "data-subway-tone": subwayTone } : {};
-  const customAttributes = customAppearance ? { "data-custom-theme": "true", "data-custom-motif": customAppearance.motif } : toneAttributes;
+  const customStyle = customAppearance ? appearanceTokens(customAppearance) as CSSProperties : resolveDeckTheme({ ...createDefaultDeck(), theme }, [], themeSettings).style;
+  const customAttributes = customAppearance ? { "data-custom-theme": "true", "data-custom-motif": customAppearance.motif } : {};
   // Inherited sections stay opaque, as in the editor and phone renderers.
-  const customSectionAttributes = customAppearance ? { "data-custom-theme": "true" } : toneAttributes;
+  const customSectionAttributes = customAppearance ? { "data-custom-theme": "true" } : {};
   const customBackground = customAppearance ? "var(--custom-motif-image), var(--app-bg-image)" : "var(--app-bg-image)";
   const customBackgroundSize = customAppearance ? "320px 320px, auto" : undefined;
   const renderTiles = (controls: Control[]) => controls.map(control => (
@@ -464,7 +464,7 @@ export const MacintoshPhone: Story = { args: { theme: "macintosh", viewport: "ph
 export const SubwayDesktop: Story = { args: { theme: "subway", viewport: "desktop" }, play: play("subway", "desktop") };
 export const SubwayPhone: Story = { args: { theme: "subway", viewport: "phone" }, play: play("subway", "phone") };
 export const SubwayDarkDesktop: Story = {
-  args: { theme: "subway", viewport: "desktop", subwayTone: "dark" },
+  args: { theme: "subway", viewport: "desktop", themeSettings: { values: { "builtin:subway": { appearance: "dark" } }, appAppearance: "dark" } },
   play: async ({ canvasElement }) => {
     const section = canvasElement.querySelector<HTMLElement>(".deck-section")!;
     expect(getComputedStyle(section).backgroundColor).toBe("rgb(0, 0, 0)");
@@ -473,7 +473,7 @@ export const SubwayDarkDesktop: Story = {
   },
 };
 export const SubwayDarkPhone: Story = {
-  args: { theme: "subway", viewport: "phone", subwayTone: "dark" },
+  args: { theme: "subway", viewport: "phone", themeSettings: { values: { "builtin:subway": { appearance: "dark" } }, appAppearance: "dark" } },
   play: async ({ canvasElement }) => {
     const section = canvasElement.querySelector<HTMLElement>(".phone-section")!;
     expect(getComputedStyle(section).backgroundColor).toBe("rgb(0, 0, 0)");

@@ -9,9 +9,10 @@ import type { InstalledTheme } from "./nativeTheme";
 export type { InstalledTheme } from "./nativeTheme";
 import type { Deck, Section, Theme } from "./types";
 import { sectionAppearance } from "./sections";
-import { terminalStyleTheme } from "./builtinStyleThemes";
+import { builtinThemePackages, terminalStyleTheme } from "./builtinStyleThemes";
 import {
   THEME_COLOR_KEYS,
+  resolveThemeSettings,
   validateCustomThemeReference,
   validateThemePackage,
 } from "./themePackage";
@@ -34,6 +35,7 @@ import type { ValidatedThemeAssetDescriptor } from "./themeAssetDescriptor";
 import type { ThemePresentation } from "./themePresentation";
 
 export type { RuntimeTheme } from "./runtimeThemes";
+import { DEFAULT_THEME_PREFERENCES, type ThemePreferences, type ThemeSettingsGroup } from "./themeSettings";
 
 /** Injectable seam: App uses native IPC, Storybook uses a local fake. */
 export interface ThemeAdapter {
@@ -128,16 +130,21 @@ function motifImage(appearance: ThemePackageAppearance): string | null {
   return `url("data:image/svg+xml,${encodeURIComponent(MAZE_SVG(maze, pellet))}")`;
 }
 
-export function customThemeStyle(pkg: ThemePackage): CSSProperties | null {
+export function customThemeStyle(pkg: ThemePackage, values: Readonly<Record<string, string>> = {}, app: "light" | "dark" = "dark"): CSSProperties | null {
   const valid = validateThemePackage(pkg);
   if (!valid) return null;
-  return appearanceTokens(valid.appearance) as CSSProperties;
+  const resolved = resolveThemeSettings(valid, values, app);
+  return { ...appearanceTokens(resolved.appearance), ...(resolved.colorScheme ? {
+    colorScheme: resolved.colorScheme,
+    // Scheme also selects readable small accent marks, for every package equally.
+    "--control-accent-weight": resolved.colorScheme === "dark" ? "100%" : "50%",
+  } : {}) } as CSSProperties;
 }
 
 /** Deck-area backdrop only: never paint behind trusted editor chrome or expose its palette. */
-export function customBackdropStyle(custom: RuntimeTheme | null): CSSProperties | null {
+export function customBackdropStyle(custom: RuntimeTheme | null, preferences: ThemePreferences = DEFAULT_THEME_PREFERENCES): CSSProperties | null {
   if (!custom) return null;
-  const tokens = appearanceTokens(custom.package.appearance);
+  const tokens = settingsStyle(custom.package, referenceKey(custom.reference), preferences) as Record<string, string>;
   return {
     backgroundColor: tokens["--bg"],
     "--custom-motif-image": tokens["--custom-motif-image"],
@@ -156,7 +163,6 @@ export type ResolvedThemeSurface = NonNullable<InstalledTheme["style"]> | Prepar
 export interface ResolvedTheme {
   /** Built-in base that keeps control geometry and focus behavior. */
   appearance: Theme;
-  subwayTone?: "light" | "dark";
   custom: RuntimeTheme | null;
   /** A reference exists but no exact installed package was found. */
   missing: boolean;
@@ -168,20 +174,25 @@ export interface ResolvedTheme {
 
 const BUILTIN_STYLE = {} as CSSProperties;
 
-function resolvedBuiltin(appearance: Theme, subwayTone: "light" | "dark" = "light"): ResolvedTheme {
-  if (appearance === "terminal" && terminalStyleTheme?.style) {
-    return { ...resolvedCustom(terminalStyleTheme), custom: null };
-  }
-  return { appearance, ...(appearance === "subway" ? { subwayTone } : {}), custom: null, missing: appearance === "terminal", style: BUILTIN_STYLE, motif: null };
+function settingsStyle(pkg: ThemePackage, identity: string, preferences: ThemePreferences): CSSProperties {
+  return customThemeStyle(pkg, preferences.values[identity], preferences.appAppearance) ?? BUILTIN_STYLE;
 }
 
-function resolvedCustom(custom: RuntimeTheme): ResolvedTheme {
+function resolvedBuiltin(appearance: Theme, preferences: ThemePreferences): ResolvedTheme {
+  if (appearance === "terminal" && terminalStyleTheme?.style) {
+    return { ...resolvedCustom(terminalStyleTheme, preferences), custom: null };
+  }
+  const pkg = builtinThemePackages[appearance];
+  return { appearance, custom: null, missing: appearance === "terminal", style: pkg ? settingsStyle(pkg, `builtin:${appearance}`, preferences) : BUILTIN_STYLE, motif: null };
+}
+
+function resolvedCustom(custom: RuntimeTheme, preferences: ThemePreferences): ResolvedTheme {
   if (isPreparedRuntimeTheme(custom)) {
     return {
       appearance: custom.package.appearance.base,
       custom,
       missing: false,
-      style: customThemeStyle(custom.package) ?? BUILTIN_STYLE,
+      style: settingsStyle(custom.package, referenceKey(custom.reference), preferences),
       motif: custom.package.appearance.motif,
       surface: {
         descriptor: custom.descriptor,
@@ -194,19 +205,19 @@ function resolvedCustom(custom: RuntimeTheme): ResolvedTheme {
     appearance: custom.package.appearance.base,
     custom,
     missing: false,
-    style: customThemeStyle(custom.package) ?? BUILTIN_STYLE,
+    style: settingsStyle(custom.package, referenceKey(custom.reference), preferences),
     motif: custom.package.appearance.motif,
     ...(custom.style ? { surface: custom.style } : {}),
   };
 }
 
-export function resolveDeckTheme(deck: Deck, themes: readonly RuntimeTheme[], subwayTone: "light" | "dark" = "light"): ResolvedTheme {
+export function resolveDeckTheme(deck: Deck, themes: readonly RuntimeTheme[], preferences: ThemePreferences = DEFAULT_THEME_PREFERENCES): ResolvedTheme {
   if (!deck.customTheme) {
-    return resolvedBuiltin(deck.theme, subwayTone);
+    return resolvedBuiltin(deck.theme, preferences);
   }
   const custom = findInstalledTheme(themes, deck.customTheme);
   return custom
-    ? resolvedCustom(custom)
+    ? resolvedCustom(custom, preferences)
     : { appearance: deck.theme, custom: null, missing: true, style: BUILTIN_STYLE, motif: null };
 }
 
@@ -214,16 +225,28 @@ export function resolveSectionTheme(
   deck: Deck,
   section: Section,
   themes: readonly RuntimeTheme[],
-  subwayTone: "light" | "dark" = "light",
+  preferences: ThemePreferences = DEFAULT_THEME_PREFERENCES,
 ): ResolvedTheme {
   const surface = sectionAppearance(deck, section);
   if (!surface.customTheme) {
-    return resolvedBuiltin(surface.theme, subwayTone);
+    return resolvedBuiltin(surface.theme, preferences);
   }
   const custom = findInstalledTheme(themes, surface.customTheme);
   return custom
-    ? resolvedCustom(custom)
+    ? resolvedCustom(custom, preferences)
     : { appearance: surface.theme, custom: null, missing: true, style: BUILTIN_STYLE, motif: null };
+}
+
+/** One settings group per exact theme used anywhere in the active deck. */
+export function activeThemeSettings(deck: Deck, themes: readonly RuntimeTheme[]): ThemeSettingsGroup[] {
+  const groups = new Map<string, ThemeSettingsGroup>();
+  for (const surface of [deck, ...deck.pages.flatMap(page => page.sections.map(section => sectionAppearance(deck, section)))]) {
+    const custom = surface.customTheme ? findInstalledTheme(themes, surface.customTheme) : null;
+    const pkg = surface.customTheme ? custom?.package : builtinThemePackages[surface.theme];
+    const identity = surface.customTheme ? referenceKey(surface.customTheme) : `builtin:${surface.theme}`;
+    if (pkg?.settings?.length) groups.set(identity, { identity, package: pkg });
+  }
+  return [...groups.values()];
 }
 
 /** Exact references currently stored in this deck, including explicit section overrides. */

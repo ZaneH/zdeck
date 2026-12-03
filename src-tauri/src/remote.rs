@@ -155,7 +155,7 @@ pub struct ServiceConfig {
     /// Optional installed external theme catalog. Missing access hides definitions,
     /// never the deck.
     pub themes: Option<Arc<ThemeStore>>,
-    pub subway_tone: Arc<crate::theme_tone::SubwayToneState>,
+    pub theme_settings: Arc<crate::theme_settings::ThemeSettingsState>,
 }
 
 impl ServiceConfig {
@@ -177,7 +177,7 @@ impl ServiceConfig {
             clock: Arc::new(SystemClock),
             limits: Limits::default(),
             themes: None,
-            subway_tone: Arc::default(),
+            theme_settings: Arc::default(),
         }
     }
 
@@ -412,7 +412,7 @@ struct Inner {
     clock: Arc<dyn Clock>,
     limits: Limits,
     themes: Option<Arc<ThemeStore>>,
-    subway_tone: Arc<crate::theme_tone::SubwayToneState>,
+    theme_settings: Arc<crate::theme_settings::ThemeSettingsState>,
     registry: Mutex<Registry>,
     trust: Arc<Mutex<TrustStore>>,
     shutdown: broadcast::Sender<()>,
@@ -903,7 +903,7 @@ async fn start_with_trust(config: ServiceConfig, trust: Arc<Mutex<TrustStore>>) 
         clock: config.clock,
         limits: config.limits,
         themes: config.themes,
-        subway_tone: config.subway_tone,
+        theme_settings: config.theme_settings,
         registry: Mutex::new(registry),
         trust,
         shutdown,
@@ -1336,6 +1336,21 @@ pub(crate) async fn appearance_snapshot(
 mod theme_payload_tests {
     use super::*;
     use crate::deck::{default_deck, Theme};
+
+    #[test]
+    fn snapshot_budget_counts_generic_settings_and_never_drops_choices() {
+        let preferences = serde_json::json!({"values":{"builtin:subway":{"appearance":"match"}},"appAppearance":"dark"});
+        let mut payload = json!({"deck":"kept", "themeSettings": preferences});
+        let budget = serde_json::to_vec(&payload).unwrap().len() + 100;
+        let appearance = AppearanceSnapshot { external_themes: vec![ExternalThemeDefinition {
+            reference: CustomThemeReference { id: "third-party".into(), version: "1.0.0".into(), digest: "a".repeat(64) },
+            source: "x".repeat(300),
+        }], ..Default::default() };
+        appearance.merge_into(&mut payload, budget);
+        assert_eq!(payload["themeSettings"], preferences);
+        assert_eq!(payload["externalThemes"], json!([]));
+        assert_eq!(payload["themeError"], THEME_TOO_LARGE);
+    }
 
     #[test]
     fn prepared_only_overflow_clears_both_appearance_arrays() {
@@ -1861,7 +1876,7 @@ mod theme_resource_route_tests {
             clock: Arc::new(SystemClock),
             limits: Limits::default(),
             themes: Some(themes),
-            subway_tone: Arc::default(),
+            theme_settings: Arc::default(),
         };
         let service = start(config).await.unwrap();
         ResourceEnv {
@@ -2144,7 +2159,7 @@ async fn state(State(inner): State<Arc<Inner>>, headers: HeaderMap) -> Result<Re
         "revision": snapshot.revision,
         "deck": snapshot.deck,
         "plugins": inner.actions.presentation_plugins().await,
-        "subwayTone": inner.subway_tone.tone(),
+        "themeSettings": inner.theme_settings.preferences(),
     });
     appearance.merge_into(&mut payload, inner.limits.max_socket_payload);
     Ok(json_response(StatusCode::OK, &payload))
@@ -2173,7 +2188,7 @@ async fn refresh_reading(State(inner): State<Arc<Inner>>, headers: HeaderMap, Pa
     let appearance = appearance_snapshot(inner.themes.as_deref(), &snapshot.deck).await;
     let mut payload = json!({ "protocolVersion": PROTOCOL_VERSION,
         "revision": snapshot.revision, "deck": snapshot.deck, "plugins": plugins,
-        "readingFailed": result.is_err(), "subwayTone": inner.subway_tone.tone() });
+        "readingFailed": result.is_err(), "themeSettings": inner.theme_settings.preferences() });
     appearance.merge_into(&mut payload, inner.limits.max_socket_payload);
     Ok(json_response(StatusCode::OK, &payload))
 }
@@ -2245,7 +2260,7 @@ async fn run_socket(
     let mut revoke = inner.revoke.subscribe();
     let mut saved = inner.deck.subscribe();
     let mut themes = inner.themes.as_ref().map(|store| store.subscribe());
-    let mut subway_tone = inner.subway_tone.subscribe();
+    let mut theme_settings = inner.theme_settings.subscribe();
     // A stop may have happened before this socket subscribed to the broadcast.
     if inner.stopped.load(Ordering::SeqCst) {
         let _ = sink
@@ -2331,7 +2346,7 @@ async fn run_socket(
             }
             _ = async {
                 tokio::select! {
-                    _ = subway_tone.changed() => {},
+                    _ = theme_settings.changed() => {},
                     _ = async {
                         match themes.as_mut() {
                             Some(themes) => {
@@ -2389,7 +2404,7 @@ where
     let appearance = appearance_snapshot(inner.themes.as_deref(), &snapshot.deck).await;
     let mut payload = json!({
         "type": "snapshot",
-        "subwayTone": inner.subway_tone.tone(),
+        "themeSettings": inner.theme_settings.preferences(),
         "protocolVersion": PROTOCOL_VERSION,
         "revision": snapshot.revision,
         "deck": snapshot.deck,

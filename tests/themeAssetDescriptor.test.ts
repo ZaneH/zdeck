@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import fixture from "./fixtures/theme-packages/midnight-maze.json";
+import settingsCases from "./fixtures/theme-packages/settings-cases.json";
 import {
   MAX_DESCRIPTOR_CSS_BYTES,
   MAX_DESCRIPTOR_LICENSE_TEXT_BYTES,
@@ -46,6 +47,13 @@ const parse = (
   reference: CustomThemeReference = EXPECTED,
   expectedDescriptorDigest?: string,
 ) => parseThemeAssetDescriptorBytes(bytes, reference, expectedDescriptorDigest);
+
+it.each(settingsCases)("prepared descriptor settings: $name", test => {
+  const value = descriptor();
+  value.package.settings = test.settings;
+  expect(parse(encode(value)) !== null).toBe(test.valid);
+  if (test.valid) expect(parse(encode(value))!.package.settings).toEqual(Array.isArray(test.settings) && test.settings.length ? test.settings : undefined);
+});
 
 function rejects(mutate: (value: any) => void) {
   const value = descriptor();
@@ -146,7 +154,7 @@ describe("theme asset descriptor parser", () => {
   });
 
   it("rejects a wrong validator version or schema", () => {
-    rejects((value) => { value.validatorVersion = "theme-assets-2"; });
+    rejects((value) => { value.validatorVersion = "theme-assets-0"; });
     rejects((value) => { value.schema = 2; });
     rejects((value) => { value.schema = "1"; });
   });

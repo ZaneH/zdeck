@@ -16,8 +16,10 @@ import { PhoneNavigationIndicators, PhoneSectionNav, usePhoneNavigation } from "
 import { UpdateBanner } from "./UpdateBanner";
 import { PHONE_DISPLAY_DEFAULTS, type PhoneDisplayPreferences } from "../lib/phonePreferences";
 
+import { DEFAULT_THEME_PREFERENCES, type ThemePreferences } from "../lib/themeSettings";
+
 interface PhoneDeckProps {
-  subwayTone?: "light" | "dark";
+  themeSettings?: ThemePreferences;
   plugins?: PluginSnapshots;
   initialDeck: Deck;
   initialStatus: LoadStatus;
@@ -29,7 +31,7 @@ interface PhoneDeckProps {
   displayPreferences?: PhoneDisplayPreferences;
 }
 
-export function PhoneDeck({ subwayTone = "light", initialDeck, initialStatus, mode, plugins = {}, installedThemes = [], displayPreferences = PHONE_DISPLAY_DEFAULTS }: PhoneDeckProps) {
+export function PhoneDeck({ themeSettings = DEFAULT_THEME_PREFERENCES, initialDeck, initialStatus, mode, plugins = {}, installedThemes = [], displayPreferences = PHONE_DISPLAY_DEFAULTS }: PhoneDeckProps) {
   const [deck, setDeck] = useState(initialDeck);
   const [status, setStatus] = useState<LoadStatus>(initialStatus);
   const [pageId, setPageId] = useState(initialDeck.activePageId);
@@ -40,7 +42,7 @@ export function PhoneDeck({ subwayTone = "light", initialDeck, initialStatus, mo
   const pressTimer = useRef<number | null>(null);
   const scrollerRef = useRef<HTMLElement>(null);
 
-  const deckTheme = resolveDeckTheme(deck, installedThemes, subwayTone);
+  const deckTheme = resolveDeckTheme(deck, installedThemes, themeSettings);
 
   // Native mode renders the live deck owned by App, never browser storage.
   useEffect(() => {
@@ -90,7 +92,7 @@ export function PhoneDeck({ subwayTone = "light", initialDeck, initialStatus, mo
   });
 
   const surfaceSection = page.sections[navigation.sectionIndex] ?? page.sections[0];
-  const surface = resolveSectionTheme(deck, surfaceSection, installedThemes, subwayTone);
+  const surface = resolveSectionTheme(deck, surfaceSection, installedThemes, themeSettings);
   const { fullWidthBackgrounds, removeOuterSpacing } = displayPreferences;
 
   const press = (control: Control) => {
@@ -123,7 +125,7 @@ export function PhoneDeck({ subwayTone = "light", initialDeck, initialStatus, mo
         </a>
       </div>
       <div className="phone-device">
-      <div className="phone-shell" data-appearance={surface.appearance} data-subway-tone={surface.subwayTone}
+      <div className="phone-shell" data-appearance={surface.appearance}
         data-custom-theme={surface.custom ? "true" : undefined}
         data-custom-motif={surface.motif ?? undefined}
         data-phone-full-width={fullWidthBackgrounds ? "true" : undefined}
@@ -152,11 +154,11 @@ export function PhoneDeck({ subwayTone = "light", initialDeck, initialStatus, mo
         </div>
 
         {page.sections.map((section) => {
-          const resolved = resolveSectionTheme(deck, section, installedThemes, subwayTone);
+          const resolved = resolveSectionTheme(deck, section, installedThemes, themeSettings);
           return (
           <section
             key={section.id} className="phone-section" data-phone-section={section.id}
-            data-theme={section.theme} data-appearance={resolved.appearance} data-subway-tone={resolved.subwayTone}
+            data-theme={section.theme} data-appearance={resolved.appearance}
             data-custom-theme={resolved.custom ? "true" : undefined}
             data-custom-motif={section.customTheme ? resolved.motif ?? undefined : undefined}
             style={{ ...sectionStyle(section), ...resolved.style }}

@@ -1,8 +1,8 @@
-// Run against Vite: CHROME_BIN=... node scripts/subway-appearance-check.mjs http://127.0.0.1:5173
+// Against Vite: CHROME_BIN=... node scripts/theme-settings-check.mjs http://localhost:5173
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 
-const base = process.argv[2] ?? "http://127.0.0.1:5173";
+const base = process.argv[2] ?? "http://localhost:5173";
 const executablePath = process.env.CHROME_BIN ?? (process.platform === "darwin"
   ? "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser" : undefined);
 assert(executablePath, "Set CHROME_BIN to an installed Chromium-based browser.");
@@ -27,8 +27,11 @@ try {
   await page.reload();
   await page.waitForLoadState("networkidle");
   const subway = page.locator('.deck-section[data-appearance="subway"]');
+  const scheme = async (selector, expected) => {
+    await page.waitForFunction(([selector, expected]) => document.querySelector(selector)?.style.colorScheme === expected, [selector, expected]);
+  };
   await subway.waitFor();
-  assert.equal(await subway.getAttribute("data-subway-tone"), "light");
+  await scheme('.deck-section[data-appearance="subway"]', "light");
   const savedDeck = await page.evaluate(() => localStorage.getItem("deck.local.v1"));
   const choose = async (label, value) => {
     await page.getByRole("button", { name: new RegExp(`^${label}:`) }).click();
@@ -36,53 +39,66 @@ try {
   };
   await page.goto(`${base}/#/settings/general`);
   const general = page.getByRole("region", { name: "General", exact: true });
-  const subwayDropdown = page.getByRole("button", { name: /^Subway appearance:/ });
   await general.getByRole("button", { name: /^App appearance:/ }).waitFor();
   assert.equal(await general.getByRole("button", { name: /^Accent:/ }).count(), 1);
-  assert.equal(await general.getByRole("button", { name: /^Subway appearance:/ }).count(), 0);
+  assert.equal(await general.getByRole("heading", { name: "Theme settings", exact: true }).count(), 0);
   await page.getByRole("link", { name: "Themes", exact: true }).click();
   const themes = page.getByRole("region", { name: "Themes", exact: true });
   const themeSettings = themes.locator(".settings-card").filter({ has: page.getByRole("heading", { name: "Theme settings", exact: true }) });
-  await themeSettings.getByRole("button", { name: /^Subway appearance:/ }).waitFor();
+  await themeSettings.getByRole("heading", { name: "Subway", exact: true }).waitFor();
+  await themeSettings.getByRole("button", { name: /^Appearance:/ }).waitFor();
   assert.equal(await themes.getByRole("button", { name: /^(App appearance|Accent):/ }).count(), 0);
-  await choose("Subway appearance", "Match zDeck");
+  await choose("Appearance", "Match zDeck");
   await page.goto(`${base}/#/`);
-  await page.waitForSelector('.deck-section[data-subway-tone="dark"]');
+  await scheme('.deck-section[data-appearance="subway"]', "dark");
   assert.equal(await subway.evaluate(el => getComputedStyle(el).backgroundColor), "rgb(0, 0, 0)");
   assert.equal(await page.locator('.deck-section[data-appearance="light"]').count(), 1);
   await page.reload();
-  await page.waitForSelector('.deck-section[data-subway-tone="dark"]');
+  await scheme('.deck-section[data-appearance="subway"]', "dark");
   await page.goto(`${base}/#/phone`);
-  await page.waitForSelector('.phone-shell[data-subway-tone="dark"]');
+  await scheme(".phone-shell", "dark");
   assert.equal(await page.locator(".phone-shell").evaluate(el => getComputedStyle(el).backgroundColor), "rgb(0, 0, 0)");
-  await page.screenshot({ path: "/tmp/zdeck-subway-dark-phone.png", fullPage: true });
+  await page.screenshot({ path: "/tmp/zdeck-theme-settings-phone.png", fullPage: true });
   await page.goto(`${base}/#/settings/general`);
   await choose("App appearance", "Light");
   await page.goto(`${base}/#/`);
-  await page.waitForSelector('.deck-section[data-subway-tone="light"]');
+  await scheme('.deck-section[data-appearance="subway"]', "light");
   await page.goto(`${base}/#/settings/themes`);
-  await choose("Subway appearance", "Dark");
+  await choose("Appearance", "Dark");
   await page.goto(`${base}/#/`);
-  await page.waitForSelector('.deck-section[data-subway-tone="dark"]');
-  assert.equal(await page.evaluate(() => localStorage.getItem("deck.local.v1")), savedDeck, "Appearance must not rewrite the deck");
-  await page.screenshot({ path: "/tmp/zdeck-subway-dark-editor.png", fullPage: true });
+  await scheme('.deck-section[data-appearance="subway"]', "dark");
+  assert.equal(await page.evaluate(() => localStorage.getItem("deck.local.v1")), savedDeck, "Settings must not rewrite the deck");
   await page.goto(`${base}/#/settings/themes`);
   await page.evaluate(() => {
     const set = Storage.prototype.setItem;
+    window.restoreThemeStorage = () => { Storage.prototype.setItem = set; };
     Storage.prototype.setItem = function (key, value) {
-      if (key === "app.subwayAppearance.v1") throw new Error("Fixture storage full");
+      if (key === "app.themeSettings.v1") throw new Error("Fixture storage full");
       return set.call(this, key, value);
     };
   });
-  await choose("Subway appearance", "Light");
-  await themeSettings.getByRole("alert").filter({ hasText: "Subway appearance was not saved" }).waitFor();
+  await choose("Appearance", "Light");
+  await themeSettings.getByRole("alert").filter({ hasText: "Theme settings were not saved" }).waitFor();
   await page.getByRole("link", { name: "General", exact: true }).click();
-  await subwayDropdown.waitFor({ state: "hidden" });
-  assert.equal(await subwayDropdown.isVisible(), false);
-  assert.equal(await general.getByRole("alert").count(), 0);
+  assert.equal(await general.getByRole("heading", { name: "Theme settings", exact: true }).count(), 0);
   await page.getByRole("link", { name: "Themes", exact: true }).click();
-  await themeSettings.getByRole("alert").filter({ hasText: "Subway appearance was not saved" }).waitFor();
-  console.log("PASS: General retains App appearance/Accent; Themes holds Subway settings/errors; default Light, Match zDeck, restart, live app changes, explicit Dark, editor/preview propagation, unchanged deck, visible persistence failure across tab switches");
-} finally {
-  await browser.close();
-}
+  await themeSettings.getByRole("alert").filter({ hasText: "Theme settings were not saved" }).waitFor();
+  await page.evaluate(() => window.restoreThemeStorage());
+  await themeSettings.getByRole("button", { name: "Retry theme settings" }).click();
+  await themeSettings.getByRole("alert").waitFor({ state: "hidden" });
+  await page.reload();
+  await themeSettings.getByRole("button", { name: "Appearance: Light", exact: true }).waitFor();
+  // Migrate the old explicit choice without deleting its recovery key.
+  await page.evaluate(() => {
+    localStorage.removeItem("app.themeSettings.v1");
+    localStorage.setItem("app.subwayAppearance.v1", '"match"');
+  });
+  await page.reload();
+  await themeSettings.getByRole("button", { name: "Appearance: Match zDeck", exact: true }).waitFor();
+  assert.equal(await page.evaluate(() => localStorage.getItem("app.subwayAppearance.v1")), '"match"');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await choose("Appearance", "Dark");
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  await page.screenshot({ path: "/tmp/zdeck-theme-settings-narrow.png", fullPage: true });
+  console.log("PASS: declared settings placement/group/options; default, Match zDeck, app changes, restart, editor/phone styles, unchanged deck, migration, persistence failure/retry, narrow layout");
+} finally { await browser.close(); }

@@ -74,11 +74,14 @@ is introduced. Forced colors uses system surfaces, boundaries and dial/focus col
 
 Subway (`subway`) borrows the flat, square geometry and light typography of the Windows 8/Metro design
 language without bundling a font or copying a component library. Settings → Themes → Theme settings offers
-**Subway appearance: Light / Dark / Match zDeck**. Light remains the default; Match zDeck follows the saved
-App appearance, not the OS. This app-wide preference is saved immediately, independently of decks and exports.
-It applies to built-in Subway on inherited and explicitly themed sections, the preview and connected phones.
-Imported package palettes are never retinted, even when their base is Subway; missing packages keep the safe
-light base fallback. Persistence or phone synchronization failures stay visible in Settings and the editor footer.
+a **Subway** group with **Appearance: Light / Dark / Match zDeck**, declared in `src/themes/subway.json`.
+Light remains the default; Match zDeck follows App appearance, not the OS. These are ordinary public
+package declarations, not a privileged first-party setting. Third-party packages can declare the same
+choices, app-following behavior and on/off options. Values are saved immediately, independently of decks
+and exports, and apply to inherited/explicit sections, preview and connected phones. A package is never
+retinted by another theme's choices, even when its base is Subway; missing packages keep the safe base
+fallback. Persistence or phone synchronization failures stay visible in Settings and the editor footer.
+See [the declaration and preference contract](theme-packages.md#declared-settings).
 
 Light uses a white canvas; Dark uses a black canvas with charcoal tiles and light text. Action tiles are
 opaque accent fields with ink labels in both tones, other tiles are flat gray, and section headings are tracked uppercase
@@ -88,7 +91,7 @@ unchanged because ink text already clears 4.5:1 on it; small control marks (rang
 toggle-on track, tile edge and heading square) use a darkened derivation of that same saved color so they
 clear 3:1 on the white section, gray tile and flat track. Dark uses the saved accent directly for those marks
 on dark fields, with black switch knobs and dark action-tile ink. The saved color is preserved, not replaced. Focus
-keeps its own mix in Light and uses the accent in Dark. Ranges keep a flat gray track, not an accent fill or gradient, with square grips on both
+keeps its own host-owned mix. Ranges keep a flat gray track, not an accent fill or gradient, with square grips on both
 engines and an ink edge around each grip; dials are flat rings with an ink needle and a visible value.
 Toggles use a square track/knob and pressed buttons keep a flat accent edge instead of dimming neighbours. Disabled,
 unknown and reading-failed controls keep the host's existing signal. Forced colors replaces accent fills with
@@ -101,19 +104,21 @@ in zDeck is original.
 
 ### Phone publication and compatibility
 
-The editor resolves the preference and publishes only `light` or `dark` through `theme_set_subway_tone`.
-Native state caches that result in app-data `subway-tone.v1.json`, separate from decks and packages, before
-restoring phone service on restart. All authenticated HTTP/read-refresh/WebSocket snapshots carry optional
-`subwayTone`; changing tone broadcasts a new snapshot without changing the deck or its revision. Older
-phones ignore the field, and newer phones use Light with older servers or unknown values. A missing cache
-starts Light; an unreadable cache also starts Light and reports its recovery when the editor reapplies the
-preference. Writes publish the live tone even if the cache cannot be saved, while returning the error to the UI.
+The editor publishes bounded generic preferences and app appearance through `theme_set_settings`, after
+reading `theme_get_settings`. Native state persists explicit options in `theme-settings.v1.json` and
+restores them before phone service startup. Authenticated HTTP/read-refresh/WebSocket snapshots carry
+`themeSettings`; changing settings broadcasts without changing the deck/revision. Every renderer resolves
+the same package declarations. Browser `app.subwayAppearance.v1` and native `subway-tone.v1.json` migrate
+only when their generic replacement is absent, retaining the originals on failed saves. No old wire shim
+is provided: reload phone clients after updating.
 
-With Vite running, `CHROME_BIN="/Applications/Brave Browser.app/Contents/MacOS/Brave Browser" node scripts/subway-appearance-check.mjs`
-checks settings, Match zDeck changes, restart, editor/preview propagation and visible storage failure. The
-`SubwayDarkDesktop` story verifies all five accent/button contrasts and small-control contrast, and
-`SubwayDarkPhone` checks the dark phone palette and square geometry. These are browser checks, not native
-or physical-phone parity claims; the Rust remote socket test separately covers cached initial tone and live publication.
+With Vite running, `CHROME_BIN="/Applications/Brave Browser.app/Contents/MacOS/Brave Browser" node scripts/theme-settings-check.mjs <Vite URL>`
+checks settings placement, Match zDeck changes, restart, editor/preview propagation, migration, narrow
+layout and visible storage failure/retry. `Settings/Theme declarations/ThirdPartyParity` covers generic
+third-party choices, on/off, isolated prepared surfaces and phone preview. `SubwayDarkDesktop` verifies
+all five accent/button contrasts and small-control contrast; `SubwayDarkPhone` checks the dark phone
+palette and square geometry. These are browser checks, not native/physical-phone parity claims; Rust
+store and remote socket tests separately cover generic persistence and HTTP/WebSocket publication.
 
 ## The standard fixture is the developer workspace
 

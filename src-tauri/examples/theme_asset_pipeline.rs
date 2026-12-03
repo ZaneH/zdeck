@@ -73,7 +73,7 @@ async fn run(original: &[u8], root: &std::path::Path) {
     let view = inbox.prepare(original.to_vec()).await.expect("prepare archive");
     assert_eq!(view.reference.digest, original_digest);
     assert_eq!(view.asset_count, 2);
-    assert_eq!(view.validator_version, "theme-assets-1");
+    assert_eq!(view.validator_version, "theme-assets-2");
 
     let prepared_descriptor = inbox
         .read_descriptor(&view.review_id, &view.descriptor_digest)

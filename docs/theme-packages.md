@@ -26,6 +26,7 @@ A package is one UTF-8 JSON object with schema `1`, at most **16 KiB of exact in
 | `license` | nonempty trimmed metadata text, at most 80 UTF-8 bytes |
 | `source` | nonempty trimmed metadata text, at most 512 UTF-8 bytes |
 | `appearance` | appearance object below |
+| `settings` | optional array of at most 8 declarations below |
 
 Metadata text must not contain control characters, and leading or trailing whitespace is rejected.
 `source` is plain metadata. Never fetch or execute it, and never turn it into a rendered link
@@ -49,6 +50,93 @@ Unknown fields are rejected at every object. Missing fields, `null`, arrays, wro
 integers, non-integer radii, unknown bases or motifs, malformed hex colors and over-limit metadata
 are rejected rather than silently dropped. There is no arbitrary CSS, selector, `url()`, remote
 asset, HTML, JavaScript or font field. A package also must not contain its own digest.
+
+## Declared settings
+
+Settings are data, not code. Built-in Subway declares its options in `src/themes/subway.json` using
+this same public contract. Installed JSON packages and schema-2/schema-3 archive fallback packages
+can declare the same controls and receive the same resolution, persistence and phone rendering.
+Packages without settings keep their existing behavior. Static presentation profiles are unchanged.
+
+Each declaration has exactly `id`, `label`, `default`, and `options`. IDs use the package ID grammar;
+labels are trimmed, nonempty, control-free text of at most 80 UTF-8 bytes. Setting IDs are unique
+within a package. There must be 2–8 options, each with exactly `id`, `label`, and `appearance`;
+option IDs are unique within their setting, and `default` must name an option. Two labeled options
+express an on/off setting without a second value type.
+
+```json
+{
+  "id": "contrast",
+  "label": "Contrast",
+  "default": "off",
+  "options": [
+    { "id": "off", "label": "Off", "appearance": {} },
+    { "id": "on", "label": "On", "appearance": {
+      "colors": { "bg": "#000000", "text": "#ffffff" },
+      "tileRadius": 0, "sectionRadius": 0, "colorScheme": "dark"
+    } }
+  ]
+}
+```
+
+An option's `appearance` is either a sparse override object or an object with **exactly** `light`
+and `dark` sparse override objects. The latter follows zDeck's current app appearance, and is
+available to every package. For example, an option named `match` can declare:
+
+```json
+{ "id": "match", "label": "Match zDeck", "appearance": {
+  "light": { "colors": { "bg": "#ffffff", "text": "#000000" }, "colorScheme": "light" },
+  "dark": { "colors": { "bg": "#000000", "text": "#ffffff" }, "colorScheme": "dark" }
+} }
+```
+
+Sparse overrides accept only `colors` (any subset of the existing 15 keys, using the same lowercase
+hex grammar), `tileRadius`, `sectionRadius` (integers 0–32), and `colorScheme` (`light` or `dark`).
+Empty overrides are valid; explicit nulls are not. No base, motif, CSS, URL, selector, asset or script
+can be selected. Scheme also selects the host's readable small-accent weight: 50% for light and
+100% for dark. Package authors remain responsible for palette contrast. The existing package/archive
+byte budgets still apply. Duplicate JSON keys are rejected at every nested object.
+
+Resolution starts with the package appearance, then merges the selected option for each setting in
+declaration order; later declarations win on overlapping tokens. Unknown stored setting/option IDs
+are not executed: undeclared settings are ignored and an unknown option uses the declared default.
+The editor, phone preview, remote phone and isolated archive surfaces all use this resolver.
+**Settings → Themes → Theme settings** groups declarations by each exact theme used by the active
+deck and its sections, including sections on other pages; unused installed packages add no controls.
+
+### Preference storage and phone publication
+
+Explicit options are separate from decks, exports and package files. Browser editor storage uses
+`app.themeSettings.v1`; the native portable store uses `<app-data>/theme-settings.v1.json` with
+atomic same-directory writes and live watch notifications. Values are saved on apply, not on quit.
+The browser/wire preference shape is `{ "values": { "<identity>": { "<setting-id>": "<option-id>" } }, "appAppearance": "dark" }`.
+The native file wraps it as `{ "value": <preferences>, "applied": true }`; `applied` distinguishes a
+completed editor apply from an initial native-only legacy migration, including across a crash before
+browser migration. This is migration bookkeeping, not persisted execution state.
+Identity is `builtin:<theme-id>` or the exact installed `id@version#digest`; different package digests
+never inherit choices. At storage, IPC and wire boundaries the limit is 64 identities, 8 values per
+identity, valid IDs and 80 KiB serialized preferences. Settings never contain execution/safety state.
+Save/read errors stay visible without blocking launch; failed saves can still affect this session.
+The editor waits for native restoration before publishing, so startup defaults cannot erase a native
+choice. Invalid persisted data is reported rather than silently treated as successful persistence.
+
+On first load, an absent generic browser record migrates `app.subwayAppearance.v1` including
+`match`; an absent native generic file migrates the resolved choice in `subway-tone.v1.json`.
+Browser explicit choices take precedence during initial native migration; thereafter a valid saved
+native generic record is authoritative on startup, so a stale browser copy after a storage failure
+cannot erase a successful native save. Values merge per setting, not by replacing whole theme groups.
+An explicit retry keeps current session choices. Old inputs are retained, including after failed
+migration writes, and a failed migration is reported for retry.
+No migration runs once the corresponding generic record exists.
+
+Local-editor-only IPC is `theme_get_settings` / `theme_set_settings`. Authenticated HTTP state,
+read-refresh and WebSocket snapshots carry `themeSettings` (bounded preferences plus app appearance),
+so a setting/app-appearance change updates phones without a deck edit or revision change. Settings
+are included before snapshot size accounting; their 80 KiB budget is additional to the 144 KiB theme
+source/hint budget and remains within the 512 KiB snapshot limit. Malformed preferences fail closed
+in phone parsing. Reload phone clients after updating: the old Subway-only wire field is removed,
+with no compatibility shim. Prepared descriptors use validator generation `theme-assets-2`, avoiding
+trust in older cached validation results; the native catalog can reprepare retained raw archives.
 
 ## Parsing
 
@@ -175,7 +263,7 @@ requires the local main editor window; the renderer never supplies a filesystem 
 ## Renderer import, preview, install, apply and remove
 
 Settings → Themes (`#/settings/themes`) groups the deck theme chooser with installed-theme management.
-General keeps app appearance and accent; Themes holds Subway appearance in its Theme settings card. Theme install links and missing-package
+General keeps app appearance and accent; Themes groups active themes' declared controls in its Theme settings card. Theme install links and missing-package
 recovery links open Themes directly.
 
 `ThemesSettingsCard` lists installed packages with id, version, author, licence, source text and

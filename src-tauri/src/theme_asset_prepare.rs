@@ -29,7 +29,7 @@ use zdeck_schema::theme_package::{CustomThemeReference, ThemePackage};
 
 use crate::theme_asset_worker::{prepare_asset, AssetKind as WorkerKind, PreparedAsset};
 
-pub const VALIDATOR_VERSION: &str = "theme-assets-1";
+pub const VALIDATOR_VERSION: &str = "theme-assets-2";
 pub const MAX_ARCHIVE_BYTES: usize = zdeck_plugin_host::theme_asset_archive::MAX_ARCHIVE_BYTES;
 const MAX_TOTAL_ASSET_BYTES: usize = 32 * 1024 * 1024;
 const MAX_TOTAL_PIXELS: u64 = 8_388_608;
@@ -373,6 +373,19 @@ mod tests {
     }
 
     #[test]
+    fn descriptor_carries_settings_without_executing_or_discarding_them() {
+        let (mut source, prepared) = sample();
+        let cases: Vec<serde_json::Value> = serde_json::from_slice(include_bytes!("../../tests/fixtures/theme-packages/settings-cases.json")).unwrap();
+        source.package.settings = serde_json::from_value(cases[1]["settings"].clone()).unwrap();
+        let expected = source.package.settings.clone();
+        let result = assemble(source, prepared).unwrap();
+        let value: serde_json::Value = serde_json::from_slice(&result.descriptor_bytes).unwrap();
+        let package: ThemePackage = serde_json::from_value(value["package"].clone()).unwrap();
+        assert_eq!(package.settings, expected);
+        assert!(package.valid());
+    }
+
+    #[test]
     fn budget_helper_rejects_artificial_overage() {
         let (mut bytes, mut pixels) = (0usize, 0u64);
         charge((&mut bytes, &mut pixels), 6, 2, 2, 10, 10).unwrap();
@@ -396,7 +409,7 @@ mod tests {
         assert!(!json.contains("assets/"));
         assert!(!json.contains("paper.png"));
         assert!(!json.contains("body.otf"));
-        assert!(json.contains("\"validatorVersion\":\"theme-assets-1\""));
+        assert!(json.contains("\"validatorVersion\":\"theme-assets-2\""));
         assert!(json.contains("\"schema\":1"));
 
         let value: serde_json::Value = serde_json::from_str(&json).unwrap();

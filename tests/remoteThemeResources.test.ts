@@ -219,7 +219,7 @@ describe("remote theme descriptor", () => {
 
   it("rejects forged references and hints before any fetch", async () => {
     for (const hint of [
-      { ...HINT, validatorVersion: "theme-assets-2" as typeof VALIDATOR_VERSION },
+      { ...HINT, validatorVersion: "theme-assets-0" as typeof VALIDATOR_VERSION },
       { ...HINT, descriptorDigest: DESCRIPTOR_DIGEST.toUpperCase() },
       { ...HINT, descriptorDigest: "c".repeat(64), descriptorBytes: -1 },
       { ...HINT, descriptorBytes: 0 },
@@ -317,7 +317,7 @@ describe("remote theme asset loader", () => {
     expect(() => createRemoteThemeAssetLoader(
       { ...REFERENCE, digest: "c".repeat(64) }, HINT, DESCRIPTOR,
     )).toThrow(RemoteThemeResourceError);
-    expect(() => createRemoteThemeAssetLoader(REFERENCE, { ...HINT, validatorVersion: "theme-assets-2" as typeof VALIDATOR_VERSION }, DESCRIPTOR))
+    expect(() => createRemoteThemeAssetLoader(REFERENCE, { ...HINT, validatorVersion: "theme-assets-0" as typeof VALIDATOR_VERSION }, DESCRIPTOR))
       .toThrow(RemoteThemeResourceError);
     const forged = {
       ...DESCRIPTOR,

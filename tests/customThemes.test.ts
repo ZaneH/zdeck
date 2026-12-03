@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createDefaultDeck, setCustomTheme, setTheme } from "../src/lib/deck";
-import { terminalStyleTheme } from "../src/lib/builtinStyleThemes";
+import { builtinThemePackages, terminalStyleTheme } from "../src/lib/builtinStyleThemes";
 import { setSectionCustomTheme, setSectionTheme } from "../src/lib/sections";
 import { applyTheme } from "../src/lib/theme";
 import { parseThemePackageBytes, validateThemePackage } from "../src/lib/themePackage";
@@ -11,6 +11,7 @@ import type { PreparedRuntimeTheme } from "../src/lib/runtimeThemes";
 import type { CustomThemeReference, ThemePackage } from "../src/lib/themePackage";
 import {
   appearanceTokens,
+  activeThemeSettings,
   customBackdropStyle,
   customThemeStyle,
   deckThemeReferences,
@@ -48,20 +49,26 @@ const PAGE = "page_stream";
 const FIRST = "page_stream_section";
 
 describe("external theme resolution and safe host tokens", () => {
-  it("applies tone only to built-in Subway, including inherited and overridden sections", () => {
+  it("uses identical declared settings for built-in, installed and prepared themes", () => {
     const deck = setTheme(createDefaultDeck(), "subway");
     const section = deck.pages[0].sections[0];
-    expect(resolveDeckTheme(deck, []).subwayTone).toBe("light");
-    expect(resolveDeckTheme(deck, [], "dark").subwayTone).toBe("dark");
-    expect(resolveSectionTheme(deck, section, [], "dark").subwayTone).toBe("dark");
-    expect(resolveSectionTheme({ ...deck, theme: "light" }, { ...section, theme: "subway" }, [], "dark").subwayTone).toBe("dark");
-    expect(resolveSectionTheme(deck, { ...section, theme: "light" }, [], "dark").subwayTone).toBeUndefined();
-    const subwayPackage = { ...installed, package: { ...pkg, appearance: { ...pkg.appearance, base: "subway" as const } } };
+    const thirdParty = { ...installed, package: { ...builtinThemePackages.subway!, id: pkg.id, version: pkg.version, name: "Third party",
+      appearance: { ...builtinThemePackages.subway!.appearance, base: "dark" as const } } };
     const customDeck = setCustomTheme(deck, reference, "subway");
-    expect(resolveDeckTheme(customDeck, [subwayPackage], "dark")).toEqual(resolveDeckTheme(customDeck, [subwayPackage], "light"));
-    expect(resolveDeckTheme(customDeck, [subwayPackage], "dark").subwayTone).toBeUndefined();
-    expect(resolveSectionTheme(customDeck, section, [subwayPackage], "dark").style).toEqual(customThemeStyle(subwayPackage.package));
-    expect(resolveDeckTheme(customDeck, [], "dark").subwayTone).toBeUndefined();
+    for (const option of ["light", "dark", "match"]) for (const appAppearance of ["light", "dark"] as const) {
+      const preferences = { values: { "builtin:subway": { appearance: option }, [referenceKey(reference)]: { appearance: option } }, appAppearance };
+      const builtin = resolveDeckTheme(deck, [], preferences);
+      const expected = option === "match" ? appAppearance : option;
+      expect(builtin.style.colorScheme).toBe(expected);
+      expect(builtin.style).toEqual(resolveDeckTheme(customDeck, [thirdParty], preferences).style);
+      expect(builtin.style).toEqual(resolveDeckTheme(customDeck, [{ ...prepared, package: thirdParty.package, descriptor: { ...prepared.descriptor, package: thirdParty.package } }], preferences).style);
+      expect(resolveSectionTheme(deck, section, [], preferences).style).toEqual(builtin.style);
+      expect(resolveSectionTheme(deck, { ...section, theme: "light" }, [], preferences).style).toEqual({});
+    }
+    expect(resolveDeckTheme(deck, []).style.colorScheme).toBe("light");
+    expect(resolveSectionTheme(customDeck, section, [installed]).style).toEqual(customThemeStyle(pkg));
+    const mixed = { ...deck, pages: [{ ...deck.pages[0], sections: [section, { ...section, id: "custom", theme: "subway" as const, customTheme: reference }] }] };
+    expect(activeThemeSettings(mixed, [thirdParty]).map(group => group.identity)).toEqual(["builtin:subway", referenceKey(reference)]);
   });
   it("maps every package color and radius to a host token with no raw style field", () => {
     const tokens = appearanceTokens(pkg.appearance);

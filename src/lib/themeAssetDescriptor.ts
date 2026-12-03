@@ -4,7 +4,7 @@ import type { ThemePresentation } from "./themePresentation";
 import { validateThemePresentation } from "./themePresentation";
 
 /** Supported descriptor build constant. Any parser/serializer policy change must bump it. */
-export const VALIDATOR_VERSION = "theme-assets-1";
+export const VALIDATOR_VERSION = "theme-assets-2";
 /** Exact native serialized descriptor budget, checked before decoding. */
 export const MAX_THEME_DESCRIPTOR_BYTES = 768 * 1024;
 /** Native-prepared stylesheet budget; the CSS is never re-parsed or re-sanitized here. */

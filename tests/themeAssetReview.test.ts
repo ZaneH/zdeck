@@ -10,7 +10,7 @@ const view = {
   reviewId: "a".repeat(32),
   package: pkg,
   reference: { id: pkg.id, version: pkg.version, digest: "b".repeat(64) },
-  validatorVersion: "theme-assets-1",
+  validatorVersion: "theme-assets-2",
   descriptorDigest: "c".repeat(64),
   descriptorBytes: 2048,
   assetCount: 2,
@@ -44,7 +44,7 @@ describe("theme asset review view", () => {
     for (const mutate of [
       (value: any) => { value.reviewId = value.reviewId.toUpperCase(); },
       (value: any) => { value.reviewId = value.reviewId.slice(1); },
-      (value: any) => { value.validatorVersion = "theme-assets-2"; },
+      (value: any) => { value.validatorVersion = "theme-assets-0"; },
       (value: any) => { value.descriptorDigest = "C".repeat(64); },
       (value: any) => { value.reference.digest = "b".repeat(63); },
       (value: any) => { value.reference.version = "9.9.9"; },

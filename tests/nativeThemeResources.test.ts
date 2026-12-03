@@ -145,7 +145,7 @@ describe("theme catalog summary", () => {
     expect(parse(summaryOf([{ ...readyArchive, descriptorHint: null }]))).not.toBeNull();
     for (const bad of [
       { ...hint, extra: true },
-      { ...hint, validatorVersion: "theme-assets-2" },
+      { ...hint, validatorVersion: "theme-assets-0" },
       { ...hint, descriptorDigest: "A".repeat(64) },
       { ...hint, descriptorDigest: "a".repeat(63) },
       { ...hint, descriptorBytes: 0 },
@@ -160,7 +160,7 @@ describe("theme catalog summary", () => {
   it("exposes the strict shared hint parser independently of row readiness", () => {
     expect(parseNativeThemeDescriptorHint({ ...hint })).toEqual(hint);
     for (const bad of [null, {}, { ...hint, extra: true },
-      { ...hint, validatorVersion: "theme-assets-2" },
+      { ...hint, validatorVersion: "theme-assets-0" },
       { ...hint, descriptorDigest: "A".repeat(64) },
       { ...hint, descriptorDigest: "a".repeat(63) },
       { ...hint, descriptorBytes: 0 },
@@ -229,7 +229,7 @@ describe("native theme descriptor", () => {
 
   it("rejects rows without a loadable archive hint before any IPC", async () => {
     for (const bad of [readyJson, unavailable, { ...readyArchive, descriptorHint: null },
-      { ...readyArchive, descriptorHint: { ...hint, validatorVersion: "theme-assets-2" as never } },
+      { ...readyArchive, descriptorHint: { ...hint, validatorVersion: "theme-assets-0" as never } },
       { ...readyArchive, descriptorHint: { ...hint, descriptorBytes: 0 } }]) {
       await expect(loadNativeThemeDescriptor(bad)).rejects.toMatchObject({ kind: "invalid_arguments" });
     }
@@ -308,7 +308,7 @@ describe("native theme asset loader", () => {
       { ...readyArchive, reference: { ...reference, digest: "c".repeat(64) } }, DESCRIPTOR,
     )).toThrow();
     expect(() => createNativeThemeAssetLoader(readyArchive, {
-      ...DESCRIPTOR, validatorVersion: "theme-assets-2" as never,
+      ...DESCRIPTOR, validatorVersion: "theme-assets-0" as never,
     })).toThrow();
   });
 

@@ -265,7 +265,7 @@ async fn env_with(
         clock: clock.clone(),
         limits,
         themes: None,
-        subway_tone: Arc::default(),
+        theme_settings: Arc::default(),
     };
     let service = start(config).await.expect("start service");
     let port = service.port();
@@ -562,7 +562,7 @@ async fn origin_validation_rejects_unsafe_origins() {
         let config = ServiceConfig {
             origin: origin.to_string(), mode: ConnectionMode::default(), port: 0, deck: store,
             actions: default_actions(), assets: default_assets(),
-            clock: default_clock(), limits: Limits::default(), themes: None, subway_tone: Arc::default(),
+            clock: default_clock(), limits: Limits::default(), themes: None, theme_settings: Arc::default(),
         };
         let error = start(config).await.err().expect("origin must be rejected");
         assert!(
@@ -577,7 +577,7 @@ async fn origin_validation_rejects_unsafe_origins() {
     save_default_deck(&store).await;
     let config = ServiceConfig {
         origin: "https://deck.tailnet.ts.net:443".to_string(), mode: ConnectionMode::default(), port: 0, deck: store,
-        subway_tone: Arc::default(),
+        theme_settings: Arc::default(),
         actions: default_actions(), assets: default_assets(),
         clock: default_clock(), limits: Limits::default(), themes: None,
     };
@@ -592,7 +592,7 @@ async fn origin_validation_rejects_unsafe_origins() {
 fn transport_config(origin: &str, mode: ConnectionMode, deck: Arc<DeckStore>) -> ServiceConfig {
     ServiceConfig {
         origin: origin.into(), mode, port: 0, deck, actions: default_actions(),
-        subway_tone: Arc::default(),
+        theme_settings: Arc::default(),
         assets: default_assets(), clock: default_clock(), limits: Limits::default(), themes: None,
     }
 }
@@ -1250,16 +1250,17 @@ async fn deny_and_revoke_invalidate_credentials_and_close_sockets() {
 #[tokio::test]
 async fn deck_store_changes_are_published_over_the_socket() {
     let dir = TempDir::new("deck-sync");
-    let tone = Arc::new(deck_lib::theme_tone::SubwayToneState::new(Some(dir.path.clone())));
-    tone.set(deck_lib::theme_tone::SubwayTone::Dark).await.unwrap();
-    // Reopen the cache as native setup does before restoring the phone service.
-    let tone = Arc::new(deck_lib::theme_tone::SubwayToneState::new(Some(dir.path.clone())));
+    let settings = Arc::new(deck_lib::theme_settings::ThemeSettingsState::new(Some(dir.path.clone())));
+    let preferences = json!({ "values": { format!("third-party@1.0.0#{}", "a".repeat(64)): { "contrast": "high", "texture": "off" } }, "appAppearance": "dark" });
+    settings.set(serde_json::from_value(preferences.clone()).unwrap()).await.unwrap();
+    // Reopen persisted generic settings before restoring the phone service.
+    let settings = Arc::new(deck_lib::theme_settings::ThemeSettingsState::new(Some(dir.path.clone())));
     let store = Arc::new(DeckStore::new(dir.path.join(DECK_FILE_NAME)));
     save_default_deck(&store).await;
     let config = ServiceConfig {
         origin: ORIGIN.to_string(), mode: ConnectionMode::default(), port: 0, deck: store.clone(),
         actions: default_actions(), assets: default_assets(),
-        clock: default_clock(), limits: Limits::default(), themes: None, subway_tone: tone.clone(),
+        clock: default_clock(), limits: Limits::default(), themes: None, theme_settings: settings.clone(),
     };
     let service = start(config).await.expect("start service");
     let port = service.port();
@@ -1293,14 +1294,17 @@ async fn deck_store_changes_are_published_over_the_socket() {
     let initial = read_json(&mut websocket).await;
     assert_eq!(initial["revision"], 1);
     assert_eq!(initial["deck"]["version"], 5);
-    assert_eq!(initial["subwayTone"], "dark");
+    assert_eq!(initial["themeSettings"], preferences);
     let http = http_request(port, "GET", "/api/v1/state", PUBLIC_HOST, None, Some(&token), None).await;
-    assert_eq!(http.json()["subwayTone"], "dark");
-    tone.set(deck_lib::theme_tone::SubwayTone::Light).await.unwrap();
-    let tone_update = read_json(&mut websocket).await;
-    assert_eq!(tone_update["subwayTone"], "light");
-    assert_eq!(tone_update["revision"], initial["revision"]);
-    assert_eq!(tone_update["deck"], initial["deck"]);
+    assert_eq!(http.json()["themeSettings"], preferences);
+    let mut changed_preferences = preferences.clone();
+    changed_preferences["appAppearance"] = json!("light");
+    changed_preferences["values"][format!("third-party@1.0.0#{}", "a".repeat(64))]["texture"] = json!("on");
+    settings.set(serde_json::from_value(changed_preferences.clone()).unwrap()).await.unwrap();
+    let settings_update = read_json(&mut websocket).await;
+    assert_eq!(settings_update["themeSettings"], changed_preferences);
+    assert_eq!(settings_update["revision"], initial["revision"]);
+    assert_eq!(settings_update["deck"], initial["deck"]);
     assert!(initial.get("trash").is_none(), "phone snapshots must never include local trash");
 
     let mut deck = default_deck();
@@ -2593,7 +2597,7 @@ async fn admin_operations_are_native_only() {
     let config = ServiceConfig {
         origin: ORIGIN.to_string(), mode: ConnectionMode::default(), port: 0, deck: store,
         actions: default_actions(), assets: default_assets(),
-        clock: default_clock(), limits: Limits::default(), themes: None, subway_tone: Arc::default(),
+        clock: default_clock(), limits: Limits::default(), themes: None, theme_settings: Arc::default(),
     };
     let status = admin.start(config).await.expect("admin start");
     assert!(status.running);
@@ -2605,7 +2609,7 @@ async fn admin_operations_are_native_only() {
     let config = ServiceConfig {
         origin: ORIGIN.to_string(), mode: ConnectionMode::default(), port: 0, deck: store,
         actions: default_actions(), assets: default_assets(),
-        clock: default_clock(), limits: Limits::default(), themes: None, subway_tone: Arc::default(),
+        clock: default_clock(), limits: Limits::default(), themes: None, theme_settings: Arc::default(),
     };
     assert!(matches!(
         admin.start(config).await,
@@ -2628,7 +2632,7 @@ async fn bind_failure_is_reported_without_panicking() {
     let store = Arc::new(DeckStore::new(dir.path.join(DECK_FILE_NAME)));
     save_default_deck(&store).await;
     let config = ServiceConfig {
-        subway_tone: Arc::default(),
+        theme_settings: Arc::default(),
         origin: ORIGIN.to_string(), mode: ConnectionMode::default(), port, deck: store,
         actions: default_actions(), assets: default_assets(),
         clock: default_clock(), limits: Limits::default(), themes: None,
@@ -2760,7 +2764,7 @@ async fn uninitialized_and_corrupt_deck_store_are_reported() {
     let dir = TempDir::new("empty");
     let store = Arc::new(DeckStore::new(dir.path.join(DECK_FILE_NAME)));
     let config = ServiceConfig {
-        subway_tone: Arc::default(),
+        theme_settings: Arc::default(),
         origin: ORIGIN.to_string(), mode: ConnectionMode::default(), port: 0, deck: store,
         actions: default_actions(), assets: default_assets(),
         clock: default_clock(), limits: Limits::default(), themes: None,
@@ -2807,7 +2811,7 @@ async fn uninitialized_and_corrupt_deck_store_are_reported() {
     std::fs::write(&path, b"{not json").expect("write corrupt");
     let store = Arc::new(DeckStore::new(path));
     let config = ServiceConfig {
-        subway_tone: Arc::default(),
+        theme_settings: Arc::default(),
         origin: ORIGIN.to_string(), mode: ConnectionMode::default(), port: 0, deck: store,
         actions: default_actions(), assets: default_assets(),
         clock: default_clock(), limits: Limits::default(), themes: None,
@@ -3240,7 +3244,7 @@ mod browser_smoke {
             actions: Arc::new(deck_lib::actions::ActionDispatcher::new(default_obs(), default_system(runner.clone()), Arc::new(deck_lib::plugin::PluginRegistry::default()))),
             assets: Arc::new(DiskAssets { root: dist }),
             clock: default_clock(),
-            limits: Limits::default(), themes: Some(themes.clone()), subway_tone: Arc::default(),
+            limits: Limits::default(), themes: Some(themes.clone()), theme_settings: Arc::default(),
         };
         let service = start(config).await.expect("start browser smoke service");
         let port = service.port();
@@ -3359,7 +3363,7 @@ async fn external_theme_sources_are_referenced_exact_and_missing_updates_live() 
     let missing_config = ServiceConfig {
         origin: ORIGIN.to_string(), mode: ConnectionMode::default(), port: 0, deck: store.clone(),
         actions: default_actions(), assets: default_assets(),
-        clock: default_clock(), limits: Limits::default(), themes: Some(missing_store.clone()), subway_tone: Arc::default(),
+        clock: default_clock(), limits: Limits::default(), themes: Some(missing_store.clone()), theme_settings: Arc::default(),
     };
     let missing_service = start(missing_config).await.expect("start missing theme service");
     let missing_port = missing_service.port();
@@ -3406,7 +3410,7 @@ async fn external_theme_sources_are_referenced_exact_and_missing_updates_live() 
     let config = ServiceConfig {
         origin: ORIGIN.to_string(), mode: ConnectionMode::default(), port: 0, deck: store,
         actions: default_actions(), assets: default_assets(),
-        clock: default_clock(), limits: Limits::default(), themes: Some(themes), subway_tone: Arc::default(),
+        clock: default_clock(), limits: Limits::default(), themes: Some(themes), theme_settings: Arc::default(),
     };
     let service = start(config).await.expect("start themed service");
     let port = service.port();
@@ -3499,7 +3503,7 @@ async fn terminal_archive_round_trips_restart_and_serves_authenticated_remote() 
     let config = ServiceConfig {
         origin: ORIGIN.to_string(), mode: ConnectionMode::default(), port: 0, deck: store.clone(),
         actions: default_actions(), assets: default_assets(),
-        clock: default_clock(), limits: Limits::default(), themes: Some(themes.clone()), subway_tone: Arc::default(),
+        clock: default_clock(), limits: Limits::default(), themes: Some(themes.clone()), theme_settings: Arc::default(),
     };
     let service = start(config).await.expect("start terminal service");
     let port = service.port();

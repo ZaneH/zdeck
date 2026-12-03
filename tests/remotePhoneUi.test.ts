@@ -2,7 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createDefaultDeck, setCustomTheme } from "../src/lib/deck";
-import type { RuntimeThemeRow } from "../src/lib/runtimeThemes";
+import type { RuntimeTheme, RuntimeThemeRow } from "../src/lib/runtimeThemes";
+import subway from "../src/themes/subway.json";
+import { validateThemePackage } from "../src/lib/themePackage";
+import { referenceKey } from "../src/lib/customThemes";
 
 const fixture = vi.hoisted(() => ({
   remote: {} as Record<string, unknown>,
@@ -11,7 +14,7 @@ const fixture = vi.hoisted(() => ({
   navigation: {} as { pageId: string; pageIds: string[]; sectionIds: string[]; onPageChange: (id: string) => void },
   catalog: {
     rows: [] as RuntimeThemeRow[],
-    themes: [] as never[],
+    themes: [] as RuntimeTheme[],
     error: null as string | null,
     retry: (() => {}) as () => void,
     pending: false,
@@ -239,6 +242,22 @@ describe("remote phone command gating", () => {
     }
   });
 
+  it("renders the same declared third-party choices and app-following styles on the remote phone", () => {
+    const pkg = validateThemePackage({ ...subway, id: "vendor-theme", name: "Vendor theme" })!;
+    const reference = { id: pkg.id, version: pkg.version, digest: "a".repeat(64) };
+    const themed = setCustomTheme(structuredClone(deck), reference, "subway");
+    const installed = { package: pkg, reference, source: JSON.stringify(pkg) };
+    fixture.catalog.themes = [installed];
+    for (const appAppearance of ["light", "dark"] as const) {
+      fixture.remote = makeRemote({ deck: themed, pageId: themed.pages[0].id, externalThemes: [installed],
+        themeSettings: { values: { [referenceKey(reference)]: { appearance: "match" } }, appAppearance } });
+      const html = renderToStaticMarkup(createElement(RemotePhoneApp, { initialInvite: null }));
+      expect(html).toContain(`color-scheme:${appAppearance}`);
+      expect(html).toContain(`--bg:${appAppearance === "dark" ? "#000000" : "#ffffff"}`);
+      expect(html).not.toContain("data-subway-tone");
+    }
+  });
+
   it("hydrates only the deck's own references and keeps a pending verified theme quiet", () => {
     const themeReference = { id: "midnight-maze", version: "0.1.0", digest: "a".repeat(64) };
     const otherReference = { ...themeReference, digest: "b".repeat(64) };
@@ -252,7 +271,7 @@ describe("remote phone command gating", () => {
       preparedThemes: [{
         reference: themeReference,
         descriptorHint: {
-          validatorVersion: "theme-assets-1", descriptorDigest: "c".repeat(64), descriptorBytes: 10,
+          validatorVersion: "theme-assets-2", descriptorDigest: "c".repeat(64), descriptorBytes: 10,
         },
       }],
     });

@@ -11,6 +11,8 @@ import { useDialogBackdrop } from "../lib/useDialogBackdrop";
 import { SectionSettingsMenu } from "./SectionSettingsMenu";
 import { StyledControlSurface } from "./StyledControlSurface";
 
+import type { ThemePreferences } from "../lib/themeSettings";
+
 interface SectionListProps {
   deck: Deck;
   page: Page;
@@ -27,6 +29,7 @@ interface SectionListProps {
   onCustomTheme?: (sectionId: string, reference: CustomThemeReference, base: Theme) => void;
   onAccent: (sectionId: string, accent: Accent | null) => void;
   themes?: RuntimeTheme[];
+  themePreferences?: ThemePreferences;
   /** Exact package resolution for the section wrapper; controls resolve the same way. */
   resolveTheme?: (section: Section) => ResolvedTheme;
   /** Renders the control grid for one section. */
@@ -36,7 +39,7 @@ interface SectionListProps {
 export function SectionList({
   deck, page, selectedSectionId, disabled = false,
   onSelect, onAdd, onRename, onDuplicate, onRemove, onMove, onTheme, onCustomTheme, onAccent,
-  themes = [], resolveTheme, renderControls,
+  themes = [], themePreferences, resolveTheme, renderControls,
 }: SectionListProps) {
   const confirmRef = useRef<HTMLDialogElement>(null);
   const cancelRemoveRef = useRef<HTMLButtonElement>(null);
@@ -57,7 +60,7 @@ export function SectionList({
     : null;
   const accentName = ACCENTS.find((accent) => accent.value === deck.accent)?.name ?? deck.accent;
   const pageControlCount = pageControls(page).length;
-  const deckSurface = resolveDeckTheme(deck, themes);
+  const deckSurface = resolveDeckTheme(deck, themes, themePreferences);
 
   useEffect(() => {
     setEditingId(null);
@@ -133,7 +136,7 @@ export function SectionList({
       </div>
 
       <div className="deck-sections" data-custom-motif={deckSurface.motif ?? undefined}
-        style={customBackdropStyle(deckSurface.custom) ?? undefined}>
+        style={customBackdropStyle(deckSurface.custom, themePreferences) ?? undefined}>
         {page.sections.map((section, index) => {
           const editing = editingId === section.id;
           const error = editing ? renameError : null;
@@ -143,7 +146,7 @@ export function SectionList({
             <section
               key={section.id} id={`section-card-${section.id}`} data-section-id={section.id}
               className={`deck-section${section.id === selected?.id ? " is-selected" : ""}${section.id === draggingId ? " is-dragging" : ""}${section.id === dropId ? " is-drop-target" : ""}`}
-              data-theme={section.theme} data-appearance={resolved.appearance} data-subway-tone={resolved.subwayTone}
+              data-theme={section.theme} data-appearance={resolved.appearance}
               data-custom-theme={resolved.custom ? "true" : undefined}
               data-custom-motif={section.customTheme ? resolved.motif ?? undefined : undefined}
               style={{ ...sectionStyle(section), ...resolved.style }}

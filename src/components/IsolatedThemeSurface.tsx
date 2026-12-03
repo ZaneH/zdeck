@@ -18,12 +18,14 @@ const FRAME_DOCUMENT = `<!doctype html><html><head><meta http-equiv="Content-Sec
  * Stylesheets are prepared by the caller (validated CSS text, already-resolved blob URLs);
  * the component only inserts them as text and owns the frame's height.
  */
-export function IsolatedThemeSurface({ title, stylesheets, children, className, style, fill }: {
+export function IsolatedThemeSurface({ title, stylesheets, children, className, style, fill, contentStyle }: {
   title: string;
   stylesheets: readonly string[];
   children?: ReactNode;
   className?: string;
   style?: CSSProperties;
+  /** Host-resolved tokens and scheme; never package CSS text. */
+  contentStyle?: CSSProperties;
   fill?: boolean;
 }) {
   const [doc, setDoc] = useState<Document | null>(null);
@@ -161,7 +163,7 @@ export function IsolatedThemeSurface({ title, stylesheets, children, className, 
     {doc ? createPortal(
       <IsolatedThemeSurfaceProvider value={true}>
         <div ref={setWrapper} data-isolated-surface-root=""
-          style={fill ? { display: "flex", flexDirection: "column" } : { display: "flow-root" }}>{children}</div>
+          style={{ ...contentStyle, ...(fill ? { display: "flex", flexDirection: "column" } as const : { display: "flow-root" }) }}>{children}</div>
       </IsolatedThemeSurfaceProvider>,
       doc.body,
     ) : null}

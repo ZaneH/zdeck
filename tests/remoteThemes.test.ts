@@ -21,7 +21,7 @@ const reference: CustomThemeReference = { id: pkg.id, version: pkg.version, dige
 // Matches the native wire format; the client derives the validated package from source.
 const externalTheme = { reference, source };
 const installedTheme: InstalledTheme = { package: pkg, ...externalTheme };
-const hint = { validatorVersion: "theme-assets-1" as const, descriptorDigest: "c".repeat(64), descriptorBytes: 1024 };
+const hint = { validatorVersion: "theme-assets-2" as const, descriptorDigest: "c".repeat(64), descriptorBytes: 1024 };
 const preparedTheme = { reference, descriptorHint: hint };
 const ORIGIN = "https://host.ts.net";
 const EVENTS_URL = "wss://host.ts.net/api/v1/events";
@@ -83,7 +83,7 @@ describe("authenticated external theme payload", () => {
       [{ ...preparedTheme, source }],
       [{ ...preparedTheme, reference: { ...reference, digest: "A".repeat(64) } }],
       [{ ...preparedTheme, reference: { ...reference, extra: true } }],
-      [{ ...preparedTheme, descriptorHint: { ...hint, validatorVersion: "theme-assets-2" } }],
+      [{ ...preparedTheme, descriptorHint: { ...hint, validatorVersion: "theme-assets-0" } }],
       [{ ...preparedTheme, descriptorHint: { ...hint, descriptorDigest: "C".repeat(64) } }],
       [{ ...preparedTheme, descriptorHint: { ...hint, descriptorDigest: "c".repeat(63) } }],
       [{ ...preparedTheme, descriptorHint: { ...hint, descriptorBytes: 0 } }],

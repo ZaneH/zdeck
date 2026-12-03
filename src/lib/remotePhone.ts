@@ -1,3 +1,4 @@
+import { DEFAULT_THEME_PREFERENCES, validateThemePreferences, type ThemePreferences } from "./themeSettings";
 import { newId } from "./actions";
 import { activePage, findPage, isDeck, isRecord, pageControls } from "./deck";
 import type { Control, Deck, StorageLike } from "./types";
@@ -78,7 +79,7 @@ export interface ActivityEntry {
 }
 
 export interface RemotePhoneSnapshot {
-  subwayTone?: "light" | "dark";
+  themeSettings?: ThemePreferences;
   phase: RemotePhase;
   deck: Deck | null;
   plugins: PluginSnapshots;
@@ -232,7 +233,7 @@ export function validateDeviceName(name: string): string | null {
 }
 
 export interface RemoteSnapshot {
-  subwayTone?: "light" | "dark";
+  themeSettings?: ThemePreferences;
   revision: number;
   deck: Deck;
   plugins?: PluginSnapshots;
@@ -312,6 +313,8 @@ export function parseSnapshot(payload: unknown): RemoteSnapshot | null {
     return null;
   }
   if (!isDeck(payload.deck)) return null;
+  const themeSettings = payload.themeSettings === undefined ? undefined : validateThemePreferences(payload.themeSettings);
+  if (themeSettings === null) return null;
   const plugins = payload.plugins === undefined ? undefined : parsePluginSnapshots(payload.plugins);
   if (plugins === null) return null;
   const externalThemes = payload.externalThemes === undefined
@@ -353,7 +356,7 @@ export function parseSnapshot(payload: unknown): RemoteSnapshot | null {
   if (payload.themeError !== undefined && themeError === null) return null;
   return {
     revision, deck: payload.deck,
-    ...(payload.subwayTone !== undefined ? { subwayTone: payload.subwayTone === "dark" ? "dark" as const : "light" as const } : {}),
+    ...(themeSettings ? { themeSettings } : {}),
     ...(plugins ? { plugins } : {}),
     ...(externalThemes ? { externalThemes } : {}),
     ...(preparedThemes ? { preparedThemes } : {}),
@@ -902,13 +905,13 @@ export class RemotePhoneConnection {
     } finally { this.reading = false; }
   }
 
-  private themeState(snapshot: RemoteSnapshot): Pick<RemotePhoneSnapshot, "externalThemes" | "preparedThemes" | "themeError" | "subwayTone"> {
+  private themeState(snapshot: RemoteSnapshot): Pick<RemotePhoneSnapshot, "externalThemes" | "preparedThemes" | "themeError" | "themeSettings"> {
     const externalThemes = snapshot.externalThemes ?? [];
     const preparedThemes = snapshot.preparedThemes ?? [];
     return {
       externalThemes,
       preparedThemes,
-      subwayTone: snapshot.subwayTone ?? "light",
+      themeSettings: snapshot.themeSettings ?? DEFAULT_THEME_PREFERENCES,
       themeError: snapshot.themeError ?? missingActualThemeWarning(snapshot.deck, externalThemes, preparedThemes),
     };
   }
