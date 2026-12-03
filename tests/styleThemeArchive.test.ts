@@ -30,6 +30,12 @@ const withManifest = (mutate: (value: any) => void) => {
 const centralStart = (bytes: Uint8Array) => u32(bytes, bytes.length - 22 + 16);
 
 describe("style theme archive fixture", () => {
+  const cases = JSON.parse(read("./fixtures/theme-packages/settings-cases.json").toString("utf8")) as { name: string; settings: unknown; valid: boolean }[];
+  it.each(cases)("archive fallback settings: $name", test => {
+    const source = sourceOf(withManifest(value => { value.fallback.settings = test.settings; }));
+    expect(parseStyleThemeSource(source) !== null).toBe(test.valid);
+    if (test.valid) expect(parseStyleThemeSource(source)!.package.settings).toEqual(Array.isArray(test.settings) && test.settings.length ? test.settings : undefined);
+  });
   it("packages a reproducible archive whose generated source and digest match", () => {
     expect(archive.byteLength).toBeLessThanOrEqual(MAX_STYLE_ARCHIVE_BYTES);
     expect(TERMINAL_THEME_SOURCE.startsWith(PREFIX)).toBe(true);

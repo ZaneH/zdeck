@@ -1,0 +1,1368 @@
+[
+  {
+    "name": "choice and on-off",
+    "settings": [
+      {
+        "id": "contrast",
+        "label": "Contrast",
+        "default": "off",
+        "options": [
+          {
+            "id": "off",
+            "label": "Off",
+            "appearance": {}
+          },
+          {
+            "id": "on",
+            "label": "On",
+            "appearance": {
+              "colors": {
+                "bg": "#000000",
+                "text": "#ffffff"
+              },
+              "tileRadius": 0,
+              "sectionRadius": 32,
+              "colorScheme": "dark"
+            }
+          }
+        ]
+      }
+    ],
+    "valid": true
+  },
+  {
+    "name": "follow app",
+    "settings": [
+      {
+        "id": "contrast",
+        "label": "Contrast",
+        "default": "off",
+        "options": [
+          {
+            "id": "off",
+            "label": "Off",
+            "appearance": {}
+          },
+          {
+            "id": "on",
+            "label": "On",
+            "appearance": {
+              "light": {
+                "colors": {
+                  "bg": "#ffffff"
+                },
+                "colorScheme": "light"
+              },
+              "dark": {
+                "colors": {
+                  "bg": "#000000"
+                },
+                "colorScheme": "dark"
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "valid": true
+  },
+  {
+    "name": "empty settings",
+    "settings": [],
+    "valid": true
+  },
+  {
+    "name": "eight settings",
+    "settings": [
+      {
+        "id": "setting-0",
+        "label": "Contrast",
+        "default": "off",
+        "options": [
+          {
+            "id": "off",
+            "label": "Off",
+            "appearance": {}
+          },
+          {
+            "id": "on",
+            "label": "On",
+            "appearance": {
+              "colors": {
+                "bg": "#000000",
+                "text": "#ffffff"
+              },
+              "tileRadius": 0,
+              "sectionRadius": 32,
+              "colorScheme": "dark"
+            }
+          }
+        ]
+      },
+      {
+        "id": "setting-1",
+        "label": "Contrast",
+        "default": "off",
+        "options": [
+          {
+            "id": "off",
+            "label": "Off",
+            "appearance": {}
+          },
+          {
+            "id": "on",
+            "label": "On",
+            "appearance": {
+              "colors": {
+                "bg": "#000000",
+                "text": "#ffffff"
+              },
+              "tileRadius": 0,
+              "sectionRadius": 32,
+              "colorScheme": "dark"
+            }
+          }
+        ]
+      },
+      {
+        "id": "setting-2",
+        "label": "Contrast",
+        "default": "off",
+        "options": [
+          {
+            "id": "off",
+            "label": "Off",
+            "appearance": {}
+          },
+          {
+            "id": "on",
+            "label": "On",
+            "appearance": {
+              "colors": {
+                "bg": "#000000",
+                "text": "#ffffff"
+              },
+              "tileRadius": 0,
+              "sectionRadius": 32,
+              "colorScheme": "dark"
+            }
+          }
+        ]
+      },
+      {
+        "id": "setting-3",
+        "label": "Contrast",
+        "default": "off",
+        "options": [
+          {
+            "id": "off",
+            "label": "Off",
+            "appearance": {}
+          },
+          {
+            "id": "on",
+            "label": "On",
+            "appearance": {
+              "colors": {
+                "bg": "#000000",
+                "text": "#ffffff"
+              },
+              "tileRadius": 0,
+              "sectionRadius": 32,
+              "colorScheme": "dark"
+            }
+          }
+        ]
+      },
+      {
+        "id": "setting-4",
+        "label": "Contrast",
+        "default": "off",
+        "options": [
+          {
+            "id": "off",
+            "label": "Off",
+            "appearance": {}
+          },
+          {
+            "id": "on",
+            "label": "On",
+            "appearance": {
+              "colors": {
+                "bg": "#000000",
+                "text": "#ffffff"
+              },
+              "tileRadius": 0,
+              "sectionRadius": 32,
+              "colorScheme": "dark"
+            }
+          }
+        ]
+      },
+      {
+        "id": "setting-5",
+        "label": "Contrast",
+        "default": "off",
+        "options": [
+          {
+            "id": "off",
+            "label": "Off",
+            "appearance": {}
+          },
+          {
+            "id": "on",
+            "label": "On",
+            "appearance": {
+              "colors": {
+                "bg": "#000000",
+                "text": "#ffffff"
+              },
+              "tileRadius": 0,
+              "sectionRadius": 32,
+              "colorScheme": "dark"
+            }
+          }
+        ]
+      },
+      {
+        "id": "setting-6",
+        "label": "Contrast",
+        "default": "off",
+        "options": [
+          {
+            "id": "off",
+            "label": "Off",
+            "appearance": {}
+          },
+          {
+            "id": "on",
+            "label": "On",
+            "appearance": {
+              "colors": {
+                "bg": "#000000",
+                "text": "#ffffff"
+              },
+              "tileRadius": 0,
+              "sectionRadius": 32,
+              "colorScheme": "dark"
+            }
+          }
+        ]
+      },
+      {
+        "id": "setting-7",
+        "label": "Contrast",
+        "default": "off",
+        "options": [
+          {
+            "id": "off",
+            "label": "Off",
+            "appearance": {}
+          },
+          {
+            "id": "on",
+            "label": "On",
+            "appearance": {
+              "colors": {
+                "bg": "#000000",
+                "text": "#ffffff"
+              },
+              "tileRadius": 0,
+              "sectionRadius": 32,
+              "colorScheme": "dark"
+            }
+          }
+        ]
+      }
+    ],
+    "valid": true
+  },
+  {
+    "name": "eight options",
+    "settings": [
+      {
+        "id": "contrast",
+        "label": "Contrast",
+        "default": "option-0",
+        "options": [
+          {
+            "id": "option-0",
+            "label": "Option",
+            "appearance": {}
+          },
+          {
+            "id": "option-1",
+            "label": "Option",
+            "appearance": {}
+          },
+          {
+            "id": "option-2",
+            "label": "Option",
+            "appearance": {}
+          },
+          {
+            "id": "option-3",
+            "label": "Option",
+            "appearance": {}
+          },
+          {
+            "id": "option-4",
+            "label": "Option",
+            "appearance": {}
+          },
+          {
+            "id": "option-5",
+            "label": "Option",
+            "appearance": {}
+          },
+          {
+            "id": "option-6",
+            "label": "Option",
+            "appearance": {}
+          },
+          {
+            "id": "option-7",
+            "label": "Option",
+            "appearance": {}
+          }
+        ]
+      }
+    ],
+    "valid": true
+  },
+  {
+    "name": "null settings",
+    "settings": null,
+    "valid": false
+  },
+  {
+    "name": "unknown field",
+    "settings": [
+      {
+        "id": "contrast",
+        "label": "Contrast",
+        "default": "off",
+        "options": [
+          {
+            "id": "off",
+            "label": "Off",
+            "appearance": {}
+          },
+          {
+            "id": "on",
+            "label": "On",
+            "appearance": {
+              "colors": {
+                "bg": "#000000",
+                "text": "#ffffff"
+              },
+              "tileRadius": 0,
+              "sectionRadius": 32,
+              "colorScheme": "dark"
+            }
+          }
+        ],
+        "extra": true
+      }
+    ],
+    "valid": false
+  },
+  {
+    "name": "bad id",
+    "settings": [
+      {
+        "id": "bad/url",
+        "label": "Contrast",
+        "default": "off",
+        "options": [
+          {
+            "id": "off",
+            "label": "Off",
+            "appearance": {}
+          },
+          {
+            "id": "on",
+            "label": "On",
+            "appearance": {
+              "colors": {
+                "bg": "#000000",
+                "text": "#ffffff"
+              },
+              "tileRadius": 0,
+              "sectionRadius": 32,
+              "colorScheme": "dark"
+            }
+          }
+        ]
+      }
+    ],
+    "valid": false
+  },
+  {
+    "name": "long id",
+    "settings": [
+      {
+        "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "label": "Contrast",
+        "default": "off",
+        "options": [
+          {
+            "id": "off",
+            "label": "Off",
+            "appearance": {}
+          },
+          {
+            "id": "on",
+            "label": "On",
+            "appearance": {
+              "colors": {
+                "bg": "#000000",
+                "text": "#ffffff"
+              },
+              "tileRadius": 0,
+              "sectionRadius": 32,
+              "colorScheme": "dark"
+            }
+          }
+        ]
+      }
+    ],
+    "valid": false
+  },
+  {
+    "name": "blank label",
+    "settings": [
+      {
+        "id": "contrast",
+        "label": "",
+        "default": "off",
+        "options": [
+          {
+            "id": "off",
+            "label": "Off",
+            "appearance": {}
+          },
+          {
+            "id": "on",
+            "label": "On",
+            "appearance": {
+              "colors": {
+                "bg": "#000000",
+                "text": "#ffffff"
+              },
+              "tileRadius": 0,
+              "sectionRadius": 32,
+              "colorScheme": "dark"
+            }
+          }
+        ]
+      }
+    ],
+    "valid": false
+  },
+  {
+    "name": "control label",
+    "settings": [
+      {
+        "id": "contrast",
+        "label": "Bad\nlabel",
+        "default": "off",
+        "options": [
+          {
+            "id": "off",
+            "label": "Off",
+            "appearance": {}
+          },
+          {
+            "id": "on",
+            "label": "On",
+            "appearance": {
+              "colors": {
+                "bg": "#000000",
+                "text": "#ffffff"
+              },
+              "tileRadius": 0,
+              "sectionRadius": 32,
+              "colorScheme": "dark"
+            }
+          }
+        ]
+      }
+    ],
+    "valid": false
+  },
+  {
+    "name": "oversized label",
+    "settings": [
+      {
+        "id": "contrast",
+        "label": "ééééééééééééééééééééééééééééééééééééééééé",
+        "default": "off",
+        "options": [
+          {
+            "id": "off",
+            "label": "Off",
+            "appearance": {}
+          },
+          {
+            "id": "on",
+            "label": "On",
+            "appearance": {
+              "colors": {
+                "bg": "#000000",
+                "text": "#ffffff"
+              },
+              "tileRadius": 0,
+              "sectionRadius": 32,
+              "colorScheme": "dark"
+            }
+          }
+        ]
+      }
+    ],
+    "valid": false
+  },
+  {
+    "name": "missing default",
+    "settings": [
+      {
+        "id": "contrast",
+        "label": "Contrast",
+        "default": "missing",
+        "options": [
+          {
+            "id": "off",
+            "label": "Off",
+            "appearance": {}
+          },
+          {
+            "id": "on",
+            "label": "On",
+            "appearance": {
+              "colors": {
+                "bg": "#000000",
+                "text": "#ffffff"
+              },
+              "tileRadius": 0,
+              "sectionRadius": 32,
+              "colorScheme": "dark"
+            }
+          }
+        ]
+      }
+    ],
+    "valid": false
+  },
+  {
+    "name": "null default",
+    "settings": [
+      {
+        "id": "contrast",
+        "label": "Contrast",
+        "default": null,
+        "options": [
+          {
+            "id": "off",
+            "label": "Off",
+            "appearance": {}
+          },
+          {
+            "id": "on",
+            "label": "On",
+            "appearance": {
+              "colors": {
+                "bg": "#000000",
+                "text": "#ffffff"
+              },
+              "tileRadius": 0,
+              "sectionRadius": 32,
+              "colorScheme": "dark"
+            }
+          }
+        ]
+      }
+    ],
+    "valid": false
+  },
+  {
+    "name": "one option",
+    "settings": [
+      {
+        "id": "contrast",
+        "label": "Contrast",
+        "default": "off",
+        "options": [
+          {
+            "id": "off",
+            "label": "Off",
+            "appearance": {}
+          }
+        ]
+      }
+    ],
+    "valid": false
+  },
+  {
+    "name": "nine options",
+    "settings": [
+      {
+        "id": "contrast",
+        "label": "Contrast",
+        "default": "off",
+        "options": [
+          {
+            "id": "o-0",
+            "label": "Option",
+            "appearance": {}
+          },
+          {
+            "id": "o-1",
+            "label": "Option",
+            "appearance": {}
+          },
+          {
+            "id": "o-2",
+            "label": "Option",
+            "appearance": {}
+          },
+          {
+            "id": "o-3",
+            "label": "Option",
+            "appearance": {}
+          },
+          {
+            "id": "o-4",
+            "label": "Option",
+            "appearance": {}
+          },
+          {
+            "id": "o-5",
+            "label": "Option",
+            "appearance": {}
+          },
+          {
+            "id": "o-6",
+            "label": "Option",
+            "appearance": {}
+          },
+          {
+            "id": "o-7",
+            "label": "Option",
+            "appearance": {}
+          },
+          {
+            "id": "o-8",
+            "label": "Option",
+            "appearance": {}
+          }
+        ]
+      }
+    ],
+    "valid": false
+  },
+  {
+    "name": "unknown override",
+    "settings": [
+      {
+        "id": "contrast",
+        "label": "Contrast",
+        "default": "off",
+        "options": [
+          {
+            "id": "off",
+            "label": "Off",
+            "appearance": {}
+          },
+          {
+            "id": "on",
+            "label": "On",
+            "appearance": {
+              "colors": {
+                "bg": "#000000",
+                "text": "#ffffff"
+              },
+              "tileRadius": 0,
+              "sectionRadius": 32,
+              "colorScheme": "dark",
+              "css": "body{}"
+            }
+          }
+        ]
+      }
+    ],
+    "valid": false
+  },
+  {
+    "name": "null colors",
+    "settings": [
+      {
+        "id": "contrast",
+        "label": "Contrast",
+        "default": "off",
+        "options": [
+          {
+            "id": "off",
+            "label": "Off",
+            "appearance": {}
+          },
+          {
+            "id": "on",
+            "label": "On",
+            "appearance": {
+              "colors": null,
+              "tileRadius": 0,
+              "sectionRadius": 32,
+              "colorScheme": "dark"
+            }
+          }
+        ]
+      }
+    ],
+    "valid": false
+  },
+  {
+    "name": "unknown color",
+    "settings": [
+      {
+        "id": "contrast",
+        "label": "Contrast",
+        "default": "off",
+        "options": [
+          {
+            "id": "off",
+            "label": "Off",
+            "appearance": {}
+          },
+          {
+            "id": "on",
+            "label": "On",
+            "appearance": {
+              "colors": {
+                "bg": "#000000",
+                "text": "#ffffff",
+                "focus": "#000000"
+              },
+              "tileRadius": 0,
+              "sectionRadius": 32,
+              "colorScheme": "dark"
+            }
+          }
+        ]
+      }
+    ],
+    "valid": false
+  },
+  {
+    "name": "uppercase color",
+    "settings": [
+      {
+        "id": "contrast",
+        "label": "Contrast",
+        "default": "off",
+        "options": [
+          {
+            "id": "off",
+            "label": "Off",
+            "appearance": {}
+          },
+          {
+            "id": "on",
+            "label": "On",
+            "appearance": {
+              "colors": {
+                "bg": "#FFFFFF",
+                "text": "#ffffff"
+              },
+              "tileRadius": 0,
+              "sectionRadius": 32,
+              "colorScheme": "dark"
+            }
+          }
+        ]
+      }
+    ],
+    "valid": false
+  },
+  {
+    "name": "url color",
+    "settings": [
+      {
+        "id": "contrast",
+        "label": "Contrast",
+        "default": "off",
+        "options": [
+          {
+            "id": "off",
+            "label": "Off",
+            "appearance": {}
+          },
+          {
+            "id": "on",
+            "label": "On",
+            "appearance": {
+              "colors": {
+                "bg": "url(https://bad)",
+                "text": "#ffffff"
+              },
+              "tileRadius": 0,
+              "sectionRadius": 32,
+              "colorScheme": "dark"
+            }
+          }
+        ]
+      }
+    ],
+    "valid": false
+  },
+  {
+    "name": "large radius",
+    "settings": [
+      {
+        "id": "contrast",
+        "label": "Contrast",
+        "default": "off",
+        "options": [
+          {
+            "id": "off",
+            "label": "Off",
+            "appearance": {}
+          },
+          {
+            "id": "on",
+            "label": "On",
+            "appearance": {
+              "colors": {
+                "bg": "#000000",
+                "text": "#ffffff"
+              },
+              "tileRadius": 33,
+              "sectionRadius": 32,
+              "colorScheme": "dark"
+            }
+          }
+        ]
+      }
+    ],
+    "valid": false
+  },
+  {
+    "name": "fraction radius",
+    "settings": [
+      {
+        "id": "contrast",
+        "label": "Contrast",
+        "default": "off",
+        "options": [
+          {
+            "id": "off",
+            "label": "Off",
+            "appearance": {}
+          },
+          {
+            "id": "on",
+            "label": "On",
+            "appearance": {
+              "colors": {
+                "bg": "#000000",
+                "text": "#ffffff"
+              },
+              "tileRadius": 1.5,
+              "sectionRadius": 32,
+              "colorScheme": "dark"
+            }
+          }
+        ]
+      }
+    ],
+    "valid": false
+  },
+  {
+    "name": "null radius",
+    "settings": [
+      {
+        "id": "contrast",
+        "label": "Contrast",
+        "default": "off",
+        "options": [
+          {
+            "id": "off",
+            "label": "Off",
+            "appearance": {}
+          },
+          {
+            "id": "on",
+            "label": "On",
+            "appearance": {
+              "colors": {
+                "bg": "#000000",
+                "text": "#ffffff"
+              },
+              "tileRadius": null,
+              "sectionRadius": 32,
+              "colorScheme": "dark"
+            }
+          }
+        ]
+      }
+    ],
+    "valid": false
+  },
+  {
+    "name": "bad scheme",
+    "settings": [
+      {
+        "id": "contrast",
+        "label": "Contrast",
+        "default": "off",
+        "options": [
+          {
+            "id": "off",
+            "label": "Off",
+            "appearance": {}
+          },
+          {
+            "id": "on",
+            "label": "On",
+            "appearance": {
+              "colors": {
+                "bg": "#000000",
+                "text": "#ffffff"
+              },
+              "tileRadius": 0,
+              "sectionRadius": 32,
+              "colorScheme": "match"
+            }
+          }
+        ]
+      }
+    ],
+    "valid": false
+  },
+  {
+    "name": "null scheme",
+    "settings": [
+      {
+        "id": "contrast",
+        "label": "Contrast",
+        "default": "off",
+        "options": [
+          {
+            "id": "off",
+            "label": "Off",
+            "appearance": {}
+          },
+          {
+            "id": "on",
+            "label": "On",
+            "appearance": {
+              "colors": {
+                "bg": "#000000",
+                "text": "#ffffff"
+              },
+              "tileRadius": 0,
+              "sectionRadius": 32,
+              "colorScheme": null
+            }
+          }
+        ]
+      }
+    ],
+    "valid": false
+  },
+  {
+    "name": "follow missing branch",
+    "settings": [
+      {
+        "id": "contrast",
+        "label": "Contrast",
+        "default": "off",
+        "options": [
+          {
+            "id": "off",
+            "label": "Off",
+            "appearance": {}
+          },
+          {
+            "id": "on",
+            "label": "On",
+            "appearance": {
+              "light": {}
+            }
+          }
+        ]
+      }
+    ],
+    "valid": false
+  },
+  {
+    "name": "follow null branch",
+    "settings": [
+      {
+        "id": "contrast",
+        "label": "Contrast",
+        "default": "off",
+        "options": [
+          {
+            "id": "off",
+            "label": "Off",
+            "appearance": {}
+          },
+          {
+            "id": "on",
+            "label": "On",
+            "appearance": {
+              "light": {},
+              "dark": null
+            }
+          }
+        ]
+      }
+    ],
+    "valid": false
+  },
+  {
+    "name": "follow extra",
+    "settings": [
+      {
+        "id": "contrast",
+        "label": "Contrast",
+        "default": "off",
+        "options": [
+          {
+            "id": "off",
+            "label": "Off",
+            "appearance": {}
+          },
+          {
+            "id": "on",
+            "label": "On",
+            "appearance": {
+              "light": {},
+              "dark": {},
+              "css": "bad"
+            }
+          }
+        ]
+      }
+    ],
+    "valid": false
+  },
+  {
+    "name": "duplicate options",
+    "settings": [
+      {
+        "id": "contrast",
+        "label": "Contrast",
+        "default": "off",
+        "options": [
+          {
+            "id": "off",
+            "label": "Off",
+            "appearance": {}
+          },
+          {
+            "id": "off",
+            "label": "On",
+            "appearance": {
+              "colors": {
+                "bg": "#000000",
+                "text": "#ffffff"
+              },
+              "tileRadius": 0,
+              "sectionRadius": 32,
+              "colorScheme": "dark"
+            }
+          }
+        ]
+      }
+    ],
+    "valid": false
+  },
+  {
+    "name": "duplicate settings",
+    "settings": [
+      {
+        "id": "contrast",
+        "label": "Contrast",
+        "default": "off",
+        "options": [
+          {
+            "id": "off",
+            "label": "Off",
+            "appearance": {}
+          },
+          {
+            "id": "on",
+            "label": "On",
+            "appearance": {
+              "colors": {
+                "bg": "#000000",
+                "text": "#ffffff"
+              },
+              "tileRadius": 0,
+              "sectionRadius": 32,
+              "colorScheme": "dark"
+            }
+          }
+        ]
+      },
+      {
+        "id": "contrast",
+        "label": "Contrast",
+        "default": "off",
+        "options": [
+          {
+            "id": "off",
+            "label": "Off",
+            "appearance": {}
+          },
+          {
+            "id": "on",
+            "label": "On",
+            "appearance": {
+              "colors": {
+                "bg": "#000000",
+                "text": "#ffffff"
+              },
+              "tileRadius": 0,
+              "sectionRadius": 32,
+              "colorScheme": "dark"
+            }
+          }
+        ]
+      }
+    ],
+    "valid": false
+  },
+  {
+    "name": "nine settings",
+    "settings": [
+      {
+        "id": "setting-0",
+        "label": "Contrast",
+        "default": "off",
+        "options": [
+          {
+            "id": "off",
+            "label": "Off",
+            "appearance": {}
+          },
+          {
+            "id": "on",
+            "label": "On",
+            "appearance": {
+              "colors": {
+                "bg": "#000000",
+                "text": "#ffffff"
+              },
+              "tileRadius": 0,
+              "sectionRadius": 32,
+              "colorScheme": "dark"
+            }
+          }
+        ]
+      },
+      {
+        "id": "setting-1",
+        "label": "Contrast",
+        "default": "off",
+        "options": [
+          {
+            "id": "off",
+            "label": "Off",
+            "appearance": {}
+          },
+          {
+            "id": "on",
+            "label": "On",
+            "appearance": {
+              "colors": {
+                "bg": "#000000",
+                "text": "#ffffff"
+              },
+              "tileRadius": 0,
+              "sectionRadius": 32,
+              "colorScheme": "dark"
+            }
+          }
+        ]
+      },
+      {
+        "id": "setting-2",
+        "label": "Contrast",
+        "default": "off",
+        "options": [
+          {
+            "id": "off",
+            "label": "Off",
+            "appearance": {}
+          },
+          {
+            "id": "on",
+            "label": "On",
+            "appearance": {
+              "colors": {
+                "bg": "#000000",
+                "text": "#ffffff"
+              },
+              "tileRadius": 0,
+              "sectionRadius": 32,
+              "colorScheme": "dark"
+            }
+          }
+        ]
+      },
+      {
+        "id": "setting-3",
+        "label": "Contrast",
+        "default": "off",
+        "options": [
+          {
+            "id": "off",
+            "label": "Off",
+            "appearance": {}
+          },
+          {
+            "id": "on",
+            "label": "On",
+            "appearance": {
+              "colors": {
+                "bg": "#000000",
+                "text": "#ffffff"
+              },
+              "tileRadius": 0,
+              "sectionRadius": 32,
+              "colorScheme": "dark"
+            }
+          }
+        ]
+      },
+      {
+        "id": "setting-4",
+        "label": "Contrast",
+        "default": "off",
+        "options": [
+          {
+            "id": "off",
+            "label": "Off",
+            "appearance": {}
+          },
+          {
+            "id": "on",
+            "label": "On",
+            "appearance": {
+              "colors": {
+                "bg": "#000000",
+                "text": "#ffffff"
+              },
+              "tileRadius": 0,
+              "sectionRadius": 32,
+              "colorScheme": "dark"
+            }
+          }
+        ]
+      },
+      {
+        "id": "setting-5",
+        "label": "Contrast",
+        "default": "off",
+        "options": [
+          {
+            "id": "off",
+            "label": "Off",
+            "appearance": {}
+          },
+          {
+            "id": "on",
+            "label": "On",
+            "appearance": {
+              "colors": {
+                "bg": "#000000",
+                "text": "#ffffff"
+              },
+              "tileRadius": 0,
+              "sectionRadius": 32,
+              "colorScheme": "dark"
+            }
+          }
+        ]
+      },
+      {
+        "id": "setting-6",
+        "label": "Contrast",
+        "default": "off",
+        "options": [
+          {
+            "id": "off",
+            "label": "Off",
+            "appearance": {}
+          },
+          {
+            "id": "on",
+            "label": "On",
+            "appearance": {
+              "colors": {
+                "bg": "#000000",
+                "text": "#ffffff"
+              },
+              "tileRadius": 0,
+              "sectionRadius": 32,
+              "colorScheme": "dark"
+            }
+          }
+        ]
+      },
+      {
+        "id": "setting-7",
+        "label": "Contrast",
+        "default": "off",
+        "options": [
+          {
+            "id": "off",
+            "label": "Off",
+            "appearance": {}
+          },
+          {
+            "id": "on",
+            "label": "On",
+            "appearance": {
+              "colors": {
+                "bg": "#000000",
+                "text": "#ffffff"
+              },
+              "tileRadius": 0,
+              "sectionRadius": 32,
+              "colorScheme": "dark"
+            }
+          }
+        ]
+      },
+      {
+        "id": "setting-8",
+        "label": "Contrast",
+        "default": "off",
+        "options": [
+          {
+            "id": "off",
+            "label": "Off",
+            "appearance": {}
+          },
+          {
+            "id": "on",
+            "label": "On",
+            "appearance": {
+              "colors": {
+                "bg": "#000000",
+                "text": "#ffffff"
+              },
+              "tileRadius": 0,
+              "sectionRadius": 32,
+              "colorScheme": "dark"
+            }
+          }
+        ]
+      }
+    ],
+    "valid": false
+  }
+]

@@ -375,6 +375,19 @@ mod tests {
         zip.finish().unwrap().into_inner()
     }
 
+    #[test]
+    fn shared_settings_survive_asset_archive_fallback_validation() {
+        let cases: Vec<Value> = serde_json::from_slice(include_bytes!("../../../tests/fixtures/theme-packages/settings-cases.json")).unwrap();
+        for case in cases {
+            let mut value: Value = serde_json::from_slice(&manifest(serde_json::json!([]))).unwrap();
+            value["fallback"]["settings"] = case["settings"].clone();
+            let bytes = zip_entries(&entries(b".deck { color: #ffffff; }", b"MIT", serde_json::to_vec(&value).unwrap(), vec![]), CompressionMethod::Stored);
+            let result = inspect_asset_theme_archive(&bytes);
+            assert_eq!(result.is_ok(), case["valid"].as_bool().unwrap(), "{}", case["name"]);
+            if let Ok(parsed) = result { assert!(parsed.package.valid()); }
+        }
+    }
+
     fn valid() -> Vec<u8> {
         let assets = serde_json::json!([
             asset("assets/paper.png", "png", "MIT"),

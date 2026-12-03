@@ -65,6 +65,80 @@ pub struct ThemePackage {
     /// Plain metadata text. Never fetch, execute or render it as a link.
     pub source: String,
     pub appearance: ThemePackageAppearance,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub settings: Vec<ThemeSetting>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ThemeOverrides {
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty", deserialize_with = "unique_map")]
+    pub colors: std::collections::BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "optional_integer")]
+    pub tile_radius: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "optional_integer")]
+    pub section_radius: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
+    pub color_scheme: Option<AppAppearance>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AppAppearance { Light, #[default] Dark }
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AppThemeOverrides { pub light: ThemeOverrides, pub dark: ThemeOverrides }
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum SettingAppearance { Fixed(ThemeOverrides), Follow(AppThemeOverrides) }
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ThemeSettingOption { pub id: String, pub label: String, pub appearance: SettingAppearance }
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ThemeSetting { pub id: String, pub label: String, pub default: String, pub options: Vec<ThemeSettingOption> }
+
+fn present<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Option<T>, D::Error> {
+    T::deserialize(d).map(Some)
+}
+fn optional_integer<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<u32>, D::Error> { json_integer(d).map(Some) }
+
+/// JSON object keys are unique at every boundary, including sparse token maps and preferences.
+pub fn unique_map<'de, D, T>(d: D) -> Result<std::collections::BTreeMap<String, T>, D::Error>
+where D: serde::Deserializer<'de>, T: Deserialize<'de> {
+    struct Visitor<T>(std::marker::PhantomData<T>);
+    impl<'de, T: Deserialize<'de>> serde::de::Visitor<'de> for Visitor<T> {
+        type Value = std::collections::BTreeMap<String, T>;
+        fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result { f.write_str("an object with unique keys") }
+        fn visit_map<A: serde::de::MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
+            let mut values = std::collections::BTreeMap::new();
+            while let Some((key, value)) = map.next_entry::<String, T>()? {
+                if values.insert(key, value).is_some() { return Err(serde::de::Error::custom("duplicate key")); }
+            }
+            Ok(values)
+        }
+    }
+    d.deserialize_map(Visitor(std::marker::PhantomData))
+}
+
+impl ThemeOverrides {
+    fn valid(&self) -> bool {
+        self.colors.iter().all(|(key, value)| THEME_COLOR_KEYS.contains(&key.as_str()) && hex_color(value))
+            && self.tile_radius.is_none_or(radius) && self.section_radius.is_none_or(radius)
+    }
+}
+impl ThemeSetting {
+    fn valid(&self) -> bool {
+        let mut ids = std::collections::BTreeSet::new();
+        identifier(&self.id) && metadata(&self.label, 80) && (2..=8).contains(&self.options.len())
+            && self.options.iter().any(|option| option.id == self.default)
+            && self.options.iter().all(|option| identifier(&option.id) && ids.insert(&option.id) && metadata(&option.label, 80)
+                && match &option.appearance { SettingAppearance::Fixed(value) => value.valid(), SettingAppearance::Follow(value) => value.light.valid() && value.dark.valid() })
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -140,12 +214,35 @@ impl ThemePackage {
             && self.appearance.colors.valid()
             && radius(self.appearance.tile_radius)
             && radius(self.appearance.section_radius)
+            && self.settings.len() <= 8
+            && { let mut ids = std::collections::BTreeSet::new(); self.settings.iter().all(|setting| setting.valid() && ids.insert(&setting.id)) }
     }
 }
 
 impl CustomThemeReference {
     pub fn valid(&self) -> bool {
         identifier(&self.id) && version_string(&self.version) && digest(&self.digest)
+    }
+}
+
+pub const MAX_THEME_SETTINGS_BYTES: usize = 80 * 1024;
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ThemePreferences {
+    #[serde(deserialize_with = "unique_map")]
+    pub values: std::collections::BTreeMap<String, ThemeChoices>,
+    pub app_appearance: AppAppearance,
+}
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ThemeChoices(#[serde(deserialize_with = "unique_map")] pub std::collections::BTreeMap<String, String>);
+
+impl ThemePreferences {
+    pub fn valid(&self) -> bool {
+        self.values.len() <= 64 && self.values.iter().all(|(key, choices)| {
+            let identity = if let Some(builtin) = key.strip_prefix("builtin:") { identifier(builtin) }
+            else { key.split_once('@').is_some_and(|(id, rest)| rest.split_once('#').is_some_and(|(version, hash)| identifier(id) && version_string(version) && digest(hash))) };
+            identity && choices.0.len() <= 8 && choices.0.iter().all(|(id, option)| identifier(id) && identifier(option))
+        }) && serde_json::to_vec(self).is_ok_and(|bytes| bytes.len() <= MAX_THEME_SETTINGS_BYTES)
     }
 }
 
@@ -187,6 +284,52 @@ mod tests {
         let mut value = valid_value();
         value["name"] = json!(name);
         value
+    }
+
+    #[test]
+    fn shared_settings_declarations() {
+        let cases: Vec<Value> = serde_json::from_slice(include_bytes!("../../../tests/fixtures/theme-packages/settings-cases.json")).unwrap();
+        for case in cases {
+            let mut value = valid_value();
+            value["settings"] = case["settings"].clone();
+            assert_eq!(parse(&value).is_some(), case["valid"].as_bool().unwrap(), "{}", case["name"]);
+        }
+        let builtin = parse_theme_package(include_bytes!("../../../src/themes/subway.json")).unwrap();
+        assert_eq!(builtin.settings[0].options.len(), 3);
+    }
+
+    #[test]
+    fn rejects_duplicate_setting_and_sparse_color_keys() {
+        let mut value = valid_value();
+        value["settings"] = json!([{"id":"contrast","label":"Contrast","default":"off","options":[
+            {"id":"off","label":"Off","appearance":{}},
+            {"id":"on","label":"On","appearance":{"colors":{"bg":"#000000"}}}
+        ]}]);
+        let text = serde_json::to_string(&value).unwrap();
+        for bad in [text.replace("\"label\":\"Contrast\"", "\"label\":\"Other\",\"label\":\"Contrast\""), text.replace("\"bg\":\"#000000\"", "\"bg\":\"#ffffff\",\"bg\":\"#000000\"")] {
+            assert!(parse_theme_package(bad.as_bytes()).is_none());
+        }
+    }
+
+    #[test]
+    fn preference_bounds_and_strict_shapes() {
+        let value = json!({"values":{"builtin:subway":{"appearance":"match"}},"appAppearance":"dark"});
+        let preferences: ThemePreferences = serde_json::from_value(value.clone()).unwrap();
+        assert!(preferences.valid());
+        for bad in [json!({"values":{},"appAppearance":"match"}), json!({"values":null,"appAppearance":"light"}), json!({"values":{},"appAppearance":"light","extra":true})] {
+            assert!(serde_json::from_value::<ThemePreferences>(bad).is_err());
+        }
+        let mut invalid = preferences.clone();
+        invalid.values.insert("bad/url".into(), ThemeChoices::default());
+        assert!(!invalid.valid());
+        let mut invalid = ThemePreferences::default();
+        for i in 0..65 { invalid.values.insert(format!("builtin:theme-{i}"), ThemeChoices::default()); }
+        assert!(!invalid.valid());
+        invalid.values.remove("builtin:theme-64");
+        assert!(invalid.valid());
+        for i in 0..9 { invalid.values.get_mut("builtin:theme-0").unwrap().0.insert(format!("option-{i}"), "on".into()); }
+        assert!(!invalid.valid());
+        assert!(serde_json::from_str::<ThemePreferences>("{\"values\":{\"builtin:subway\":{\"appearance\":\"dark\",\"appearance\":\"light\"}},\"appAppearance\":\"dark\"}").is_err());
     }
 
     #[test]

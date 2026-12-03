@@ -19,6 +19,21 @@ export interface ThemePackageAppearance {
   sectionRadius: number;
 }
 
+export interface ThemeOverrides {
+  colors?: Partial<ThemeColors>;
+  tileRadius?: number;
+  sectionRadius?: number;
+  colorScheme?: "light" | "dark";
+}
+
+/** Two options also express on/off settings; options are always explicit, labeled values. */
+export interface ThemeSetting {
+  id: string;
+  label: string;
+  default: string;
+  options: { id: string; label: string; appearance: ThemeOverrides | { light: ThemeOverrides; dark: ThemeOverrides } }[];
+}
+
 export interface ThemePackage {
   schema: 1;
   kind: "zdeck-theme";
@@ -30,6 +45,7 @@ export interface ThemePackage {
   /** Plain metadata text. Never fetch, execute or render it as a link. */
   source: string;
   appearance: ThemePackageAppearance;
+  settings?: ThemeSetting[];
 }
 
 export interface CustomThemeReference {
@@ -57,7 +73,7 @@ const APPEARANCE_KEYS = ["base", "motif", "colors", "tileRadius", "sectionRadius
 
 /** Strict parsed-value validation, matching the Rust serde model. */
 export function validateThemePackage(value: unknown): ThemePackage | null {
-  if (!record(value) || !exact(value, PACKAGE_KEYS) || value.schema !== 1 || value.kind !== "zdeck-theme"
+  if (!record(value) || !exact(value, Object.hasOwn(value, "settings") ? [...PACKAGE_KEYS, "settings"] : PACKAGE_KEYS) || value.schema !== 1 || value.kind !== "zdeck-theme"
     || !themeId(value.id) || !versionString(value.version)
     || !metadata(value.name, 80) || !metadata(value.author, 160)
     || !metadata(value.license, 80) || !metadata(value.source, 512)) return null;
@@ -72,7 +88,10 @@ export function validateThemePackage(value: unknown): ThemePackage | null {
     if (!hexColor(appearance.colors[key])) return null;
     colors[key] = appearance.colors[key];
   }
+  const settings = Object.hasOwn(value, "settings") ? validateThemeSettings(value.settings) : undefined;
+  if (settings === null) return null;
   return {
+    ...(settings?.length ? { settings } : {}),
     schema: 1, kind: "zdeck-theme", id: value.id, version: value.version,
     name: value.name, author: value.author, license: value.license, source: value.source,
     appearance: {
@@ -80,6 +99,74 @@ export function validateThemePackage(value: unknown): ThemePackage | null {
       colors, tileRadius: appearance.tileRadius, sectionRadius: appearance.sectionRadius,
     },
   };
+}
+
+function validateOverrides(value: unknown): ThemeOverrides | null {
+  if (!record(value) || !Object.keys(value).every(key => ["colors", "tileRadius", "sectionRadius", "colorScheme"].includes(key))) return null;
+  if (Object.hasOwn(value, "tileRadius") && !radius(value.tileRadius)) return null;
+  if (Object.hasOwn(value, "sectionRadius") && !radius(value.sectionRadius)) return null;
+  if (Object.hasOwn(value, "colorScheme") && value.colorScheme !== "light" && value.colorScheme !== "dark") return null;
+  if (Object.hasOwn(value, "colors") && (!record(value.colors) || !Object.entries(value.colors).every(([key, color]) =>
+    (THEME_COLOR_KEYS as readonly string[]).includes(key) && hexColor(color)))) return null;
+  const colors: Partial<ThemeColors> = {};
+  if (record(value.colors)) for (const key of THEME_COLOR_KEYS) {
+    if (Object.hasOwn(value.colors, key)) colors[key] = value.colors[key] as string;
+  }
+  // Canonical order and absent empty maps match native summaries and raw-source hydration.
+  return {
+    ...(Object.keys(colors).length ? { colors } : {}),
+    ...(value.tileRadius !== undefined ? { tileRadius: value.tileRadius as number } : {}),
+    ...(value.sectionRadius !== undefined ? { sectionRadius: value.sectionRadius as number } : {}),
+    ...(value.colorScheme !== undefined ? { colorScheme: value.colorScheme as "light" | "dark" } : {}),
+  };
+}
+
+export function validateThemeSettings(value: unknown): ThemeSetting[] | null {
+  if (!Array.isArray(value) || value.length > 8) return null;
+  const ids = new Set<string>();
+  const settings: ThemeSetting[] = [];
+  for (const setting of value) {
+    if (!record(setting) || !exact(setting, ["id", "label", "default", "options"])
+      || !themeId(setting.id) || ids.has(setting.id) || !metadata(setting.label, 80)
+      || !themeId(setting.default) || !Array.isArray(setting.options) || setting.options.length < 2 || setting.options.length > 8) return null;
+    ids.add(setting.id);
+    const optionIds = new Set<string>();
+    const options: ThemeSetting["options"] = [];
+    for (const option of setting.options) {
+      if (!record(option) || !exact(option, ["id", "label", "appearance"]) || !themeId(option.id)
+        || optionIds.has(option.id) || !metadata(option.label, 80)) return null;
+      optionIds.add(option.id);
+      let appearance: ThemeSetting["options"][number]["appearance"] | null;
+      if (record(option.appearance) && exact(option.appearance, ["light", "dark"])) {
+        const light = validateOverrides(option.appearance.light);
+        const dark = validateOverrides(option.appearance.dark);
+        appearance = light && dark ? { light, dark } : null;
+      } else appearance = validateOverrides(option.appearance);
+      if (!appearance) return null;
+      options.push({ id: option.id, label: option.label, appearance });
+    }
+    if (!optionIds.has(setting.default)) return null;
+    settings.push({ id: setting.id, label: setting.label, default: setting.default, options });
+  }
+  return settings;
+}
+
+/** Declaration order wins for overlapping tokens; unknown stored values use declared defaults. */
+export function resolveThemeSettings(pkg: ThemePackage, values: Readonly<Record<string, string>> = {}, app: "light" | "dark" = "dark"):
+  { appearance: ThemePackageAppearance; colorScheme?: "light" | "dark" } {
+  let appearance = { ...pkg.appearance, colors: { ...pkg.appearance.colors } };
+  let colorScheme: "light" | "dark" | undefined;
+  for (const setting of pkg.settings ?? []) {
+    const option = setting.options.find(option => option.id === values[setting.id])
+      ?? setting.options.find(option => option.id === setting.default)!;
+    const override = "light" in option.appearance ? option.appearance[app] : option.appearance;
+    appearance = { ...appearance,
+      ...(override.tileRadius !== undefined ? { tileRadius: override.tileRadius } : {}),
+      ...(override.sectionRadius !== undefined ? { sectionRadius: override.sectionRadius } : {}),
+      colors: { ...appearance.colors, ...override.colors } };
+    colorScheme = override.colorScheme ?? colorScheme;
+  }
+  return { appearance, ...(colorScheme ? { colorScheme } : {}) };
 }
 
 // JSON.parse drops duplicate keys; serde rejects them. Scan only keys after JSON syntax validation.

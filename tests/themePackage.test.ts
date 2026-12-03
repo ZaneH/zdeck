@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   MAX_THEME_PACKAGE_BYTES, THEME_COLOR_KEYS, parseThemePackageBytes,
-  validateCustomThemeReference, validateThemePackage,
+  validateCustomThemeReference, validateThemePackage, resolveThemeSettings,
 } from "../src/lib/themePackage";
 
 const sampleUrl = new URL("./fixtures/theme-packages/midnight-maze.json", import.meta.url);
@@ -16,6 +16,46 @@ const invalid = (mutate: (value: any) => void) => {
 };
 
 describe("theme package format foundation", () => {
+  const cases = JSON.parse(readFileSync(new URL("./fixtures/theme-packages/settings-cases.json", import.meta.url), "utf8")) as { name: string; settings: unknown; valid: boolean }[];
+  it.each(cases)("shared settings declaration: $name", test => {
+    const value = { ...clone(), settings: test.settings };
+    expect(validateThemePackage(value) !== null).toBe(test.valid);
+    expect(parseThemePackageBytes(new TextEncoder().encode(JSON.stringify(value))) !== null).toBe(test.valid);
+  });
+  it("canonicalizes declarations for exact native-summary versus raw-source comparisons", () => {
+    const settings = structuredClone(cases[0].settings) as any[];
+    settings[0].options[0].appearance = { colors: {} };
+    settings[0].options[1].appearance = { colorScheme: "dark", sectionRadius: 32, tileRadius: 0, colors: { text: "#ffffff", bg: "#000000" } };
+    const raw = validateThemePackage({ ...clone(), settings });
+    const native = validateThemePackage({ ...clone(), settings: cases[0].settings });
+    expect(JSON.stringify(raw)).toBe(JSON.stringify(native));
+    expect(validateThemePackage({ ...clone(), settings: [] })).toEqual(validateThemePackage(clone()));
+  });
+  it("rejects duplicate declaration keys at every nesting level", () => {
+    const value = { ...clone(), settings: cases[0].settings };
+    const raw = JSON.stringify(value);
+    for (const text of [raw.replace('"label":"Contrast"', '"label":"Other","label":"Contrast"'), raw.replace('"bg":"#000000"', '"bg":"#ffffff","bg":"#000000"')]) {
+      expect(parseThemePackageBytes(new TextEncoder().encode(text))).toBeNull();
+    }
+  });
+  it("resolves defaults, explicit choices, app following and ordered overrides without mutation", () => {
+    const pkg = validateThemePackage({ ...clone(), settings: cases[0].settings })!;
+    const before = structuredClone(pkg);
+    expect(resolveThemeSettings(pkg).appearance).toEqual(pkg.appearance);
+    expect(resolveThemeSettings(pkg, { contrast: "unknown" }).appearance).toEqual(pkg.appearance);
+    const on = resolveThemeSettings(pkg, { contrast: "on" });
+    expect(on.colorScheme).toBe("dark");
+    expect(on.appearance.tileRadius).toBe(0);
+    expect(on.appearance.sectionRadius).toBe(32);
+    expect(on.appearance.colors.bg).toBe("#000000");
+    expect(on.appearance.colors.surface).toBe(pkg.appearance.colors.surface);
+    expect(pkg).toEqual(before);
+    const follow = validateThemePackage({ ...clone(), settings: cases[1].settings })!;
+    expect(resolveThemeSettings(follow, { contrast: "on" }, "light").colorScheme).toBe("light");
+    expect(resolveThemeSettings(follow, { contrast: "on" }, "dark").colorScheme).toBe("dark");
+    pkg.settings!.push({ ...pkg.settings![0], id: "later", default: "on", options: [pkg.settings![0].options[0], { id: "on", label: "On", appearance: { tileRadius: 3 } }] });
+    expect(resolveThemeSettings(pkg, { contrast: "on" }).appearance.tileRadius).toBe(3);
+  });
   it("parses the shared Midnight Maze bytes and the packaged sample", () => {
     expect(valid).not.toBeNull();
     expect(valid).toMatchObject({
