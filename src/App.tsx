@@ -882,19 +882,12 @@ export default function App() {
                 onChange={(value) => changeAppearance(value as AppAppearance)}
               />
               <Dropdown
-                label="Subway appearance"
-                value={subwayAppearance.value}
-                options={[{ value: "light", label: "Light" }, { value: "dark", label: "Dark" }, { value: "match", label: "Match zDeck" }]}
-                onChange={(value) => changeSubwayAppearance(value as SubwayAppearance)}
-              />
-              <Dropdown
                 label="Accent" value={deck.accent}
                 options={ACCENTS.map((accent) => ({ value: accent.value, label: accent.name }))}
                 onChange={(value) => handleAccent(value as Accent)}
               />
             </div>
             {appearance.error ? <p className="settings-error" role="alert">{appearance.error}</p> : null}
-            {subwayError ? <p className="settings-error" role="alert">{subwayError}</p> : null}
           </section>
 
           <section className="settings-card">
@@ -977,6 +970,18 @@ export default function App() {
                   onChange={handleThemeChoice}
                 />
               </div>
+            </section>
+            <section className="settings-card">
+              <h2>Theme settings</h2>
+              <div className="appearance-fields">
+                <Dropdown
+                  label="Subway appearance"
+                  value={subwayAppearance.value}
+                  options={[{ value: "light", label: "Light" }, { value: "dark", label: "Dark" }, { value: "match", label: "Match zDeck" }]}
+                  onChange={(value) => changeSubwayAppearance(value as SubwayAppearance)}
+                />
+              </div>
+              {subwayError ? <p className="settings-error" role="alert">{subwayError}</p> : null}
             </section>
             <ThemesSettingsCard
               adapter={themeAdapter}

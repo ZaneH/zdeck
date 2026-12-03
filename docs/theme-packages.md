@@ -175,7 +175,7 @@ requires the local main editor window; the renderer never supplies a filesystem 
 ## Renderer import, preview, install, apply and remove
 
 Settings → Themes (`#/settings/themes`) groups the deck theme chooser with installed-theme management.
-General keeps app appearance, Subway appearance and accent. Theme install links and missing-package
+General keeps app appearance and accent; Themes holds Subway appearance in its Theme settings card. Theme install links and missing-package
 recovery links open Themes directly.
 
 `ThemesSettingsCard` lists installed packages with id, version, author, licence, source text and

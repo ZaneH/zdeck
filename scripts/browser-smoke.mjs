@@ -722,6 +722,7 @@ try {
   check("Phone connection navigation works with the keyboard and updates active section", await editor.waitFor("document.querySelector('.settings-nav [aria-current=page]')?.textContent === 'Phone connection' && !document.querySelector('[aria-label=\"Phone connection\"][role=region]').hidden"));
   await editor.eval(click('.settings-nav a[href="#/settings/general"]'));
   await editor.waitFor("document.querySelector('.settings-nav [aria-current=page]')?.textContent === 'General'");
+  check("General keeps app appearance and accent, not Subway settings", await editor.eval("(() => { const general = document.querySelector('[role=region][aria-label=General]'); return !!general.querySelector('button[aria-label^=\"App appearance:\"]') && !!general.querySelector('button[aria-label^=\"Accent:\"]') && !general.querySelector('button[aria-label^=\"Subway appearance:\"]'); })()"));
   const appAppearance = '.appearance-fields .dropdown:has(button[aria-label^="App appearance:"])';
   await chooseDropdown(editor, appAppearance, 'Light');
   check('app appearance switches to light independently', await editor.waitFor("document.documentElement.dataset.theme === 'light'"));
@@ -733,6 +734,7 @@ try {
   check('dark app appearance survives reload', await editor.waitFor("document.documentElement.dataset.theme === 'dark' && !!document.querySelector('.appearance-fields')"));
   await editor.eval(click('.settings-nav a[href="#/settings/themes"]'));
   check("Themes navigation opens deck selection and installed themes", await editor.waitFor("document.querySelector('.settings-nav [aria-current=page]')?.textContent === 'Themes' && !!document.getElementById('themes-heading')"));
+  check("Themes keeps Subway appearance in a Theme settings card", await editor.eval("(() => { const themes = document.querySelector('[role=region][aria-label=Themes]'); const card = themes.querySelector('button[aria-label^=\"Subway appearance:\"]')?.closest('.settings-card'); return card?.querySelector('h2')?.textContent === 'Theme settings' && !themes.querySelector('button[aria-label^=\"App appearance:\"], button[aria-label^=\"Accent:\"]'); })()"));
   check("settings theme and accent reuse the shared text dropdowns", await editor.eval("(() => { const triggers = [...document.querySelectorAll('.appearance-fields .dropdown-trigger')]; return triggers.length === 4 && triggers.every((trigger) => trigger.querySelectorAll('svg').length === 1 && !trigger.querySelector('.lucide-moon, .lucide-sun, .accent-swatch')); })()"));
   await editor.eval(click('.appearance-fields .dropdown:has(button[aria-label^=Deck\\ theme\\:]) .dropdown-trigger'));
   check("theme dropdown offers all six themes", await editor.waitFor("document.querySelectorAll('.appearance-fields .dropdown-menu [role=menuitemradio]').length === 6"));

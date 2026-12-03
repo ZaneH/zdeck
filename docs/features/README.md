@@ -147,8 +147,8 @@ Choose how active control pages use the phone screen     // deck.phone.display
 
 ```text
 Settings                                              // settings.navigation
-├── General -> native closing preference, app/Subway appearance, accent, storage, preview/help, setup and web app
-├── Themes -> deck theme selection and installed-theme management
+├── General -> native closing preference, app appearance, accent, storage, preview/help, setup and web app
+├── Themes -> deck theme selection, theme settings (Subway appearance), and installed-theme management
 ├── Phone connection -> local service, addresses, pairing and approved phones; status preloads on Settings entry
 ├── Integrations -> OBS
 ├── Plugins -> external plugin installation, trust and settings

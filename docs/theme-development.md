@@ -73,7 +73,7 @@ is introduced. Forced colors uses system surfaces, boundaries and dial/focus col
 ## Subway direction
 
 Subway (`subway`) borrows the flat, square geometry and light typography of the Windows 8/Metro design
-language without bundling a font or copying a component library. Settings → General → Appearance offers
+language without bundling a font or copying a component library. Settings → Themes → Theme settings offers
 **Subway appearance: Light / Dark / Match zDeck**. Light remains the default; Match zDeck follows the saved
 App appearance, not the OS. This app-wide preference is saved immediately, independently of decks and exports.
 It applies to built-in Subway on inherited and explicitly themed sections, the preview and connected phones.
