@@ -69,6 +69,35 @@ try {
   await scheme('.deck-section[data-appearance="subway"]', "dark");
   assert.equal(await page.evaluate(() => localStorage.getItem("deck.local.v1")), savedDeck, "Settings must not rewrite the deck");
   await page.goto(`${base}/#/settings/themes`);
+  await page.addInitScript(() => {
+    const get = Storage.prototype.getItem;
+    Storage.prototype.getItem = function (key) {
+      if (key === "app.themeSettings.v1" && sessionStorage.getItem("fixture.failThemeRead")) throw Error("Fixture transient read failure");
+      return get.call(this, key);
+    };
+  });
+  const savedDark = await page.evaluate(() => {
+    sessionStorage.setItem("fixture.failThemeRead", "true");
+    return localStorage.getItem("app.themeSettings.v1");
+  });
+  await page.reload();
+  await themeSettings.getByRole("alert").filter({ hasText: "could not be loaded" }).waitFor();
+  assert.equal(await themeSettings.getByRole("button", { name: /^Appearance:/ }).isEnabled(), true);
+  await page.evaluate(() => sessionStorage.removeItem("fixture.failThemeRead"));
+  await themeSettings.getByRole("button", { name: "Retry theme settings" }).click();
+  await themeSettings.getByRole("alert").waitFor({ state: "hidden" });
+  await themeSettings.getByRole("button", { name: "Appearance: Dark", exact: true }).waitFor();
+  assert.equal(await page.evaluate(() => localStorage.getItem("app.themeSettings.v1")), savedDark);
+  await page.reload();
+  await themeSettings.getByRole("button", { name: "Appearance: Dark", exact: true }).waitFor();
+  await page.evaluate(() => localStorage.setItem("app.themeSettings.v1", "corrupt"));
+  await page.reload();
+  for (let i = 0; i < 2; i++) {
+    await themeSettings.getByRole("button", { name: "Retry theme settings" }).click();
+    assert.equal(await page.evaluate(() => localStorage.getItem("app.themeSettings.v1")), "corrupt");
+  }
+  await choose("Appearance", "Dark");
+  await themeSettings.getByRole("alert").waitFor({ state: "hidden" });
   await page.evaluate(() => {
     const set = Storage.prototype.setItem;
     window.restoreThemeStorage = () => { Storage.prototype.setItem = set; };
@@ -100,5 +129,5 @@ try {
   await choose("Appearance", "Dark");
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   await page.screenshot({ path: "/tmp/zdeck-theme-settings-narrow.png", fullPage: true });
-  console.log("PASS: declared settings placement/group/options; default, Match zDeck, app changes, restart, editor/phone styles, unchanged deck, migration, persistence failure/retry, narrow layout");
+  console.log("PASS: declared settings placement/group/options; default, Match zDeck, app changes, restart, editor/phone styles, unchanged deck, migration, failed-load reread/reload, non-destructive corrupt-input retry, failed-save retry, narrow layout");
 } finally { await browser.close(); }

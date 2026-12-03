@@ -36,7 +36,8 @@ export function useThemePreferences(native: boolean, appAppearance: "light" | "d
         return;
       }
       const saved = saveThemePreferences(getStorage(), value);
-      setState({ value, error: [state.error, result.error, saved ? null : "Theme settings were not saved in editor storage."].filter(Boolean).join(" ") || null });
+      setState({ value, error: saved ? null : "Theme settings were not saved in editor storage." });
+      setSyncError(result.error);
       setReady(true);
     }).catch(() => { if (active) setSyncError("Saved theme settings could not be read. Retry before changing theme settings."); });
     return () => { active = false; };
@@ -66,10 +67,11 @@ export function useThemePreferences(native: boolean, appAppearance: "light" | "d
   }, [ready, appAppearance, state]);
   const retry = () => {
     if (native) setAttempt(value => value + 1);
+    else if (state.loadFailed) setState(loadThemePreferences(getStorage()));
     else {
       const saved = saveThemePreferences(getStorage(), value);
-      setState({ ...state, error: saved ? null : "Theme settings were not saved. This choice may not survive a restart." });
+      setState({ value, error: saved ? null : "Theme settings were not saved. This choice may not survive a restart." });
     }
   };
-  return { value, change, ready, error: [state.error, syncError].filter(Boolean).join(" "), retry };
+  return { value, change, ready, error: [...new Set([state.error, syncError].filter(Boolean))].join(" "), retry };
 }

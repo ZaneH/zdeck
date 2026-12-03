@@ -39,7 +39,7 @@ export function saveThemePreferences(storage: StorageLike | null, value: ThemePr
   } catch { return false; }
 }
 
-export function loadThemePreferences(storage: StorageLike | null): { value: ThemePreferences; error: string | null } {
+export function loadThemePreferences(storage: StorageLike | null): { value: ThemePreferences; error: string | null; loadFailed?: boolean } {
   try {
     if (!storage) throw new Error();
     const raw = storage.getItem(THEME_SETTINGS_KEY);
@@ -58,7 +58,7 @@ export function loadThemePreferences(storage: StorageLike | null): { value: Them
     // Keep the old key intact, including when the new write fails.
     return { value, error: saveThemePreferences(storage, value) ? null : "Theme settings were not saved. This choice may not survive a restart." };
   } catch {
-    return { value: DEFAULT_THEME_PREFERENCES, error: "Theme settings could not be loaded. Using declared defaults for this session." };
+    return { value: DEFAULT_THEME_PREFERENCES, error: "Theme settings could not be loaded. Using declared defaults for this session.", loadFailed: true };
   }
 }
 

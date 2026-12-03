@@ -80,7 +80,10 @@ impl ThemeSettingsState {
         Self { path, mutation: Mutex::new(()), restore_error, restored: AtomicBool::new(authoritative), changed }
     }
     pub fn preferences(&self) -> ThemePreferences { self.changed.borrow().clone() }
-    pub fn snapshot(&self) -> ThemeSettingsSnapshot { ThemeSettingsSnapshot { value: self.preferences(), error: self.restore_error.clone(), restored: self.restored.load(Ordering::Acquire) } }
+    pub fn snapshot(&self) -> ThemeSettingsSnapshot {
+        let restored = self.restored.load(Ordering::Acquire);
+        ThemeSettingsSnapshot { value: self.preferences(), error: if restored { None } else { self.restore_error.clone() }, restored }
+    }
     pub fn subscribe(&self) -> watch::Receiver<ThemePreferences> { self.changed.subscribe() }
     pub async fn set(&self, value: ThemePreferences) -> Result<Option<String>, String> {
         if !value.valid() { return Err("Invalid theme settings.".into()); }
@@ -92,14 +95,17 @@ impl ThemeSettingsState {
             .map_err(|_| "Theme settings could not be saved.".to_string())?
             .map_err(|_| "Theme settings could not be saved.".to_string())?;
         self.restored.store(true, Ordering::Release);
-        Ok(self.restore_error.clone())
+        Ok(None)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn directory() -> PathBuf { std::env::temp_dir().join(format!("zdeck-theme-settings-{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos())) }
+    fn directory() -> PathBuf {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        std::env::temp_dir().join(format!("zdeck-theme-settings-{}-{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos(), NEXT.fetch_add(1, Ordering::Relaxed)))
+    }
     fn preferences() -> ThemePreferences { serde_json::from_value(serde_json::json!({"values":{"builtin:subway":{"appearance":"match"}},"appAppearance":"dark"})).unwrap() }
     #[tokio::test]
     async fn invalid_and_oversized_settings_cannot_replace_saved_choices() {
@@ -130,10 +136,30 @@ mod tests {
         std::fs::write(path.join("theme-settings.v1.json"), b"invalid").unwrap();
         let restored = ThemeSettingsState::new(Some(path.clone()));
         assert!(restored.snapshot().error.is_some());
-        assert!(restored.set(preferences()).await.unwrap().is_some());
+        assert!(restored.set(preferences()).await.unwrap().is_none());
+        assert!(restored.snapshot().error.is_none());
+        assert!(ThemeSettingsState::new(Some(path.clone())).snapshot().error.is_none());
         let unavailable = ThemeSettingsState::default();
         assert!(unavailable.set(preferences()).await.is_err());
         assert_eq!(unavailable.preferences(), preferences());
+        std::fs::remove_dir_all(path).unwrap();
+    }
+    #[tokio::test]
+    async fn corrupt_legacy_warning_clears_only_after_successful_save() {
+        let path = directory();
+        let destination = path.join("theme-settings.v1.json");
+        std::fs::create_dir_all(&path).unwrap();
+        std::fs::write(path.join("subway-tone.v1.json"), b"invalid").unwrap();
+        let state = ThemeSettingsState::new(Some(path.clone()));
+        let warning = state.snapshot().error;
+        assert!(warning.is_some());
+        std::fs::create_dir(&destination).unwrap();
+        assert!(state.set(preferences()).await.is_err());
+        assert_eq!(state.snapshot().error, warning);
+        std::fs::remove_dir(&destination).unwrap();
+        assert!(state.set(preferences()).await.unwrap().is_none());
+        assert!(state.snapshot().error.is_none());
+        assert!(ThemeSettingsState::new(Some(path.clone())).snapshot().error.is_none());
         std::fs::remove_dir_all(path).unwrap();
     }
     #[tokio::test]
@@ -154,7 +180,13 @@ mod tests {
         std::fs::remove_file(path.join("theme-settings.v1.json")).unwrap();
         std::fs::create_dir(path.join("theme-settings.v1.json")).unwrap();
         let blocked = ThemeSettingsState::new(Some(path.clone()));
+        let warning = blocked.snapshot().error;
+        assert!(warning.is_some());
         assert!(blocked.set(preferences()).await.is_err());
+        assert_eq!(blocked.snapshot().error, warning);
+        std::fs::remove_dir(path.join("theme-settings.v1.json")).unwrap();
+        assert!(blocked.set(preferences()).await.unwrap().is_none());
+        assert!(blocked.snapshot().error.is_none());
         assert!(path.join("subway-tone.v1.json").is_file());
         assert_eq!(std::fs::read_dir(&path).unwrap().count(), 2);
         std::fs::remove_dir_all(path).unwrap();

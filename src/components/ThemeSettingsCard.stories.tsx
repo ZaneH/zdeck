@@ -59,6 +59,8 @@ let nativeWrites = 0;
 let nativeRestored = false;
 let failWrite = false;
 let failRead = false;
+let recoveryWarning: string | null = null;
+let failBrowserRead = false;
 
 const meta = { title: "Settings/Theme declarations", component: Fixture, parameters: { layout: "fullscreen" }, beforeEach: () => {
   window.localStorage.removeItem(THEME_SETTINGS_KEY);
@@ -71,20 +73,21 @@ export const NativePreferenceRestoration: Story = {
   render: () => <NativeFixture />,
   beforeEach: () => {
     nativeValue = { values: { [referenceKey(reference)]: { appearance: "dark" }, "builtin:subway": { appearance: "dark", contrast: "high" } }, appAppearance: "dark" };
-    nativeWrites = 0; nativeRestored = false; failWrite = false; failRead = false;
+    nativeWrites = 0; nativeRestored = false; failWrite = false; failRead = false; recoveryWarning = null;
     localStorage.setItem("app.subwayAppearance.v1", '"match"');
     const target = window as unknown as { __TAURI_INTERNALS__?: { invoke: (command: string, args?: { value: ThemePreferences }) => Promise<unknown> } };
     const previous = target.__TAURI_INTERNALS__;
     target.__TAURI_INTERNALS__ = { invoke: async (command, args) => {
       if (command === "theme_get_settings") {
         if (failRead) throw new Error("fixture read failure");
-        return { value: structuredClone(nativeValue), error: null, restored: nativeRestored };
+        return { value: structuredClone(nativeValue), error: recoveryWarning, restored: nativeRestored };
       }
       if (command === "theme_set_settings") {
         nativeWrites++;
         if (failWrite) throw new Error("fixture write failure");
         nativeValue = structuredClone(args!.value);
         nativeRestored = true;
+        recoveryWarning = null;
         return null;
       }
       throw new Error("Unexpected IPC");
@@ -126,6 +129,80 @@ export const NativePreferenceRestoration: Story = {
     failRead = false;
     await userEvent.click(canvas.getByRole("button", { name: "Retry theme settings" }));
     await waitFor(() => expect(vendor().getByRole("button", { name: "Appearance: Light" })).not.toBeDisabled());
+    await waitFor(() => expect(canvas.queryByRole("alert")).toBeNull());
+    recoveryWarning = "Saved theme settings could not be loaded. Reapply choices in Theme settings to save them.";
+    failWrite = true;
+    await userEvent.click(canvas.getByRole("button", { name: "Restart editor" }));
+    await waitFor(() => expect(canvas.getByRole("alert").textContent).toContain("could not be synchronized or saved"));
+    for (let i = 0; i < 2; i++) {
+      const writes = nativeWrites;
+      await userEvent.click(canvas.getByRole("button", { name: "Retry theme settings" }));
+      await waitFor(() => expect(nativeWrites).toBeGreaterThan(writes));
+      await waitFor(() => expect(canvas.getByRole("alert").textContent).toContain("could not be synchronized or saved"));
+      expect(canvas.getByRole("alert").textContent!.split("Saved theme settings could not be loaded").length - 1).toBeLessThanOrEqual(1);
+    }
+    failWrite = false;
+    await userEvent.click(canvas.getByRole("button", { name: "Retry theme settings" }));
+    await waitFor(() => expect(canvas.queryByRole("alert")).toBeNull());
+    expect(recoveryWarning).toBeNull();
+    const set = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key === THEME_SETTINGS_KEY) throw Error("fixture editor storage failure");
+      return set.call(this, key, value);
+    };
+    try {
+      await choose("Dark");
+      await waitFor(() => expect(nativeValue.values[referenceKey(reference)].appearance).toBe("dark"));
+      expect(canvas.getByRole("alert").textContent).toContain("were not saved");
+      const writes = nativeWrites;
+      await userEvent.click(canvas.getByRole("button", { name: "Retry theme settings" }));
+      await waitFor(() => expect(nativeWrites).toBeGreaterThan(writes));
+      expect(canvas.getByRole("alert").textContent).toContain("were not saved in editor storage");
+    } finally { Storage.prototype.setItem = set; }
+    await userEvent.click(canvas.getByRole("button", { name: "Retry theme settings" }));
+    await waitFor(() => expect(canvas.queryByRole("alert")).toBeNull());
+  },
+};
+
+export const BrowserReadRetry: Story = {
+  render: () => {
+    const [instance, setInstance] = useState(0);
+    return <><button type="button" onClick={() => setInstance(value => value + 1)}>Restart editor</button><Fixture key={instance} /></>;
+  },
+  beforeEach: () => {
+    localStorage.setItem(THEME_SETTINGS_KEY, JSON.stringify({ values: { [referenceKey(reference)]: { appearance: "dark" } }, appAppearance: "dark" }));
+    failBrowserRead = true;
+    const get = Storage.prototype.getItem;
+    Storage.prototype.getItem = function (key) {
+      if (key === THEME_SETTINGS_KEY && failBrowserRead) throw Error("fixture read failure");
+      return get.call(this, key);
+    };
+    return () => { Storage.prototype.getItem = get; failBrowserRead = false; };
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const vendor = () => within(canvasElement.querySelectorAll<HTMLElement>(".theme-settings-group")[0]);
+    expect(canvas.getByRole("alert").textContent).toContain("could not be loaded");
+    expect(vendor().getByRole("button", { name: /^Appearance:/ })).not.toBeDisabled();
+    failBrowserRead = false;
+    const saved = localStorage.getItem(THEME_SETTINGS_KEY);
+    await userEvent.click(canvas.getByRole("button", { name: "Retry theme settings" }));
+    await waitFor(() => expect(canvas.queryByRole("alert")).toBeNull());
+    expect(vendor().getByRole("button", { name: "Appearance: Dark" })).not.toBeDisabled();
+    expect(localStorage.getItem(THEME_SETTINGS_KEY)).toBe(saved);
+    await userEvent.click(canvas.getByRole("button", { name: "Restart editor" }));
+    expect(vendor().getByRole("button", { name: "Appearance: Dark" })).not.toBeDisabled();
+    localStorage.setItem(THEME_SETTINGS_KEY, "corrupt");
+    await userEvent.click(canvas.getByRole("button", { name: "Restart editor" }));
+    for (let i = 0; i < 2; i++) {
+      await userEvent.click(canvas.getByRole("button", { name: "Retry theme settings" }));
+      expect(localStorage.getItem(THEME_SETTINGS_KEY)).toBe("corrupt");
+      expect(canvas.getByRole("alert").textContent!.split("could not be loaded").length - 1).toBe(1);
+    }
+    await userEvent.click(vendor().getByRole("button", { name: /^Appearance:/ }));
+    await userEvent.click(vendor().getByRole("menuitemradio", { name: /^Dark$/ }));
+    expect(canvas.queryByRole("alert")).toBeNull();
+    expect(JSON.parse(localStorage.getItem(THEME_SETTINGS_KEY)!).values[referenceKey(reference)].appearance).toBe("dark");
   },
 };
 

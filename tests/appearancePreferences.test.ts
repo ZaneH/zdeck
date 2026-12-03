@@ -47,6 +47,24 @@ describe("generic theme preferences", () => {
     expect(data.has(THEME_SETTINGS_KEY)).toBe(false);
     expect(data.get("app.subwayAppearance.v1")).toBe(JSON.stringify(option));
   });
+  it("distinguishes failed reads from failed migration writes and retries without overwriting", () => {
+    const { data, storage } = memory();
+    saveThemePreferences(storage, preferences("dark"));
+    const blocked = { ...storage, getItem() { throw Error("temporarily unavailable"); } };
+    expect(loadThemePreferences(blocked).loadFailed).toBe(true);
+    expect(loadThemePreferences(storage)).toEqual({ value: preferences("dark"), error: null });
+    expect(loadThemePreferences(storage).value).toEqual(preferences("dark"));
+    storage.setItem(THEME_SETTINGS_KEY, "invalid");
+    expect(loadThemePreferences(storage).loadFailed).toBe(true);
+    expect(loadThemePreferences(storage).loadFailed).toBe(true);
+    expect(data.get(THEME_SETTINGS_KEY)).toBe("invalid");
+    data.delete(THEME_SETTINGS_KEY);
+    storage.setItem("app.subwayAppearance.v1", '"dark"');
+    const migration = loadThemePreferences({ ...storage, setItem() { throw Error("full"); } });
+    expect(migration.error).toBeTruthy();
+    expect(migration.loadFailed).not.toBe(true);
+    expect(migration.value).toEqual(preferences("dark"));
+  });
   it("round-trips third-party identity and values independently of decks and app appearance", () => {
     const { data, storage } = memory();
     const value: ThemePreferences = { values: { [`third-party@1.0.0#${"a".repeat(64)}`]: { contrast: "high", texture: "off" } }, appAppearance: "light" };
@@ -65,7 +83,7 @@ describe("generic theme preferences", () => {
     for (const value of [ { values: {}, appAppearance: "match" }, { ...preferences("dark"), values: { "bad/url": {} } }, { ...preferences("dark"), values: Object.fromEntries(Array.from({ length: 65 }, (_, i) => [`builtin:theme-${i}`, {}])) }, { ...preferences("dark"), values: { "builtin:theme": Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`setting-${i}`, "on"])) } } ]) {
       expect(validateThemePreferences(value)).toBeNull();
     }
-    expect(loadThemePreferences(null)).toEqual({ value: DEFAULT_THEME_PREFERENCES, error: expect.any(String) });
+    expect(loadThemePreferences(null)).toEqual({ value: DEFAULT_THEME_PREFERENCES, error: expect.any(String), loadFailed: true });
     expect(saveThemePreferences(null, preferences("dark"))).toBe(false);
   });
 });
