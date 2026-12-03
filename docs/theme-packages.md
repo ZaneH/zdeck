@@ -66,7 +66,7 @@ licence come from this repository (`Zane Helton`, MIT).
 
 ## Try Midnight Maze
 
-1. Open the desktop app, then **Settings → General → Installed themes**.
+1. Open the desktop app, then **Settings → Themes → Installed themes**.
 2. Choose **Import theme file…**, then `packages/themes/midnight-maze.zdeck-theme.json` from this repository.
 3. Inspect the local preview and choose **Install theme**. Your current appearance stays unchanged.
 4. Choose **Use for deck**, or select the installed version in a section’s Appearance menu.
@@ -173,6 +173,10 @@ obtain this list from the authoritative saved deck, not renderer claims. Each co
 requires the local main editor window; the renderer never supplies a filesystem path.
 
 ## Renderer import, preview, install, apply and remove
+
+Settings → Themes (`#/settings/themes`) groups the deck theme chooser with installed-theme management.
+General keeps app appearance, Subway appearance and accent. Theme install links and missing-package
+recovery links open Themes directly.
 
 `ThemesSettingsCard` lists installed packages with id, version, author, licence, source text and
 the exact SHA-256 digest. Importing picks one local source file, validates its bounded bytes and

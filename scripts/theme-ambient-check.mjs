@@ -11,7 +11,7 @@ try {
     localStorage.setItem("deck.setup.v1", "dismissed");
     if (!localStorage.getItem("app.appearance.v1")) localStorage.setItem("app.appearance.v1", JSON.stringify("dark"));
   });
-  await page.goto(new URL("#/settings/general", base).href);
+  await page.goto(new URL("#/settings/themes", base).href);
   await page.getByRole("button", { name: /^Deck theme:/ }).click();
   await page.getByRole("menuitemradio", { name: "Wasteland Terminal", exact: true }).click();
   await page.getByRole("link", { name: "Back to editor", exact: true }).click();

@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
@@ -12,8 +13,10 @@ let finishApproval: (() => void) | undefined;
 let finishInvitation: (() => void) | undefined;
 let holdInvitation = false;
 function Example() {
-  return <main className="settings-view"><SettingsSections general={<p>General preferences</p>} integrations={<p>OBS</p>}
-    plugins={<p>Plugins</p>} footer={<p>Toolbar</p>} phone={(active) => <RemoteSettingsCard active={active} />} /></main>;
+  const [open, setOpen] = useState(true);
+  if (!open) return <p>Editor</p>;
+  return <main className="settings-view"><SettingsSections general={<><p>General preferences</p><button type="button" onClick={() => setOpen(false)}>Leave Settings</button></>} integrations={<p>OBS</p>}
+    themes={<p>Themes</p>} plugins={<p>Plugins</p>} footer={<p>Toolbar</p>} phone={(active) => <RemoteSettingsCard active={active} />} /></main>;
 }
 const meta = {
   title: "Settings/Phone pairing",
@@ -27,7 +30,7 @@ const meta = {
   }}><Story /></div>],
   beforeEach: ({ parameters }) => {
     const hash = window.location.hash;
-    window.history.replaceState(null, "", "#/settings/phone");
+    window.history.replaceState(null, "", `#/settings/${parameters.settingsSection ?? "phone"}`);
     const tauri = Object.getOwnPropertyDescriptor(globalThis, "isTauri");
     Object.defineProperty(globalThis, "isTauri", { configurable: true, value: true });
     calls.mockClear(); scrolls.mockClear(); finishApproval = undefined; finishInvitation = undefined; holdInvitation = false;
@@ -35,7 +38,7 @@ const meta = {
     let invitation = 0;
     mockIPC(async (command, payload) => {
       calls(command, payload);
-      if (command === "remote_status") return { running: true, mode: "tailscale", origin: "https://fixture.tailnet.ts.net", port: 45829, pendingDevices: devices.filter(d => d.status === "pending").length, approvedDevices: 0, connectedSockets: 0 };
+      if (command === "remote_status") return { running: !parameters.stopped, mode: "tailscale", origin: "https://fixture.tailnet.ts.net", port: 45829, pendingDevices: devices.filter(d => d.status === "pending").length, approvedDevices: 0, connectedSockets: 0 };
       if (command === "remote_list_devices") return devices.map(d => ({ ...d }));
       if (command === "remote_create_invitation") {
         if (holdInvitation) await new Promise<void>(resolve => { finishInvitation = resolve; });
@@ -99,6 +102,36 @@ export const PairingFocus: Story = {
     await expect(scrolls).toHaveBeenCalledTimes(2);
   },
 };
+export const BackgroundStatus: Story = {
+  parameters: { settingsSection: "general", pending: true },
+  play: async ({ canvasElement, parameters }) => {
+    const canvas = within(canvasElement);
+    await waitFor(() => expect(calls).toHaveBeenCalledWith("remote_status", {}));
+    if (!parameters.stopped) await waitFor(() => expect(calls).toHaveBeenCalledWith("remote_list_devices", {}));
+    await expect(canvas.getByRole("region", { name: "General" })).toBeVisible();
+    const phone = canvasElement.querySelector('[role="region"][aria-label="Phone connection"]')!;
+    await expect(phone).not.toBeVisible();
+    await expect(phone.querySelector('.remote-approval-notice')).toBeNull();
+    await expect(phone.querySelector('.sr-only[role="status"]')).toHaveTextContent("");
+    await expect(phone.contains(document.activeElement)).toBe(false);
+    await expect(scrolls).not.toHaveBeenCalled();
+    await expect(calls.mock.calls.every(([command]) => ["remote_status", "remote_list_devices"].includes(command))).toBe(true);
+    for (const label of ["Themes", "Integrations", "Plugins", "Toolbar"]) {
+      await expect(canvasElement.querySelector(`[role="region"][aria-label="${label}"]`)).toBeNull();
+    }
+    await userEvent.click(canvas.getByRole("link", { name: "Phone connection" }));
+    await waitFor(() => expect(canvas.getByRole("button", { name: parameters.stopped ? "Start local service" : "Stop local service" })).toBeVisible());
+    if (!parameters.stopped) await expect(canvas.getByRole("complementary", { name: "Phone approval" })).toBeVisible();
+    await expect(scrolls).not.toHaveBeenCalled();
+    await userEvent.click(canvas.getByRole("link", { name: "General" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Leave Settings" }));
+    await expect(canvas.getByText("Editor")).toBeVisible();
+    const polls = calls.mock.calls.length;
+    await new Promise(resolve => setTimeout(resolve, 2200));
+    await expect(calls).toHaveBeenCalledTimes(polls);
+  },
+};
+export const BackgroundStoppedStatus: Story = { parameters: { settingsSection: "general", stopped: true }, play: BackgroundStatus.play };
 export const WaitingForApproval: Story = { parameters: { pending: true } };
 export const PendingApproval: Story = {
   parameters: { pending: true },

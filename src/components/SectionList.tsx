@@ -249,7 +249,7 @@ export function SectionList({
               {resolved.missing ? (
                 <p className="theme-recovery" role="alert">
                   This section’s installed theme is not available. Import the exact package in{" "}
-                  <a href="#/settings/general">Settings → Appearance</a> or choose a built-in theme.{" "}
+                  <a href="#/settings/themes">Settings → Themes</a> or choose a built-in theme.{" "}
                   <button type="button" className="button secondary small" disabled={disabled}
                     onClick={() => onTheme(section.id, deck.theme)}>
                     Use built-in theme

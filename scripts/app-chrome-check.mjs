@@ -7,9 +7,10 @@ const browser = await chromium.launch({ executablePath: process.env.CHROME_BIN ?
 try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
   await page.addInitScript(() => localStorage.setItem("deck.setup.v1", "dismissed"));
-  await page.goto(new URL("#/settings/general", base).href);
+  await page.goto(new URL("#/settings/themes", base).href);
   await page.getByRole("button", { name: /^Deck theme:/ }).click();
   await page.getByRole("menuitemradio", { name: "Wasteland Terminal", exact: true }).click();
+  await page.getByRole("link", { name: "General", exact: true }).click();
   await page.getByRole("button", { name: /^App appearance:/ }).click();
   await page.getByRole("menuitemradio", { name: "Light", exact: true }).click();
   await page.waitForFunction(() => document.documentElement.dataset.theme === "light");
@@ -20,7 +21,7 @@ try {
   await page.reload();
   await page.locator('iframe[title$="themed controls"]').first().waitFor();
   assert.equal(await page.locator("html").getAttribute("data-theme"), "light");
-  await page.goto(new URL("#/settings/general", base).href);
+  await page.goto(new URL("#/settings/themes", base).href);
   await page.getByRole("button", { name: /^Deck theme:/ }).click();
   await page.getByRole("menuitemradio", { name: "Glass", exact: true }).click();
   await page.goto(new URL("#/phone", base).href);

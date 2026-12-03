@@ -201,7 +201,7 @@ export default function App() {
   const themeLinkTarget = `${themeLink.view.review?.reviewId ?? ""}|${themeLink.view.error ?? ""}`;
   useEffect(() => {
     if (themeLinkTarget === "|") return;
-    if (window.location.hash !== "#/settings/general") window.location.hash = "#/settings/general";
+    if (window.location.hash !== "#/settings/themes") window.location.hash = "#/settings/themes";
   }, [themeLinkTarget]);
   const [sidebar, setSidebar] = useState(() => loadSidebar(getStorage()));
   const [footer, setFooter] = useState(() => loadFooter(getStorage()));
@@ -856,7 +856,7 @@ export default function App() {
         <main className="settings-view" id="main">
           <div className="settings-header">
             <h1>Settings</h1>
-            <p>Phone connection, integrations, plugins, appearance, and local preferences.</p>
+            <p>Phone connection, integrations, plugins, themes, and local preferences.</p>
           </div>
 
           <SettingsSections footer={<section className="settings-card" aria-labelledby="footer-heading">
@@ -888,25 +888,6 @@ export default function App() {
                 onChange={(value) => changeSubwayAppearance(value as SubwayAppearance)}
               />
               <Dropdown
-                label="Deck theme"
-                value={deck.customTheme ? `custom:${referenceKey(deck.customTheme)}` : `builtin:${deck.theme}`}
-                options={[
-                  ...BUILTIN_THEME_OPTIONS,
-                  ...themeCatalog.themes.map((theme) => ({
-                    value: `custom:${referenceKey(theme.reference)}`,
-                    label: theme.package.name,
-                    description: `${theme.package.version} · ${theme.package.author}`,
-                  })),
-                  ...(deck.customTheme && !deckTheme.custom ? [{
-                    value: `custom:${referenceKey(deck.customTheme)}`,
-                    label: `${deck.customTheme.id} ${deck.customTheme.version} (unavailable)`,
-                    description: "Import the exact package below or choose a built-in theme.",
-                    disabled: true,
-                  }] : []),
-                ]}
-                onChange={handleThemeChoice}
-              />
-              <Dropdown
                 label="Accent" value={deck.accent}
                 options={ACCENTS.map((accent) => ({ value: accent.value, label: accent.name }))}
                 onChange={(value) => handleAccent(value as Accent)}
@@ -915,20 +896,6 @@ export default function App() {
             {appearance.error ? <p className="settings-error" role="alert">{appearance.error}</p> : null}
             {subwayError ? <p className="settings-error" role="alert">{subwayError}</p> : null}
           </section>
-
-          <ThemesSettingsCard
-            adapter={themeAdapter}
-            themes={themeCatalog.themes}
-            catalogRows={themeCatalog.rows}
-            loading={themeCatalog.loading}
-            loadError={themeCatalog.error}
-            onRefresh={themeCatalog.refresh}
-            onUseTheme={handleUseDeckTheme}
-            isInUse={(reference) => isThemeInUse(deck, reference)}
-            link={themeLink.view}
-            onLinkDismiss={themeLink.dismiss}
-            onLinkRetry={themeLink.retry}
-          />
 
           <section className="settings-card">
             <h2>Storage</h2>
@@ -986,6 +953,44 @@ export default function App() {
               Network-device installation remains unverified.
             </p>
           </section>
+          </>} themes={<>
+            <section className="settings-card">
+              <h2>Deck theme</h2>
+              <div className="appearance-fields">
+                <Dropdown
+                  label="Deck theme"
+                  value={deck.customTheme ? `custom:${referenceKey(deck.customTheme)}` : `builtin:${deck.theme}`}
+                  options={[
+                    ...BUILTIN_THEME_OPTIONS,
+                    ...themeCatalog.themes.map((theme) => ({
+                      value: `custom:${referenceKey(theme.reference)}`,
+                      label: theme.package.name,
+                      description: `${theme.package.version} · ${theme.package.author}`,
+                    })),
+                    ...(deck.customTheme && !deckTheme.custom ? [{
+                      value: `custom:${referenceKey(deck.customTheme)}`,
+                      label: `${deck.customTheme.id} ${deck.customTheme.version} (unavailable)`,
+                      description: "Import the exact package below or choose a built-in theme.",
+                      disabled: true,
+                    }] : []),
+                  ]}
+                  onChange={handleThemeChoice}
+                />
+              </div>
+            </section>
+            <ThemesSettingsCard
+              adapter={themeAdapter}
+              themes={themeCatalog.themes}
+              catalogRows={themeCatalog.rows}
+              loading={themeCatalog.loading}
+              loadError={themeCatalog.error}
+              onRefresh={themeCatalog.refresh}
+              onUseTheme={handleUseDeckTheme}
+              isInUse={(reference) => isThemeInUse(deck, reference)}
+              link={themeLink.view}
+              onLinkDismiss={themeLink.dismiss}
+              onLinkRetry={themeLink.retry}
+            />
           </>} integrations={<ObsSettingsCard obs={obs} />} plugins={<PluginSettingsCard plugin={plugin} />} />
         </main>
       ) : (
@@ -1002,7 +1007,7 @@ export default function App() {
             {deck.customTheme && deckTheme.missing && !pendingDeckTheme ? (
               <p className="storage-alert" role="alert">
                 This deck uses the installed theme {deck.customTheme.id} {deck.customTheme.version}, which is not available.{" "}
-                <a href="#/settings/general">Import the exact package</a> or{" "}
+                <a href="#/settings/themes">Import the exact package</a> or{" "}
                 <button type="button" className="button secondary small" onClick={() => handleTheme(deck.theme)}>
                   use a built-in theme
                 </button>.
