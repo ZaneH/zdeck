@@ -770,12 +770,19 @@ input[type="checkbox"]:disabled, label:has(input[type="checkbox"]:disabled) { cu
 .plugin-settings dt { color: var(--text-muted); font-size: 12px; }
 .plugin-settings dd { min-width: 0; margin: 0; }
 .plugin-locations code { overflow-wrap: anywhere; }
-.remote-approval-notice { position: fixed; z-index: 50; top: 64px; right: 12px; display: flex; flex-direction: column; gap: 8px; width: min(320px, calc(100vw - 24px)); max-height: calc(100dvh - 88px); overflow: auto; padding: 12px; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--surface); box-shadow: 0 8px 32px #0004; }
-.remote-approval-notice p { margin: 0; }
-.remote-invite { display: flex; flex-direction: column; gap: 8px; scroll-margin-top: 20px; }
-.remote-pairing-code { display: flex; flex-direction: column; align-self: flex-start; max-width: 100%; gap: 4px; padding: 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); }
+.remote-pairing { container-type: inline-size; display: flex; flex-direction: column; gap: 12px; padding-block: 12px; border-block: 1px solid var(--border); }
+.remote-pairing > h3 { font-size: 14px; font-weight: 550; }
+.remote-pairing-layout { display: grid; gap: 16px; }
+.remote-device-groups, .remote-pairing-invitation { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.remote-invite { display: flex; flex-direction: column; min-width: 0; gap: 8px; scroll-margin-top: 20px; }
+.remote-invite-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.remote-invite .pairing-qr { width: 128px; flex: none; }
+@container (min-width: 560px) {
+  .remote-pairing-layout { grid-template-columns: minmax(0, 1fr) minmax(260px, 1fr); gap: 20px; }
+}
+.remote-pairing-code { display: flex; flex-direction: column; max-width: 100%; gap: 4px; padding: 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); }
 .remote-pairing-code-label { color: var(--text-muted); font-size: 12px; }
-.remote-pairing-code-value { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 28px; font-weight: 600; letter-spacing: .22em; line-height: 1.2; user-select: all; }
+.remote-pairing-code-value { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 24px; font-weight: 600; letter-spacing: .14em; line-height: 1.2; user-select: all; }
 .remote-steps { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; counter-reset: remote-step; color: var(--text-muted); font-size: 12px; line-height: 1.6; }
 .remote-steps > li { position: relative; display: flex; align-items: center; min-height: 28px; padding-left: 38px; }
 .remote-steps > li::before { counter-increment: remote-step; content: counter(remote-step); position: absolute; top: 50%; left: 0; transform: translateY(-50%); display: grid; place-items: center; width: 26px; height: 26px; border: 1px solid var(--border-strong); border-radius: 50%; background: color-mix(in srgb, var(--surface) 70%, transparent); box-shadow: inset 0 1px 0 var(--key-light); color: var(--text); font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -787,13 +794,13 @@ input[type="checkbox"]:disabled, label:has(input[type="checkbox"]:disabled) { cu
 .remote-command pre, .remote-help pre { margin: 0; padding: 10px; white-space: pre-wrap; overflow-wrap: anywhere; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); font-size: 12px; line-height: 1.7; }
 .remote-invite-expiry { margin: 0; }
 .pairing-qr { display: block; width: 220px; max-width: 100%; height: auto; background: #fff; }
-.remote-qr-caption { margin-top: 4px; }
+.remote-qr-caption { margin: 0; }
 .remote-qr-fallback { margin: 0; }
 .remote-devices { display: flex; flex-direction: column; gap: 8px; }
-.remote-devices h3 { color: var(--text-muted); font-size: 12px; font-weight: 550; }
+.remote-devices h4 { color: var(--text-muted); font-size: 12px; font-weight: 550; }
 .remote-device-list { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .remote-device-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--border); font-size: 12px; }
-.remote-device-list li > span { min-width: 0; flex: 1 1 160px; }
+.remote-device-list li > span { min-width: 0; flex: 1 1 120px; }
 .remote-device-list li:last-child { border-bottom: 0; }
 .preview-scope { display: block; }
 .disclosure { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 4px 0; list-style: none; cursor: pointer; color: var(--text-muted); font-size: 12px; font-weight: 550; }

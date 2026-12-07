@@ -124,17 +124,6 @@ export function RemoteSettingsCard({ active = true, onServiceAction }: { active?
     <section className="settings-card" aria-labelledby="remote-heading">
       <h2 id="remote-heading">Phone connection</h2>
       <span className="sr-only" role="status" aria-live="polite" aria-atomic="true">{active && remote.running && pendingApproval ? `${pendingApproval.name} is requesting phone access. ${remote.pending.length} pending. Review Approve or Deny.` : ""}</span>
-      {active && remote.running && pendingApproval ? <aside className="remote-approval-notice" aria-label="Phone approval">
-        <p>
-          <strong>{pendingApproval.name}</strong> is requesting access.
-          {remote.pending.length > 1 ? ` ${remote.pending.length - 1} more waiting.` : ""}
-        </p>
-        <div className="settings-actions">
-          <button type="button" className="button small primary" disabled={remote.busy} onClick={() => void remote.approve(pendingApproval.requestId)}>Approve</button>
-          <button type="button" className="button small secondary" disabled={remote.busy} onClick={() => void remote.deny(pendingApproval.requestId)}>Deny</button>
-        </div>
-        {remote.error ? <p className="settings-error" role="alert">{remote.error}</p> : null}
-      </aside> : null}
       <div className="settings-actions">
         {running ? <button type="button" className="button secondary" disabled={remote.busy} onClick={() => { onServiceAction?.(); void remote.stop(); }}>Stop local service</button>
           : <button type="button" className="button primary" disabled={!editing || !normalizedOrigin} onClick={() => void handleStart()}>
@@ -148,6 +137,74 @@ export function RemoteSettingsCard({ active = true, onServiceAction }: { active?
       </p>
       <p className="field-note">zDeck remembers your on/off choice when storage is available. Stop here to keep it off next time.</p>
       {remote.status?.error || remote.error ? <p className="settings-error" role="alert">{remote.error || remote.status?.error}</p> : null}
+      {running ? (
+        <section className="remote-pairing" aria-labelledby="remote-pairing-heading">
+          <h3 id="remote-pairing-heading">Pairing and phones</h3>
+          <div className="remote-pairing-layout">
+            <div className="remote-device-groups">
+              <section className="remote-devices" aria-labelledby="remote-pending-heading">
+                <h4 id="remote-pending-heading">Pending requests ({remote.pending.length})</h4>
+                {remote.pending.length === 0 ? <p className="muted">No phones are waiting for approval.</p> : (
+                  <ul className="remote-device-list">
+                    {remote.pending.map((device) => (
+                      <li key={device.requestId}>
+                        <span>{device.name}</span>
+                        <div className="settings-actions">
+                          <button type="button" className="button small primary" disabled={remote.busy} onClick={() => void remote.approve(device.requestId)}>Approve</button>
+                          <button type="button" className="button small secondary" disabled={remote.busy} onClick={() => void remote.deny(device.requestId)}>Deny</button>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+              <section className="remote-devices" aria-labelledby="remote-approved-heading">
+                <h4 id="remote-approved-heading">Approved phones ({remote.approved.length})</h4>
+                {remote.approved.length === 0 ? <p className="muted">No phones are approved.</p> : (
+                  <ul className="remote-device-list">
+                    {remote.approved.map((device) => (
+                      <li key={device.requestId}>
+                        <span>{device.name}</span>
+                        <button type="button" className="button small danger" disabled={remote.busy} onClick={() => void remote.revoke(device.requestId)}>Revoke</button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            </div>
+            <div className="remote-pairing-invitation">
+              <div className="settings-actions">
+                <button type="button" className="button secondary" disabled={remote.busy} onClick={() => void remote.createInvitation()}>
+                  {remote.invitation ? "Replace pairing code or link" : "Create pairing code or link"}
+                </button>
+              </div>
+              {remote.invitation ? (
+                <div className="remote-invite" ref={invitationArea} tabIndex={-1} role="region" aria-label="New pairing code and link">
+                  <div className="remote-invite-summary">
+                    <div className="remote-pairing-code">
+                      <span id="remote-pairing-code-label" className="remote-pairing-code-label">Pairing code</span>
+                      <output className="remote-pairing-code-value" aria-labelledby="remote-pairing-code-label">{remote.invitation.code}</output>
+                    </div>
+                    <PairingQrCode value={remote.invitation.url} label="Pairing QR code. Scan with your phone camera to open the pairing link." />
+                  </div>
+                  <p className="muted remote-qr-caption">Open this address on your phone and enter the code, or scan the QR. Then approve the request here.</p>
+                  <label className="field">
+                    <span>Pairing link (expires in 2 minutes)</span>
+                    <input type="text" readOnly value={remote.invitation.url} onFocus={(event) => event.currentTarget.select()} />
+                  </label>
+                  <p className="muted remote-invite-expiry">Expires at {new Date(remote.invitation.expiresAtMs).toLocaleTimeString()}.</p>
+                  <div className="settings-actions">
+                    <button type="button" className="button secondary" onClick={() => void handleCopy("code")}>Copy code</button>
+                    <button type="button" className="button secondary" onClick={() => void handleCopy("link")}>Copy link</button>
+                    {copyMessage?.expiresAtMs === remote.invitation.expiresAtMs ? <span className="muted" role="status" aria-live="polite">{copyMessage.text}</span> : null}
+                  </div>
+                </div>
+              ) : <p className="muted">Create a code or link to pair another phone. Approve its request here to grant access.</p>}
+            </div>
+          </div>
+          <p className="muted">Approved phones reconnect at the same HTTPS address in the same browser or installed app for up to 180 days. Stop pauses access without forgetting phones; Revoke forgets a phone.</p>
+        </section>
+      ) : null}
       <div className="segmented remote-tabs" role="tablist" aria-label="Phone connection method" aria-describedby="remote-mode-note">
         {MODES.map((item, index) => <button key={item} id={`remote-tab-${item}`} type="button" role="tab"
           className="button secondary" aria-selected={mode === item} aria-controls={`remote-panel-${item}`}
@@ -237,133 +294,6 @@ https://192.168.1.20:8443 {
           <p className="field-note">Changing the address or connection method forgets approved phones and requires re-pairing; a new address may require reinstalling the phone app. Keep the address{mode === "local_https" ? " and trusted certificate" : ""} stable.</p>
         </> : null}
       </div>)}
-      {running ? (
-        <>
-          <p className="muted">
-            After pairing once, bookmark or revisit the same HTTPS address in the same browser or installed app.
-            Approved phones reconnect after Stop/Start or a zDeck restart, for up to 180 days from pairing.
-            Start enables auto-start; Stop pauses access without forgetting phones. Revoke forgets a phone.
-          </p>
-
-          <div className="settings-actions">
-            <button
-              type="button"
-              className="button secondary"
-              disabled={remote.busy}
-              onClick={() => void remote.createInvitation()}
-            >
-              {remote.invitation ? "Replace pairing code or link" : "Create pairing code or link"}
-            </button>
-          </div>
-
-          {remote.invitation ? (
-            <div className="remote-invite" ref={invitationArea} tabIndex={-1} role="region" aria-label="New pairing code and link">
-              <div className="remote-pairing-code">
-                <span id="remote-pairing-code-label" className="remote-pairing-code-label">Pairing code</span>
-                <output className="remote-pairing-code-value" aria-labelledby="remote-pairing-code-label">{remote.invitation.code}</output>
-              </div>
-              <p className="muted">Open this address on your phone first, then enter this code. It expires with the link.</p>
-              <label className="field">
-                <span>Pairing link (expires in 2 minutes)</span>
-                <input
-                  type="text"
-                  readOnly
-                  value={remote.invitation.url}
-                  onFocus={(event) => event.currentTarget.select()}
-                />
-              </label>
-              <p className="muted remote-invite-expiry">
-                Expires at{" "}
-                {new Date(remote.invitation.expiresAtMs).toLocaleTimeString()}.
-              </p>
-              <div className="settings-actions">
-                <button
-                  type="button"
-                  className="button secondary"
-                  onClick={() => void handleCopy("code")}
-                >
-                  Copy code
-                </button>
-                <button
-                  type="button"
-                  className="button secondary"
-                  onClick={() => void handleCopy("link")}
-                >
-                  Copy link
-                </button>
-                {copyMessage?.expiresAtMs === remote.invitation.expiresAtMs ? (
-                  <span className="muted" role="status" aria-live="polite">
-                    {copyMessage.text}
-                  </span>
-                ) : null}
-              </div>
-              <PairingQrCode
-                value={remote.invitation.url}
-                label="Pairing QR code. Scan with your phone camera to open the pairing link."
-              />
-              <p className="muted remote-qr-caption">
-                Scan with your phone, then approve its request below.
-              </p>
-            </div>
-          ) : null}
-
-          <div className="remote-devices">
-            <h3>Pending requests</h3>
-            {remote.pending.length === 0 ? (
-              <p className="muted">No phones are waiting for approval.</p>
-            ) : (
-              <ul className="remote-device-list">
-                {remote.pending.map((device) => (
-                  <li key={device.requestId}>
-                    <span>{device.name}</span>
-                    <div className="settings-actions">
-                      <button
-                        type="button"
-                        className="button small primary"
-                        disabled={remote.busy}
-                        onClick={() => void remote.approve(device.requestId)}
-                      >
-                        Approve
-                      </button>
-                      <button
-                        type="button"
-                        className="button small secondary"
-                        disabled={remote.busy}
-                        onClick={() => void remote.deny(device.requestId)}
-                      >
-                        Deny
-                      </button>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-
-          <div className="remote-devices">
-            <h3>Approved phones</h3>
-            {remote.approved.length === 0 ? (
-              <p className="muted">No phones are approved.</p>
-            ) : (
-              <ul className="remote-device-list">
-                {remote.approved.map((device) => (
-                  <li key={device.requestId}>
-                    <span>{device.name}</span>
-                    <button
-                      type="button"
-                      className="button small danger"
-                      disabled={remote.busy}
-                      onClick={() => void remote.revoke(device.requestId)}
-                    >
-                      Revoke
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        </>
-      ) : null}
     </section>
   );
 }

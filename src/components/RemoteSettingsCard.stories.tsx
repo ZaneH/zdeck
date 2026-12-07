@@ -43,15 +43,15 @@ const meta = {
       if (command === "remote_create_invitation") {
         if (holdInvitation) await new Promise<void>(resolve => { finishInvitation = resolve; });
         invitation += 1;
-        return { invitation: String(invitation), code: invitation === 1 ? "ABC234" : "DEF567", url: `https://fixture.tailnet.ts.net/#/pair?invite=fixture-${invitation}`, expiresAtMs: Date.now() + 120_000 };
+        return { invitation: String(invitation), code: invitation === 1 ? "ABC234" : "DEF567", url: `https://fixture.tailnet.ts.net/#/pair?invite=fixture-${invitation}`, expiresAtMs: Date.now() + (parameters.invitationDuration ?? 120_000) };
       }
-      if (command === "remote_approve_device") {
+      if (command === "remote_approve_device" && !parameters.approvalSucceeds) {
         await new Promise<void>(resolve => { finishApproval = resolve; });
         throw { kind: "conflict", message: "Fixture approval failed. Review the request and try again." };
       }
-      if (command === "remote_deny_device") {
+      if (["remote_approve_device", "remote_deny_device", "remote_revoke_device"].includes(command)) {
         const device = devices.find(d => d.requestId === (payload as { requestId: string }).requestId)!;
-        device.status = "denied";
+        device.status = command === "remote_approve_device" ? "approved" : command === "remote_revoke_device" ? "revoked" : "denied";
         return { ...device };
       }
       throw new Error(`Unexpected story IPC: ${command}`);
@@ -121,7 +121,7 @@ export const BackgroundStatus: Story = {
     }
     await userEvent.click(canvas.getByRole("link", { name: "Phone connection" }));
     await waitFor(() => expect(canvas.getByRole("button", { name: parameters.stopped ? "Start local service" : "Stop local service" })).toBeVisible());
-    if (!parameters.stopped) await expect(canvas.getByRole("complementary", { name: "Phone approval" })).toBeVisible();
+    if (!parameters.stopped) await expect(canvas.getByRole("region", { name: "Pending requests (2)" })).toBeVisible();
     await expect(scrolls).not.toHaveBeenCalled();
     await userEvent.click(canvas.getByRole("link", { name: "General" }));
     await userEvent.click(canvas.getByRole("button", { name: "Leave Settings" }));
@@ -133,33 +133,113 @@ export const BackgroundStatus: Story = {
 };
 export const BackgroundStoppedStatus: Story = { parameters: { settingsSection: "general", stopped: true }, play: BackgroundStatus.play };
 export const WaitingForApproval: Story = { parameters: { pending: true } };
+export const UnifiedPairing: Story = {
+  parameters: { pending: true, approvalSucceeds: true },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const pending = await canvas.findByRole("region", { name: "Pending requests (2)" });
+    await userEvent.click(canvas.getByRole("button", { name: "Create pairing code or link" }));
+    const invitation = await canvas.findByRole("region", { name: "New pairing code and link" });
+    const pairing = canvas.getByRole("region", { name: "Pairing and phones" });
+    await expect(pairing.contains(pending) && pairing.contains(invitation)).toBe(true);
+    await expect(canvas.getAllByRole("button", { name: "Approve" })).toHaveLength(2);
+    const groups = pairing.querySelector(".remote-device-groups")!;
+    const invitationColumn = pairing.querySelector(".remote-pairing-invitation")!;
+    const qr = within(invitation).getByRole("img");
+    await expect(qr.getBoundingClientRect().width).toBe(128);
+    await expect(invitationColumn.getBoundingClientRect().left).toBeGreaterThanOrEqual(groups.getBoundingClientRect().right);
+    await expect(pending.getBoundingClientRect().top).toBeLessThan(canvas.getByRole("tablist").getBoundingClientRect().top);
+    const originalWidth = canvasElement.style.width;
+    try {
+      canvasElement.style.width = "360px";
+      await waitFor(() => expect(invitationColumn.getBoundingClientRect().top).toBeGreaterThanOrEqual(groups.getBoundingClientRect().bottom));
+      await expect(pending.compareDocumentPosition(invitation) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      await expect(pairing.scrollWidth).toBeLessThanOrEqual(pairing.clientWidth);
+      await expect(within(pending).getAllByRole("button", { name: "Approve" })[0]).toBeVisible();
+    } finally {
+      canvasElement.style.width = originalWidth;
+    }
+    const approved = canvas.getByRole("region", { name: "Approved phones (0)" });
+    await userEvent.click(within(pending).getAllByRole("button", { name: "Approve" })[0]);
+    await waitFor(() => expect(within(approved).getByText("Sam’s iPhone")).toBeVisible());
+    await expect(calls).toHaveBeenCalledWith("remote_approve_device", { requestId: "phone-0" });
+    await userEvent.click(within(approved).getByRole("button", { name: "Revoke" }));
+    await waitFor(() => expect(within(approved).getByText("No phones are approved.")).toBeVisible());
+    await expect(calls).toHaveBeenCalledWith("remote_revoke_device", { requestId: "phone-0" });
+    await expect(invitation).toBeVisible();
+  },
+};
+export const CopyPairing: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Create pairing code or link" })).toBeEnabled());
+    await userEvent.click(canvas.getByRole("button", { name: "Create pairing code or link" }));
+    const invitation = await canvas.findByRole("region", { name: "New pairing code and link" });
+    const input = within(invitation).getByRole("textbox") as HTMLInputElement;
+    const clipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+    const writeText = fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    try {
+      await userEvent.click(within(invitation).getByRole("button", { name: "Copy code" }));
+      await waitFor(() => expect(writeText).toHaveBeenLastCalledWith("ABC234"));
+      await expect(within(invitation).getByText("Code copied.")).toHaveAttribute("role", "status");
+      await userEvent.click(within(invitation).getByRole("button", { name: "Copy link" }));
+      await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(input.value));
+      await expect(within(invitation).getByText("Link copied.")).toHaveAttribute("role", "status");
+      writeText.mockRejectedValueOnce(new Error("Clipboard unavailable"));
+      await userEvent.click(within(invitation).getByRole("button", { name: "Copy link" }));
+      await waitFor(() => expect(within(invitation).getByText("Could not copy automatically. Select the link above and copy it manually.")).toHaveAttribute("role", "status"));
+      await userEvent.tab({ shift: true });
+      await userEvent.tab({ shift: true });
+      await expect(input).toHaveFocus();
+      await expect(input.selectionStart).toBe(0);
+      await expect(input.selectionEnd).toBe(input.value.length);
+    } finally {
+      if (clipboard) Object.defineProperty(navigator, "clipboard", clipboard); else Reflect.deleteProperty(navigator, "clipboard");
+    }
+  },
+};
+export const InvitationExpiry: Story = {
+  parameters: { pending: true, invitationDuration: 1500 },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Create pairing code or link" })).toBeEnabled());
+    await userEvent.click(canvas.getByRole("button", { name: "Create pairing code or link" }));
+    await expect(await canvas.findByRole("region", { name: "New pairing code and link" })).toBeVisible();
+    await waitFor(() => expect(canvas.queryByRole("region", { name: "New pairing code and link" })).toBeNull(), { timeout: 4000 });
+    await expect(canvas.queryByRole("button", { name: "Copy link" })).toBeNull();
+    await expect(canvas.getByRole("region", { name: "Pending requests (2)" })).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Create pairing code or link" })).toBeEnabled();
+  },
+};
 export const PendingApproval: Story = {
   parameters: { pending: true },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const notice = await canvas.findByRole("complementary", { name: "Phone approval" });
-    await expect(within(notice).getByText("Sam’s iPhone")).toBeVisible();
+    const pending = await canvas.findByRole("region", { name: "Pending requests (2)" });
+    const first = within(pending).getAllByRole("listitem")[0];
+    await expect(within(first).getByText("Sam’s iPhone")).toBeVisible();
     await expect(canvas.getByText(/Sam’s iPhone is requesting phone access/)).toHaveAttribute("aria-live", "polite");
-    window.scrollTo(0, document.body.scrollHeight);
-    await expect(notice.getBoundingClientRect().top).toBeGreaterThanOrEqual(0);
-    await expect(notice.getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight);
+    await expect(canvas.queryByRole("complementary", { name: "Phone approval" })).toBeNull();
     await expect(calls.mock.calls.some(([c]) => c === "remote_approve_device")).toBe(false);
-    await userEvent.click(within(notice).getByRole("button", { name: "Approve" }));
-    await waitFor(() => expect(within(notice).getByRole("button", { name: "Deny" })).toBeDisabled());
+    await userEvent.click(within(first).getByRole("button", { name: "Approve" }));
+    await waitFor(() => expect(within(first).getByRole("button", { name: "Deny" })).toBeDisabled());
     await expect(canvas.getAllByRole("button", { name: "Approve" }).every(button => (button as HTMLButtonElement).disabled)).toBe(true);
+    await expect(canvas.getByRole("button", { name: "Create pairing code or link" })).toBeDisabled();
     finishApproval!();
-    await waitFor(() => expect(within(notice).getByRole("alert")).toHaveTextContent("Fixture approval failed"));
-    await userEvent.click(within(notice).getByRole("button", { name: "Deny" }));
-    await waitFor(() => expect(within(notice).getByText("Studio Android")).toBeVisible());
+    await waitFor(() => expect(canvas.getByRole("alert")).toHaveTextContent("Fixture approval failed"));
+    await userEvent.click(within(first).getByRole("button", { name: "Deny" }));
+    await waitFor(() => expect(within(pending).queryByText("Sam’s iPhone")).toBeNull());
+    await expect(within(pending).getByText("Studio Android")).toBeVisible();
     await expect(calls).toHaveBeenCalledWith("remote_deny_device", { requestId: "phone-0" });
     await userEvent.click(canvas.getByRole("link", { name: "General" }));
-    await waitFor(() => expect(canvas.queryByRole("complementary", { name: "Phone approval" })).toBeNull());
+    await expect(pending).not.toBeVisible();
     const polls = calls.mock.calls.filter(([c]) => c === "remote_status").length;
     await waitFor(() => expect(calls.mock.calls.filter(([c]) => c === "remote_status").length).toBeGreaterThan(polls), { timeout: 4000 });
     await expect(canvas.queryByRole("complementary", { name: "Phone approval" })).toBeNull();
     await userEvent.click(canvas.getByRole("link", { name: "Phone connection" }));
-    const returned = await canvas.findByRole("complementary", { name: "Phone approval" });
+    const returned = await canvas.findByRole("region", { name: "Pending requests (1)" });
     await userEvent.click(within(returned).getByRole("button", { name: "Deny" }));
-    await waitFor(() => expect(canvas.queryByRole("complementary", { name: "Phone approval" })).toBeNull());
+    await waitFor(() => expect(canvas.getByText("No phones are waiting for approval.")).toBeVisible());
   },
 };

@@ -47,7 +47,7 @@ export function PairingQrCode({ value, label }: PairingQrCodeProps) {
   if (!matrix) {
     return (
       <p className="muted remote-qr-fallback">
-        QR code unavailable. Use the pairing link above instead.
+        QR code unavailable. Use the pairing link instead.
       </p>
     );
   }

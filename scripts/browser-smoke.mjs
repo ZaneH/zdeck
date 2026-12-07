@@ -1440,7 +1440,7 @@ try {
   await admin.eval("document.querySelector('.remote-invite').scrollIntoView({block:'start'})");
   await admin.screenshot('/tmp/deck-design-pairing.png');
   await admin.send('Emulation.setDeviceMetricsOverride', { width: 320, height: 740, deviceScaleFactor: 1, mobile: false });
-  check('pairing instructions and QR fit a narrow screen', await admin.eval("document.documentElement.scrollWidth <= innerWidth && document.querySelector('.pairing-qr').getBoundingClientRect().width >= 180"));
+  check('pairing instructions and compact QR fit a narrow screen with devices first', await admin.eval("document.documentElement.scrollWidth <= innerWidth && document.querySelector('.pairing-qr').getBoundingClientRect().width === 128 && document.querySelector('.remote-device-groups').getBoundingClientRect().bottom <= document.querySelector('.remote-pairing-invitation').getBoundingClientRect().top"));
   check('narrow connection panel keeps intro/field spacing and inactive panel stays hidden', await admin.eval(connectionPanelSpacing));
   await admin.eval("document.querySelector('.remote-command-row').scrollIntoView({block:'center'})");
   check('narrow Tailscale command retains an adjacent visible unclipped copy button', await admin.eval(commandRowVisible));

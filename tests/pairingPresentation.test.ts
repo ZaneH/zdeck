@@ -70,6 +70,28 @@ beforeEach(() => {
 });
 
 describe("invitation layout", () => {
+  it("puts devices before the invitation and setup, without duplicate approval controls", () => {
+    state.remote = makeRemote({
+      invitation: makeInvitation(INVITE_URL, "TOKEN123"),
+      pending: [{ requestId: "pending", name: "Pending phone" }],
+      approved: [{ requestId: "approved", name: "Approved phone" }],
+      error: "Approval failed. Try again.",
+    });
+    const html = render();
+    const pending = html.indexOf('id="remote-pending-heading"');
+    const approved = html.indexOf('id="remote-approved-heading"');
+    const invite = html.indexOf('class="remote-pairing-invitation"');
+    expect(pending).toBeGreaterThan(-1);
+    expect(approved).toBeGreaterThan(pending);
+    expect(invite).toBeGreaterThan(approved);
+    expect(html.indexOf('role="tablist"')).toBeGreaterThan(invite);
+    expect(html.match(/>Approve</g)).toHaveLength(1);
+    expect(html.match(/>Deny</g)).toHaveLength(1);
+    expect(html.match(/>Revoke</g)).toHaveLength(1);
+    expect(html).not.toContain("remote-approval-notice");
+    expect(html).toContain("Review Approve or Deny.");
+    expect(html).toContain('role="alert">Approval failed. Try again.</p>');
+  });
   it("orders the link field, then expiry, then the Copy link button", () => {
     state.remote = makeRemote({ invitation: makeInvitation(INVITE_URL, "TOKEN123") });
     const html = render();
@@ -89,8 +111,8 @@ describe("invitation layout", () => {
     expect(html).toContain('aria-labelledby="remote-pairing-code-label">AB2CDE</output>');
     expect(html).toContain("Copy code");
     expect(html).toContain("Replace pairing code or link");
-    expect(html).toContain("Open this address on your phone first, then enter this code.");
-    expect(html).toContain("It expires with the link.");
+    expect(html).toContain("Open this address on your phone and enter the code, or scan the QR.");
+    expect(html).toContain("Then approve the request here.");
     // The code shares the link's single expiry, which stays visible.
     expect(html.match(/Expires at/g)).toHaveLength(1);
     // The link and QR remain available alongside the code.
