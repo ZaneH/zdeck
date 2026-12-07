@@ -111,11 +111,13 @@ export function RemoteSettingsCard({ active = true, onServiceAction }: { active?
     const { url, code, expiresAtMs } = remote.invitation;
     try {
       await navigator.clipboard.writeText(kind === "link" ? url : code);
-      setCopyMessage({ expiresAtMs, text: kind === "link" ? "Link copied." : "Code copied." });
+      setCopyMessage(null);
     } catch {
       setCopyMessage({
         expiresAtMs,
-        text: `Could not copy automatically. Select the ${kind} above and copy it manually.`,
+        text: kind === "link"
+          ? "Could not copy automatically. Open “Use a pairing link” to select and copy it manually."
+          : "Could not copy automatically. Select the code above and copy it manually.",
       });
     }
   };
@@ -173,33 +175,33 @@ export function RemoteSettingsCard({ active = true, onServiceAction }: { active?
               </section>
             </div>
             <div className="remote-pairing-invitation">
+              {remote.invitation ? (
+                <div className="remote-invite" ref={invitationArea} tabIndex={-1} role="region" aria-label="New pairing code and link">
+                  <p className="remote-scan-label">Scan to pair a phone</p>
+                  <PairingQrCode value={remote.invitation.url} label="Pairing QR code. Scan with your phone camera to open the pairing link." />
+                  <p className="muted remote-qr-caption">Then approve its request here.</p>
+                  <div className="remote-pairing-code">
+                    <span id="remote-pairing-code-label" className="remote-pairing-code-label">Or enter this code</span>
+                    <output className="remote-pairing-code-value" aria-label={`Pairing code ${remote.invitation.code.slice(0, 3)} ${remote.invitation.code.slice(3)}`}><span>{remote.invitation.code.slice(0, 3)}</span><span>{remote.invitation.code.slice(3)}</span></output>
+                    <button type="button" className="button small secondary remote-copy-code" aria-label="Copy code" disabled={remote.busy} onClick={() => void handleCopy("code")}><Copy size={14} aria-hidden="true" /></button>
+                  </div>
+                  <p className="muted remote-invite-expiry">Expires at {new Date(remote.invitation.expiresAtMs).toLocaleTimeString()}.</p>
+                  <details className="remote-link-details">
+                    <summary className="disclosure">Use a pairing link</summary>
+                    <label className="field">
+                      <span>Pairing link (expires in 2 minutes)</span>
+                      <input type="text" readOnly value={remote.invitation.url} onFocus={(event) => event.currentTarget.select()} />
+                    </label>
+                    <button type="button" className="button small secondary" disabled={remote.busy} onClick={() => void handleCopy("link")}>Copy link</button>
+                  </details>
+                  {copyMessage?.expiresAtMs === remote.invitation.expiresAtMs ? <p className="settings-error" role="status" aria-live="polite">{copyMessage.text}</p> : null}
+                </div>
+              ) : <p className="muted">Create a code or link to pair another phone. Approve its request here to grant access.</p>}
               <div className="settings-actions">
-                <button type="button" className="button secondary" disabled={remote.busy} onClick={() => void remote.createInvitation()}>
+                <button type="button" className="button small secondary" disabled={remote.busy} onClick={() => void remote.createInvitation()}>
                   {remote.invitation ? "Replace pairing code or link" : "Create pairing code or link"}
                 </button>
               </div>
-              {remote.invitation ? (
-                <div className="remote-invite" ref={invitationArea} tabIndex={-1} role="region" aria-label="New pairing code and link">
-                  <div className="remote-invite-summary">
-                    <div className="remote-pairing-code">
-                      <span id="remote-pairing-code-label" className="remote-pairing-code-label">Pairing code</span>
-                      <output className="remote-pairing-code-value" aria-labelledby="remote-pairing-code-label">{remote.invitation.code}</output>
-                    </div>
-                    <PairingQrCode value={remote.invitation.url} label="Pairing QR code. Scan with your phone camera to open the pairing link." />
-                  </div>
-                  <p className="muted remote-qr-caption">Open this address on your phone and enter the code, or scan the QR. Then approve the request here.</p>
-                  <label className="field">
-                    <span>Pairing link (expires in 2 minutes)</span>
-                    <input type="text" readOnly value={remote.invitation.url} onFocus={(event) => event.currentTarget.select()} />
-                  </label>
-                  <p className="muted remote-invite-expiry">Expires at {new Date(remote.invitation.expiresAtMs).toLocaleTimeString()}.</p>
-                  <div className="settings-actions">
-                    <button type="button" className="button secondary" onClick={() => void handleCopy("code")}>Copy code</button>
-                    <button type="button" className="button secondary" onClick={() => void handleCopy("link")}>Copy link</button>
-                    {copyMessage?.expiresAtMs === remote.invitation.expiresAtMs ? <span className="muted" role="status" aria-live="polite">{copyMessage.text}</span> : null}
-                  </div>
-                </div>
-              ) : <p className="muted">Create a code or link to pair another phone. Approve its request here to grant access.</p>}
             </div>
           </div>
           <p className="muted">Approved phones reconnect at the same HTTPS address in the same browser or installed app for up to 180 days. Stop pauses access without forgetting phones; Revoke forgets a phone.</p>

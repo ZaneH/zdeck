@@ -1433,14 +1433,15 @@ try {
   await admin.screenshot('/tmp/zdeck-settings-tailscale-desktop.png');
   await admin.eval(clickText('.settings-card button', 'Create pairing code or link'));
   check('desktop pairing creates a local SVG QR', await admin.waitFor("!!document.querySelector('.pairing-qr path')"));
-  check('pairing expiry sits directly below the field and above Copy', await admin.eval("(() => { const invite = document.querySelector('.remote-invite'); const field = invite.querySelector('.field').getBoundingClientRect(), expiry = invite.querySelector('.remote-invite-expiry').getBoundingClientRect(), copy = invite.querySelector('button').getBoundingClientRect(); return expiry.top >= field.bottom && copy.top >= expiry.bottom; })()"));
+  check('pairing expiry stays visible before the collapsed secondary link', await admin.eval("(() => { const invite = document.querySelector('.remote-invite'); const details = invite.querySelector('details'), expiry = invite.querySelector('.remote-invite-expiry').getBoundingClientRect(); return !details.open && expiry.height > 0 && expiry.bottom <= details.getBoundingClientRect().top; })()"));
   const originalQr = await admin.eval("document.querySelector('.pairing-qr path').getAttribute('d')");
+  await admin.eval("document.querySelector('.remote-link-details summary').click()");
   await admin.eval(clickText('.remote-invite button', 'Copy link'));
-  check('copy feedback does not replace the expiry timestamp', await admin.waitFor("document.querySelector('.remote-invite').textContent.includes('Link copied.') && document.querySelector('.remote-invite-expiry').textContent.includes('Expires at')"));
+  check('copy keeps expiry visible without routine status flashes', await admin.eval("!document.querySelector('.remote-invite').textContent.includes('Link copied.') && document.querySelector('.remote-invite-expiry').textContent.includes('Expires at')"));
   await admin.eval("document.querySelector('.remote-invite').scrollIntoView({block:'start'})");
   await admin.screenshot('/tmp/deck-design-pairing.png');
   await admin.send('Emulation.setDeviceMetricsOverride', { width: 320, height: 740, deviceScaleFactor: 1, mobile: false });
-  check('pairing instructions and compact QR fit a narrow screen with devices first', await admin.eval("document.documentElement.scrollWidth <= innerWidth && document.querySelector('.pairing-qr').getBoundingClientRect().width === 128 && document.querySelector('.remote-device-groups').getBoundingClientRect().bottom <= document.querySelector('.remote-pairing-invitation').getBoundingClientRect().top"));
+  check('pairing instructions and compact QR fit a narrow screen with devices first', await admin.eval("document.documentElement.scrollWidth <= innerWidth && document.querySelector('.pairing-qr').getBoundingClientRect().width === 160 && document.querySelector('.remote-device-groups').getBoundingClientRect().bottom <= document.querySelector('.remote-pairing-invitation').getBoundingClientRect().top"));
   check('narrow connection panel keeps intro/field spacing and inactive panel stays hidden', await admin.eval(connectionPanelSpacing));
   await admin.eval("document.querySelector('.remote-command-row').scrollIntoView({block:'center'})");
   check('narrow Tailscale command retains an adjacent visible unclipped copy button', await admin.eval(commandRowVisible));

@@ -81,13 +81,14 @@ export const PairingFocus: Story = {
     const box = area.querySelector(".remote-pairing-code")!;
     await expect(box.getBoundingClientRect().width).toBeLessThan(area.getBoundingClientRect().width);
     const statusPolls = calls.mock.calls.filter(([command]) => command === "remote_status").length;
+    await userEvent.click(canvas.getByText("Use a pairing link"));
     const input = canvas.getByRole("textbox", { name: "Pairing link (expires in 2 minutes)" });
     await userEvent.click(input);
     await waitFor(() => expect(calls.mock.calls.filter(([command]) => command === "remote_status").length).toBeGreaterThan(statusPolls), { timeout: 4000 });
     await expect(input).toHaveFocus();
     await expect(scrolls).toHaveBeenCalledTimes(1);
     await userEvent.click(canvas.getByRole("button", { name: "Replace pairing code or link" }));
-    await waitFor(() => expect(canvas.getByText("DEF567")).toBeVisible());
+    await waitFor(() => expect(canvas.getByLabelText("Pairing code DEF 567")).toBeVisible());
     await expect(canvas.getByRole("region", { name: "New pairing code and link" })).toHaveFocus();
     await expect(scrolls).toHaveBeenCalledTimes(2);
     holdInvitation = true;
@@ -98,7 +99,7 @@ export const PairingFocus: Story = {
     await waitFor(() => expect(canvasElement.querySelector<HTMLInputElement>(".remote-invite input")?.value).toContain("fixture-3"));
     await expect(scrolls).toHaveBeenCalledTimes(2);
     await userEvent.click(canvas.getByRole("link", { name: "Phone connection" }));
-    await waitFor(() => expect(canvas.getByText("DEF567")).toBeVisible());
+    await waitFor(() => expect(canvas.getByLabelText("Pairing code DEF 567")).toBeVisible());
     await expect(scrolls).toHaveBeenCalledTimes(2);
   },
 };
@@ -146,8 +147,10 @@ export const UnifiedPairing: Story = {
     const groups = pairing.querySelector(".remote-device-groups")!;
     const invitationColumn = pairing.querySelector(".remote-pairing-invitation")!;
     const qr = within(invitation).getByRole("img");
-    await expect(qr.getBoundingClientRect().width).toBe(128);
-    await expect(invitationColumn.getBoundingClientRect().left).toBeGreaterThanOrEqual(groups.getBoundingClientRect().right);
+    await expect(qr.getBoundingClientRect().width).toBe(160);
+    await expect(invitationColumn.getBoundingClientRect().right).toBeLessThanOrEqual(groups.getBoundingClientRect().left);
+    await expect(groups.getBoundingClientRect().width).toBeGreaterThan(invitationColumn.getBoundingClientRect().width);
+    await expect(within(invitation).getByLabelText("Pairing code ABC 234")).toHaveTextContent("ABC234");
     await expect(pending.getBoundingClientRect().top).toBeLessThan(canvas.getByRole("tablist").getBoundingClientRect().top);
     const originalWidth = canvasElement.style.width;
     try {
@@ -175,25 +178,37 @@ export const CopyPairing: Story = {
     await waitFor(() => expect(canvas.getByRole("button", { name: "Create pairing code or link" })).toBeEnabled());
     await userEvent.click(canvas.getByRole("button", { name: "Create pairing code or link" }));
     const invitation = await canvas.findByRole("region", { name: "New pairing code and link" });
+    const disclosure = within(invitation).getByText("Use a pairing link");
+    await userEvent.click(disclosure);
+    await expect(disclosure.parentElement).toHaveAttribute("open");
+    disclosure.focus();
+    await userEvent.tab();
     const input = within(invitation).getByRole("textbox") as HTMLInputElement;
+    await expect(input).toHaveFocus();
     const clipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
     const writeText = fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
     try {
       await userEvent.click(within(invitation).getByRole("button", { name: "Copy code" }));
       await waitFor(() => expect(writeText).toHaveBeenLastCalledWith("ABC234"));
-      await expect(within(invitation).getByText("Code copied.")).toHaveAttribute("role", "status");
+      await expect(within(invitation).queryByText("Code copied.")).toBeNull();
       await userEvent.click(within(invitation).getByRole("button", { name: "Copy link" }));
       await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(input.value));
-      await expect(within(invitation).getByText("Link copied.")).toHaveAttribute("role", "status");
+      await expect(within(invitation).queryByText("Link copied.")).toBeNull();
       writeText.mockRejectedValueOnce(new Error("Clipboard unavailable"));
       await userEvent.click(within(invitation).getByRole("button", { name: "Copy link" }));
-      await waitFor(() => expect(within(invitation).getByText("Could not copy automatically. Select the link above and copy it manually.")).toHaveAttribute("role", "status"));
-      await userEvent.tab({ shift: true });
+      await waitFor(() => expect(within(invitation).getByText("Could not copy automatically. Open “Use a pairing link” to select and copy it manually.")).toHaveAttribute("role", "status"));
+      within(invitation).getByRole("button", { name: "Copy link" }).focus();
       await userEvent.tab({ shift: true });
       await expect(input).toHaveFocus();
       await expect(input.selectionStart).toBe(0);
       await expect(input.selectionEnd).toBe(input.value.length);
+      await userEvent.click(disclosure);
+      await expect(within(invitation).getByText("Could not copy automatically. Open “Use a pairing link” to select and copy it manually.")).toBeVisible();
+      writeText.mockRejectedValueOnce(new Error("Clipboard unavailable"));
+      await userEvent.click(within(invitation).getByRole("button", { name: "Copy code" }));
+      await waitFor(() => expect(within(invitation).getByText("Could not copy automatically. Select the code above and copy it manually.")).toBeVisible());
+      await expect(within(invitation).getByLabelText("Pairing code ABC 234")).toHaveTextContent("ABC234");
     } finally {
       if (clipboard) Object.defineProperty(navigator, "clipboard", clipboard); else Reflect.deleteProperty(navigator, "clipboard");
     }

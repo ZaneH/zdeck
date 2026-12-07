@@ -92,27 +92,29 @@ describe("invitation layout", () => {
     expect(html).toContain("Review Approve or Deny.");
     expect(html).toContain('role="alert">Approval failed. Try again.</p>');
   });
-  it("orders the link field, then expiry, then the Copy link button", () => {
+  it("keeps expiry visible before the secondary link disclosure", () => {
     state.remote = makeRemote({ invitation: makeInvitation(INVITE_URL, "TOKEN123") });
     const html = render();
     const fieldIndex = html.indexOf(INVITE_URL);
     const expiryIndex = html.indexOf("remote-invite-expiry");
     const copyIndex = html.indexOf("Copy link");
     expect(fieldIndex).toBeGreaterThan(-1);
-    expect(expiryIndex).toBeGreaterThan(fieldIndex);
-    expect(copyIndex).toBeGreaterThan(expiryIndex);
+    expect(expiryIndex).toBeLessThan(fieldIndex);
+    expect(copyIndex).toBeGreaterThan(fieldIndex);
+    expect(html).toContain('<details class="remote-link-details"><summary class="disclosure">Use a pairing link</summary>');
   });
 
   it("shows the pairing code with an accessible label and a copy button", () => {
     state.remote = makeRemote({ invitation: makeInvitation(INVITE_URL, "TOKEN123", "AB2CDE") });
     const html = render();
     expect(html).toContain('class="remote-pairing-code"');
-    expect(html).toContain(">Pairing code</span>");
-    expect(html).toContain('aria-labelledby="remote-pairing-code-label">AB2CDE</output>');
+    expect(html).toContain(">Or enter this code</span>");
+    expect(html).toContain('aria-label="Pairing code AB2 CDE"><span>AB2</span><span>CDE</span></output>');
     expect(html).toContain("Copy code");
     expect(html).toContain("Replace pairing code or link");
-    expect(html).toContain("Open this address on your phone and enter the code, or scan the QR.");
-    expect(html).toContain("Then approve the request here.");
+    expect(html.indexOf('class="pairing-qr"')).toBeLessThan(html.indexOf('class="remote-pairing-code"'));
+    expect(html).toContain("Scan to pair a phone");
+    expect(html).toContain("Then approve its request here.");
     // The code shares the link's single expiry, which stays visible.
     expect(html.match(/Expires at/g)).toHaveLength(1);
     // The link and QR remain available alongside the code.
@@ -154,7 +156,7 @@ describe("pairing QR code", () => {
     state.remote = makeRemote({ invitation: makeInvitation(url, "d".repeat(64)) });
     const size = createQrMatrix(url)!.moduleCount + QR_QUIET_ZONE_MODULES * 2;
     expect(size * 2).toBeGreaterThan(128);
-    expect(render()).toContain(`style="width:${size * 2}px"`);
+    expect(render()).toContain(`style="width:${Math.max(160, size * 2)}px"`);
   });
 
   it("encodes the exact invitation URL, including the fragment", () => {
