@@ -149,6 +149,14 @@ describe("pairing QR code", () => {
     expect(html).toContain('shape-rendering="crispEdges"');
   });
 
+  it("gives dense QR codes at least two pixels per module including the quiet zone", () => {
+    const url = `https://${"a".repeat(63)}.${"b".repeat(63)}.${"c".repeat(63)}.example.com/#/pair?invite=${"d".repeat(64)}`;
+    state.remote = makeRemote({ invitation: makeInvitation(url, "d".repeat(64)) });
+    const size = createQrMatrix(url)!.moduleCount + QR_QUIET_ZONE_MODULES * 2;
+    expect(size * 2).toBeGreaterThan(128);
+    expect(render()).toContain(`style="width:${size * 2}px"`);
+  });
+
   it("encodes the exact invitation URL, including the fragment", () => {
     state.remote = makeRemote({ invitation: makeInvitation(INVITE_URL, "TOKEN123") });
     const html = render();

@@ -776,7 +776,7 @@ input[type="checkbox"]:disabled, label:has(input[type="checkbox"]:disabled) { cu
 .remote-device-groups, .remote-pairing-invitation { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .remote-invite { display: flex; flex-direction: column; min-width: 0; gap: 8px; scroll-margin-top: 20px; }
 .remote-invite-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
-.remote-invite .pairing-qr { width: 128px; flex: none; }
+.remote-invite .pairing-qr { flex: none; }
 @container (min-width: 560px) {
   .remote-pairing-layout { grid-template-columns: minmax(0, 1fr) minmax(260px, 1fr); gap: 20px; }
 }
@@ -793,7 +793,7 @@ input[type="checkbox"]:disabled, label:has(input[type="checkbox"]:disabled) { cu
 .remote-command-row .button { flex-shrink: 0; }
 .remote-command pre, .remote-help pre { margin: 0; padding: 10px; white-space: pre-wrap; overflow-wrap: anywhere; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); font-size: 12px; line-height: 1.7; }
 .remote-invite-expiry { margin: 0; }
-.pairing-qr { display: block; width: 220px; max-width: 100%; height: auto; background: #fff; }
+.pairing-qr { display: block; max-width: 100%; height: auto; background: #fff; }
 .remote-qr-caption { margin: 0; }
 .remote-qr-fallback { margin: 0; }
 .remote-devices { display: flex; flex-direction: column; gap: 8px; }

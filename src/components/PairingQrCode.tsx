@@ -66,6 +66,7 @@ export function PairingQrCode({ value, label }: PairingQrCodeProps) {
   return (
     <svg
       className="pairing-qr"
+      style={{ width: Math.max(128, size * 2) }}
       viewBox={`0 0 ${size} ${size}`}
       role="img"
       aria-label={label}
