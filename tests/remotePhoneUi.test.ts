@@ -82,6 +82,36 @@ describe("remote phone command gating", () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
+  it("restores the generated or applied name on a new phone UI mount", () => {
+    const values = new Map<string, string>();
+    const storage = { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => { values.set(key, value); } };
+    vi.stubGlobal("window", { location: { protocol: "https:" }, localStorage: storage });
+    fixture.remote = makeRemote({ phase: "unpaired", deck: null });
+    const render = () => renderToStaticMarkup(createElement(RemotePhoneApp, { initialInvite: null }));
+    const html = render();
+    const name = values.get("deck.phone.name.v1");
+    expect(name).toMatch(/^Phone · [A-HJ-NP-Z2-9]{4}$/);
+    expect(html).toContain(`value="${name}"`);
+    expect(render()).toContain(`value="${name}"`);
+    storage.setItem("deck.phone.name.v1", "Kitchen phone");
+    expect(render()).toContain('value="Kitchen phone"');
+  });
+
+  it("shows name read/write failures inline while leaving pairing available", () => {
+    fixture.remote = makeRemote({ phase: "unpaired", deck: null });
+    for (const localStorage of [undefined,
+      { getItem: () => { throw new Error("blocked"); }, setItem: () => {} },
+      { getItem: () => null, setItem: () => { throw new Error("full"); } },
+      { getItem: () => "", setItem: () => {} },
+    ]) {
+      vi.stubGlobal("window", { location: { protocol: "https:" }, localStorage });
+      const html = renderToStaticMarkup(createElement(RemotePhoneApp, { initialInvite: null }));
+      expect(html).toMatch(/role="alert">The device name (could not be loaded|was not saved)/);
+      expect(html).toMatch(/value="Phone · [A-HJ-NP-Z2-9]{4}"/);
+      expect(html).toContain('class="button primary">Request approval</button>');
+    }
+  });
+
   it("puts Settings on the final swipe page, not below the controls, and returns to the deck", () => {
     fixture.remote = makeRemote({ activity: [{ id: "entry", label: "Test action", state: "confirmed", message: "Delivered" }] });
     const render = () => renderToStaticMarkup(createElement(RemotePhoneApp, { initialInvite: null }));

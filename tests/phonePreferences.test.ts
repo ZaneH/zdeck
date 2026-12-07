@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   loadPhoneDisplay,
   loadPhoneLogo,
+  loadPhoneName,
+  savePhoneName,
   loadPhoneSignedOut,
   PHONE_DISPLAY_DEFAULTS,
   savePhoneDisplay,
@@ -13,6 +15,44 @@ const memory = () => {
   const values = new Map<string, string>();
   return { values, getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => { values.set(key, value); } };
 };
+
+describe("phone name preference", () => {
+  it("generates and persists one short name, then restores it on restart", () => {
+    const storage = memory();
+    const first = loadPhoneName(storage);
+    expect(first).toEqual({ name: expect.stringMatching(/^Phone · [A-HJ-NP-Z2-9]{4}$/), error: null });
+    expect(storage.values.get("deck.phone.name.v1")).toBe(first.name);
+    expect(loadPhoneName(storage)).toEqual(first);
+  });
+
+  it("remembers applied custom names, trims whitespace, and preserves the last valid name", () => {
+    const storage = memory();
+    loadPhoneName(storage);
+    expect(savePhoneName(storage, "  Kitchen phone  ")).toBe(true);
+    expect(loadPhoneName(storage)).toEqual({ name: "Kitchen phone", error: null });
+    for (const name of ["", "  ", "bad\u0007name", "Phone\n", "a".repeat(65), "é".repeat(33)]) {
+      expect(savePhoneName(storage, name)).toBe(false);
+      expect(loadPhoneName(storage).name).toBe("Kitchen phone");
+    }
+  });
+
+  it("reports invalid or unreadable storage without overwriting it or blocking launch", () => {
+    const throwing = { getItem: () => { throw new Error("blocked"); }, setItem: () => { throw new Error("full"); } };
+    for (const storage of [null, throwing, ...["", "bad\u0007name", "a".repeat(65)].map(value => ({ getItem: () => value, setItem: () => { throw new Error("must not overwrite"); } }))]) {
+      const preference = loadPhoneName(storage);
+      expect(preference.name).toMatch(/^Phone · [A-HJ-NP-Z2-9]{4}$/);
+      expect(preference.error).toContain("could not be loaded");
+    }
+    expect(savePhoneName(null, "Kitchen")).toBe(false);
+    expect(savePhoneName(throwing, "Kitchen")).toBe(false);
+  });
+
+  it("reports first-load write failures and does not silently lose a saved name", () => {
+    const storage = { getItem: () => null, setItem: () => { throw new Error("full"); } };
+    expect(loadPhoneName(storage)).toEqual({ name: expect.stringMatching(/^Phone · [A-HJ-NP-Z2-9]{4}$/), error: expect.stringContaining("not saved") });
+    expect(loadPhoneName({ ...storage, getItem: () => "Saved phone" })).toEqual({ name: "Saved phone", error: null });
+  });
+});
 
 describe("phone logo preference", () => {
   it("defaults on and restores each applied choice on the next load", () => {

@@ -11,7 +11,7 @@ import { validateCustomThemeReference } from "./themePackage";
 import { parseThemeSource } from "./nativeTheme";
 import { parseNativeThemeDescriptorHint } from "./themeResourceHint";
 import { getStorage } from "./persistence";
-import { loadPhoneSignedOut, savePhoneSignedOut } from "./phonePreferences";
+import { loadPhoneSignedOut, savePhoneSignedOut, validateDeviceName } from "./phonePreferences";
 import type { PreparedThemeHint } from "./themeResourceHint";
 
 /**
@@ -37,7 +37,6 @@ export const POLL_INTERVAL_MS = 2000;
 /** Bounded in-memory history of completed action outcomes. */
 export const MAX_ACTIVITY = 10;
 const MAX_INPUT_CHARS = 4096;
-const MAX_NAME_BYTES = 64;
 const MAX_MESSAGE_CHARS = 300;
 /** Bounded reconnect backoff; never faster than one second. */
 const BACKOFF_MS = [1000, 2000, 4000, 8000, 15000];
@@ -219,18 +218,7 @@ export function consumeInvitationFragment(): string | null {
   return invite;
 }
 
-/** Returns a user-facing error, or null when the name is acceptable. */
-export function validateDeviceName(name: string): string | null {
-  const trimmed = name.trim();
-  if (!trimmed) return "Enter a device name.";
-  if (/[\p{Cc}\p{Cf}]/u.test(name)) {
-    return "Device names cannot contain control characters.";
-  }
-  if (new TextEncoder().encode(trimmed).length > MAX_NAME_BYTES) {
-    return "Use a shorter device name.";
-  }
-  return null;
-}
+export { validateDeviceName } from "./phonePreferences";
 
 export interface RemoteSnapshot {
   themeSettings?: ThemePreferences;

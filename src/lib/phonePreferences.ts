@@ -2,6 +2,7 @@ import type { StorageLike } from "./types";
 
 const KEY = "deck.phone.showLogo.v1";
 const DISPLAY_KEY = "deck.phone.display.v1";
+const NAME_KEY = "deck.phone.name.v1";
 const SIGNED_OUT_KEY = "deck.phone.signedOut.v1";
 
 export type PhoneDisplayPreferences = {
@@ -76,4 +77,46 @@ export function savePhoneSignedOut(storage: StorageLike | null, signedOut: boole
     storage.setItem(SIGNED_OUT_KEY, String(signedOut));
     return true;
   } catch { return false; }
+}
+
+/** Returns a user-facing error, or null when the name is acceptable. */
+export function validateDeviceName(name: string): string | null {
+  const trimmed = name.trim();
+  if (!trimmed) return "Enter a device name.";
+  if (/[\p{Cc}\p{Cf}]/u.test(name)) {
+    return "Device names cannot contain control characters.";
+  }
+  if (new TextEncoder().encode(trimmed).length > 64) {
+    return "Use a shorter device name.";
+  }
+  return null;
+}
+
+export function savePhoneName(storage: StorageLike | null, name: string): boolean {
+  if (validateDeviceName(name)) return false;
+  try {
+    if (!storage) return false;
+    storage.setItem(NAME_KEY, name.trim());
+    return true;
+  } catch { return false; }
+}
+
+export function loadPhoneName(storage: StorageLike | null): { name: string; error: string | null } {
+  let error: string | null = null;
+  try {
+    if (!storage) throw new Error("Storage unavailable");
+    const saved = storage.getItem(NAME_KEY);
+    if (saved !== null) {
+      if (validateDeviceName(saved)) throw new Error("Invalid preference");
+      return { name: saved.trim(), error: null };
+    }
+  } catch {
+    error = "The device name could not be loaded. Using a temporary name for this session.";
+  }
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const name = "Phone · " + Array.from({ length: 4 }, () => alphabet[Math.floor(Math.random() * alphabet.length)]).join("");
+  if (!error && !savePhoneName(storage, name)) {
+    error = "The device name was not saved. It only applies for this session.";
+  }
+  return { name, error };
 }

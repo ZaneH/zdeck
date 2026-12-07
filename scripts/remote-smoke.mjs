@@ -541,7 +541,7 @@ async function main() {
   check("exactly one pairing POST after the click", proxy.pairs.length === 1 && pairEntry?.status === 200);
   check(
     "pairing POST carries the captured invitation and the device name",
-    proxy.pairs[0]?.invitation === invitation.invitation && proxy.pairs[0]?.name === "My phone",
+    proxy.pairs[0]?.invitation === invitation.invitation && /^Phone · [A-HJ-NP-Z2-9]{4}$/.test(proxy.pairs[0]?.name ?? ""),
     `device name: ${proxy.pairs[0]?.name}`,
   );
   check(

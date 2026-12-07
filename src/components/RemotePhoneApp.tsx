@@ -22,6 +22,9 @@ import { getStorage } from "../lib/persistence";
 import {
   loadPhoneDisplay,
   loadPhoneLogo,
+  loadPhoneName,
+  savePhoneName,
+  validateDeviceName,
   savePhoneDisplay,
   savePhoneLogo,
   type PhoneDisplayPreference,
@@ -38,7 +41,6 @@ import type { ServiceWorkerUpdateCheck } from "../lib/pwa";
 import { UpdateBanner } from "./UpdateBanner";
 import { HelpTooltip } from "./HelpTooltip";
 
-const DEFAULT_NAME = "My phone";
 const SETTINGS_PAGE_ID = "__zdeck_settings__";
 
 function terminalMessage(phase: RemotePhase): string | null {
@@ -163,6 +165,7 @@ function PairingScreen({
   invite,
   name,
   setName,
+  nameError,
   manualLink,
   setManualLink,
   pairingError,
@@ -174,6 +177,7 @@ function PairingScreen({
   invite: string | null;
   name: string;
   setName: (value: string) => void;
+  nameError: string | null;
   manualLink: string;
   setManualLink: (value: string) => void;
   pairingError: string | null;
@@ -211,6 +215,8 @@ function PairingScreen({
             onChange={(event) => setName(event.target.value)}
           />
         </label>
+
+        {nameError ? <p className="remote-error" role="alert">{nameError}</p> : null}
 
         {invite ? (
           <p className="remote-captured">Pairing link captured from this address.</p>
@@ -252,7 +258,8 @@ function PairingScreen({
 
 export function RemotePhoneApp({ initialInvite }: { initialInvite: string | null }) {
   const remote = useRemotePhone(initialInvite);
-  const [name, setName] = useState(DEFAULT_NAME);
+  const [namePreference, setNamePreference] = useState(() => loadPhoneName(getStorage()));
+  const [name, setName] = useState(namePreference.name);
   const [manualLink, setManualLink] = useState("");
   const [targets, setTargets] = useState<Record<string, number>>({});
   const [showSettings, setShowSettings] = useState(false);
@@ -384,12 +391,17 @@ export function RemotePhoneApp({ initialInvite }: { initialInvite: string | null
         invite={remote.invite}
         name={name}
         setName={setName}
+        nameError={namePreference.error}
         manualLink={manualLink}
         setManualLink={setManualLink}
         pairingError={remote.pairingError}
         statusText={remote.statusText}
         warning={remote.warning}
         submit={() => {
+          if (!validateDeviceName(name)) {
+            const saved = savePhoneName(getStorage(), name);
+            setNamePreference({ name: name.trim(), error: saved ? null : "The device name was not saved. It only applies for this session." });
+          }
           remote.submitPairing(remote.invite ?? manualLink, name);
           setManualLink("");
         }}
@@ -407,7 +419,7 @@ export function RemotePhoneApp({ initialInvite }: { initialInvite: string | null
           <h1>Approve this phone in desktop Settings</h1>
           <p className="remote-lead">
             This phone is waiting. In the desktop app, open Settings → Phone
-            connection and approve “{name.trim() || DEFAULT_NAME}”.
+            connection and approve “{name.trim() || namePreference.name}”.
           </p>
           <button type="button" className="button secondary" onClick={() => remote.cancelPairing()}>
             Cancel
@@ -685,6 +697,7 @@ export function RemotePhoneApp({ initialInvite }: { initialInvite: string | null
   return (
     <>
       {renderSurface()}
+      {!pairing && namePreference.error ? <p className="remote-error" role="alert">{namePreference.error}</p> : null}
       <UpdateBanner disabledReason={bannerBlockedReason} />
     </>
   );
