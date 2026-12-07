@@ -291,6 +291,9 @@ describe("invitation parsing", () => {
     expect(parseInvitation("234567", ORIGIN)).toBe("234567");
     expect(parseInvitation("  ab2cde  ", ORIGIN)).toBe("AB2CDE");
     expect(parseInvitation("AbCdEf", ORIGIN)).toBe("ABCDEF");
+    expect(parseInvitation("AB2 CDE", ORIGIN)).toBe("AB2CDE");
+    expect(parseInvitation(" ab2\u00a0cde ", ORIGIN)).toBe("AB2CDE");
+    expect(parseInvitation(`https://host.ts.net/#/pair?invite=${TOKEN.slice(0, 32)} ${TOKEN.slice(32)}`, ORIGIN)).toBeNull();
     expect(parseInvitation("ABCDE", ORIGIN)).toBeNull();
     expect(parseInvitation("ABCDEFG", ORIGIN)).toBeNull();
     expect(parseInvitation("ABCDEI", ORIGIN)).toBeNull();
@@ -462,7 +465,7 @@ describe("connection lifecycle", () => {
     expect(pairCall?.init.body).toBe(JSON.stringify({ invitation: TOKEN, name: "My phone" }));
   });
 
-  it("normalizes a mixed-case pairing code before posting it", async () => {
+  it.each(["  ab2cde  ", "  ab2 cde  "])("normalizes pairing code %j before posting it", async (code) => {
     const { deps, calls } = createHarness((path) => {
       if (path === "/api/v1/pair/status") return jsonResponse(401, { error: "no cookie" });
       if (path === "/api/v1/pair") return jsonResponse(200, { requestId: "r1", status: "pending" });
@@ -472,7 +475,7 @@ describe("connection lifecycle", () => {
     connection.start();
     await flush();
 
-    await connection.submitPairing("  ab2cde  ", "My phone");
+    await connection.submitPairing(code, "My phone");
     await flush();
     const pairCall = calls.find((call) => call.path === "/api/v1/pair");
     expect(pairCall?.init.body).toBe(JSON.stringify({ invitation: "AB2CDE", name: "My phone" }));

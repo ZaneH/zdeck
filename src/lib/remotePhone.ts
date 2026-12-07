@@ -160,7 +160,7 @@ function inviteFromPairHash(hash: string): string | null {
 
 /**
  * Accept only the exact 64 lowercase hex invitation, a six-character pairing
- * code, or a same-origin HTTPS root pairing link. Anything else (foreign
+ * code (with optional grouping whitespace), or a same-origin HTTPS root pairing link. Anything else (foreign
  * origin, credentials, query string, extra or malformed params, http) is
  * rejected.
  */
@@ -168,7 +168,8 @@ export function parseInvitation(raw: string, origin: string): string | null {
   const input = raw.trim();
   if (!input || input.length > MAX_INPUT_CHARS) return null;
   if (isInvitationToken(input)) return input;
-  if (isPairingCode(input)) return input.toUpperCase();
+  const code = input.replace(/\s/g, "");
+  if (isPairingCode(code)) return code.toUpperCase();
   if (input.startsWith("#")) return inviteFromPairHash(input);
 
   let url: URL;
