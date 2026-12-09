@@ -141,8 +141,8 @@ const classic = validateThemePresentation({
 const subway = validateThemePresentation({
   sliderAxis: "horizontal",
   rules: [
-    // Brave: 52px face + 20px gap + 49.672px 100% readout + 26px padding/border.
-    { match: { presentation: "dial" }, defaultColumns: 1, defaultRows: 1, minColumns: 1, minRows: 1, maxColumns: 4, maxRows: 24, shape: "tile", minWidth: 148 },
+    // 52px face + 20px gap + up to 53px system-font readout (Linux CI) + 26px padding/border.
+    { match: { presentation: "dial" }, defaultColumns: 1, defaultRows: 1, minColumns: 1, minRows: 1, maxColumns: 4, maxRows: 24, shape: "tile", minWidth: 151 },
     { match: {}, defaultColumns: 1, defaultRows: 1, minColumns: 1, minRows: 1, maxColumns: 4, maxRows: 24, shape: "tile" },
   ],
 })!;

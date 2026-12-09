@@ -138,7 +138,7 @@ describe("profile geometry resolution", () => {
 
   it("uses each horizontal theme's measured boundary only for Auto, not explicit spans", () => {
     const dial: Control = { id: "dial", action: "volume", label: "Volume", volume: 100 };
-    for (const [theme, minimum] of [["dark", 130], ["light", 130], ["terminal", 130], ["macintosh", 134], ["subway", 148]] as const) {
+    for (const [theme, minimum] of [["dark", 130], ["light", 130], ["terminal", 130], ["macintosh", 134], ["subway", 151]] as const) {
       const profile = presentationProfiles[theme];
       for (const cellWidth of [minimum - 1, minimum, 500]) {
         expect(resolveGeometry(profile, dial, "dial", { cellWidth, columnGap: 8 }).columns).toBe(cellWidth < minimum ? 2 : 1);
