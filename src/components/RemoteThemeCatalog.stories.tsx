@@ -47,11 +47,11 @@ const bytesA = new TextEncoder().encode(JSON.stringify(descriptor(CSS_A)));
 const bytesB = new TextEncoder().encode(JSON.stringify(descriptor(CSS_B)));
 const hintA: PreparedThemeHint = {
   reference: { ...reference },
-  descriptorHint: { validatorVersion: VALIDATOR_VERSION, descriptorDigest: "7f669f6083b7d217b2adf0e035fcb5d5b26a3bc9d42e658cdfb78810ddeb3a47", descriptorBytes: bytesA.byteLength },
+  descriptorHint: { validatorVersion: VALIDATOR_VERSION, descriptorDigest: "", descriptorBytes: bytesA.byteLength },
 };
 const hintB: PreparedThemeHint = {
   reference: { ...reference },
-  descriptorHint: { validatorVersion: VALIDATOR_VERSION, descriptorDigest: "0c8c5ec21defefafa12e4de7b75e978e33b5d95ba5088a1d3f4f3142aa44b159", descriptorBytes: bytesB.byteLength },
+  descriptorHint: { validatorVersion: VALIDATOR_VERSION, descriptorDigest: "", descriptorBytes: bytesB.byteLength },
 };
 // Valid shape, but the server bytes never match this digest: a genuine, visible failure.
 const hintBroken: PreparedThemeHint = {
@@ -164,7 +164,15 @@ const meta = {
   title: "Phone/Remote theme catalog",
   component: Harness,
   parameters: { layout: "padded" },
-  beforeEach: ({ parameters }) => resetTransport((parameters.transportMode as TransportMode) ?? "ok"),
+  beforeEach: async ({ parameters }) => {
+    // Hash the actual fixture bytes so package/profile edits cannot stale the valid hints.
+    for (const [hint, bytes] of [[hintA, bytesA], [hintB, bytesB]] as const) {
+      const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+      hint.descriptorHint.descriptorDigest = Array.from(hash, (byte) => byte.toString(16).padStart(2, "0")).join("");
+    }
+    resetTransport((parameters.transportMode as TransportMode) ?? "ok");
+    return () => { globalThis.fetch = realFetch; };
+  },
 } satisfies Meta<typeof Harness>;
 export default meta;
 type Story = StoryObj<typeof meta>;
