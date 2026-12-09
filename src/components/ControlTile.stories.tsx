@@ -47,10 +47,18 @@ export const SelectedEditor: Story = {
     expect(selected).toHaveLength(5);
     for (const tile of selected) {
       const style = getComputedStyle(tile);
-      expect(style.outlineStyle).toBe("solid");
-      expect(style.outlineWidth).toBe("2px");
-      expect(style.outlineOffset).toBe("3px");
-      expect(style.outlineColor).not.toBe("rgba(0, 0, 0, 0)");
+      const focus = document.createElement("span");
+      focus.style.color = "var(--focus)";
+      tile.append(focus);
+      const appearance = tile.closest("[data-appearance]")?.getAttribute("data-appearance");
+      await waitFor(() => expect(style.borderColor, `${appearance} selection`).toBe(getComputedStyle(focus).color));
+      await userEvent.hover(tile);
+      await waitFor(() => expect(style.borderColor, `${appearance} hovered selection`).toBe(getComputedStyle(focus).color));
+      await userEvent.unhover(tile);
+      focus.remove();
+      expect(style.borderStyle).toBe("solid");
+      expect(style.borderWidth).toBe("1px");
+      expect(style.outlineStyle).toBe("none");
     }
     for (const tile of canvasElement.querySelectorAll<HTMLElement>(".control-tile:not(.is-selected)")) {
       expect(getComputedStyle(tile).outlineStyle).toBe("none");

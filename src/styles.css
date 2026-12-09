@@ -1034,7 +1034,10 @@ details[open] > .disclosure::before { transform: rotate(45deg); }
   }
 }
 :is(.deck-section, .phone-section)[data-appearance="glass"] .control-tile { border: 0; }
+:is(.deck-section, .phone-section)[data-appearance="glass"] .control-tile[data-variant="editor"] { border: 1px solid transparent; }
 :is(.deck-section, .phone-section)[data-appearance="glass"] .control-tile:not(.is-disabled):hover { border-color: transparent; }
+:is(.deck-section, .phone-section)[data-appearance="glass"] .control-tile.is-selected,
+:is(.deck-section, .phone-section)[data-appearance="glass"] .control-tile.is-selected:not(.is-disabled):hover { border-color: var(--focus); }
 :is(.deck-section, .phone-section)[data-appearance="glass"] .control-tile::before {
   content: "";
   position: absolute;
@@ -1351,7 +1354,7 @@ details[open] > .disclosure::before { transform: rotate(45deg); }
   /* Preserve the pill's value fill, not its decorative colors, in high-contrast palettes. */
   :is(.deck-section, .phone-section)[data-appearance="glass"] .control-tile[data-slider-axis="vertical"] .tile-volume input { forced-color-adjust: none; box-shadow: none; }
   :is(.deck-section, .phone-section)[data-appearance="glass"] .control-tile[data-slider-axis="vertical"] .tile-icon { color: CanvasText; background: Canvas; box-shadow: none; }
-  :is(.deck-section, .phone-section)[data-appearance="glass"] .control-tile.is-selected { outline-color: Highlight; }
+  :is(.deck-section, .phone-section)[data-appearance="glass"] .control-tile.is-selected { border-color: Highlight; }
   [data-theme="terminal"], [data-appearance="terminal"] {
     --section-bg: Canvas;
     --section-shadow: none;
@@ -1532,6 +1535,8 @@ details[open] > .disclosure::before { transform: rotate(45deg); }
 }
 :is(.deck-section, .phone-section)[data-appearance="subway"] .control-tile[data-variant="phone"] { animation: none; }
 :is(.deck-section, .phone-section)[data-appearance="subway"] .control-tile:not(.is-disabled):hover { border-color: var(--text); background-color: color-mix(in srgb, var(--tile-surface) 96%, var(--text)); }
+:is(.deck-section, .phone-section)[data-appearance="subway"] .control-tile.is-selected,
+:is(.deck-section, .phone-section)[data-appearance="subway"] .control-tile.is-selected:not(.is-disabled):hover { border-color: var(--focus); }
 :is(.deck-section, .phone-section)[data-appearance="subway"] .tile-primary { border-radius: 0; }
 /* Inset the touch-sized refresh background so it cannot paint over the tile's top border. */
 :is(.deck-section, .phone-section)[data-appearance="subway"] .reading-refresh { top: -30px; }
